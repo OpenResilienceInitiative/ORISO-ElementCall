@@ -428,6 +428,22 @@ Please see LICENSE in the repository root for full details.
   );
 }
 
+/*
+ * A short or narrow phone (320×640, landscape 844×390, call audit #2618):
+ * the menu under the ⋮ may run down over the bar instead of stopping above
+ * it, so it shows as many rows as the screen holds, and a fade at its lower
+ * edge says there is more to scroll ("Gespräch verlassen" was out of view).
+ */
+@media (max-height: 700px), (max-width: 360px) {
+  .menu[data-placement="header"] {
+    z-index: 40;
+    max-block-size: max(
+      0px,
+      calc(100dvh - var(--oriso-menu-anchor-bottom, 80px) - 16px)
+    );
+  }
+}
+
 .menuSection {
   display: flex;
   flex-direction: column;
@@ -590,4 +606,25 @@ body[data-oriso-contrast-level]
   .menu
   :is(.entry, .switch, .roomTitle):focus-visible {
   outline-color: var(--cpd-color-border-focused, currentColor);
+}
+
+/* Scroll shadows on the header menu (call audit, #2618): a cover on the
+   content's end scrolls away with it; a shade fixed at the box's lower edge
+   shows while rows are still below. The surface is the menu's own. */
+.menu {
+  --oriso-menu-surface: rgb(250 249 249);
+}
+
+[data-oriso-follow-host] .menu {
+  --oriso-menu-surface: var(--cpd-color-bg-canvas-default);
+}
+
+.menu[data-placement="header"],
+[data-oriso-follow-host] .menu[data-placement="header"] {
+  background:
+    linear-gradient(transparent, var(--oriso-menu-surface) 70%) center bottom /
+      100% 40px no-repeat local,
+    radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 22%), transparent)
+      center bottom / 100% 16px no-repeat scroll,
+    var(--oriso-menu-surface);
 }

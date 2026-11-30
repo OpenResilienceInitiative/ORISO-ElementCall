@@ -64,12 +64,17 @@ Please see LICENSE in the repository root for full details.
 }
 
 .name {
+  /* Two lines before an ellipsis: at 320 px "ruhiger Fuchs 432" was cut
+     after "ruhiger F…" on one (call audit, #2618). */
+  display: -webkit-box;
   max-inline-size: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
   font-size: 0.9375rem;
-  color: rgb(45 44 40);
+  color: var(--cpd-color-text-primary);
 }
 
 /* Text, so the legible brand ink rather than the fill (#1134): a light

@@ -707,3 +707,37 @@ unconditionally select the container so we can use cqmin units */
   --media-view-border-radius: var(--cpd-space-6x);
   overflow: hidden;
 }
+
+/*
+ * Names are read, not cut (call audit, FE#2618). At 390 and 320 px the Kreis
+ * cut "stilles Pferd 907" to "still… 907" and the Einzelgespräch "Beratung ·
+ * Frau Keller" to "Beratung · Frau …ller". Where the width runs out the name
+ * now wraps onto a second line inside its capsule (or under the circle)
+ * instead of losing its middle; the full name is also the tag's title.
+ */
+.media.oriso .nameTag {
+  block-size: auto;
+  min-block-size: 26px;
+  padding-block: 4px;
+  line-height: 18px;
+  white-space: normal;
+}
+
+.media.oriso .nameTag > .name,
+.media.oriso[data-oriso-half="true"] .nameTag > .orisoLabel > .name {
+  display: block;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  text-wrap: balance;
+}
+
+.media.oriso .nameHead,
+.media.oriso .nameTail {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.media.oriso[data-oriso-half="true"] .orisoLabel {
+  overflow: visible;
+}
