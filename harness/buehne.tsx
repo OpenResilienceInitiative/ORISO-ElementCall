@@ -35,6 +35,11 @@ Please see LICENSE in the repository root for full details.
  *   ?invite=1|error               guests are part of the call: the guest
  *                                 button (#170) with the link; the fake
  *                                 host answers with a link, or with an error
+ *   ?scheme=light|dark            the person's own scheme, as the host sends
+ *                                 it (`theme=`): every ORISO call follows it
+ *                                 (ORISO-Frontend#1134). Left out, the page
+ *                                 keeps its older fixed look
+ *   ?contrast=medium|high         the person's contrast level with ?scheme
  *   ?mobile=1                     the phone's full screen (S9, 5b): compact
  *                                 header with ⋮, wave band, short bar;
  *                                 ?notes=1 then opens the bottom sheet
@@ -103,6 +108,10 @@ import {
   type OrisoView,
 } from "../src/oriso/useOrisoView";
 import { arrangementFor, stagePlan } from "../src/oriso/stageViews";
+import {
+  followsHostAppearance,
+  orisoHeaderTone,
+} from "../src/oriso/hostAppearance";
 import styles from "../src/room/InCallView.module.css";
 import de from "../locales/de/app.json";
 import en from "../locales/en/app.json";
@@ -139,6 +148,31 @@ const notesShown = params.get("notes") === "1";
 const nameStyle = readNameStyle(params.get("names"));
 const invite = params.get("invite");
 const mobile = params.get("mobile") === "1";
+
+/*
+ * ORISO-Frontend#1134: with `?scheme=` the page follows the person's scheme
+ * and contrast as every ORISO call does — the same helpers as InCallView.
+ */
+const hostScheme: "light" | "dark" | null =
+  params.get("scheme") === "dark"
+    ? "dark"
+    : params.get("scheme") === "light"
+      ? "light"
+      : null;
+const hostContrast = params.get("contrast");
+const followsHost = followsHostAppearance(hostScheme !== null);
+const themeClass = (fallback: string): string =>
+  hostScheme === null
+    ? fallback
+    : `cpd-theme-${hostScheme}${hostContrast === "high" ? "-hc" : ""}`;
+// As useTheme does in the call: the scheme class on the body, so the
+// canvas behind the stage is the scheme's too.
+if (hostScheme !== null) document.body.classList.add(themeClass(""));
+if (
+  hostScheme !== null &&
+  (hostContrast === "medium" || hostContrast === "high")
+)
+  document.body.dataset.orisoContrastLevel = hostContrast;
 
 /** The host's side of `org.oriso.call.invite_link`, faked. */
 const fakeInvite = async (): Promise<InviteLinkReply> =>
@@ -437,7 +471,12 @@ function Stage(): React.ReactNode {
   const [choice, setChoice] = useState<AtmosphereChoice>(
     readAtmosphereChoice(params.get("atmosphere")),
   );
-  const atmosphere = resolveAtmosphere(choice, "fluss");
+  const atmosphere = resolveAtmosphere(
+    choice,
+    "fluss",
+    followsHost ? (hostScheme ?? undefined) : undefined,
+  );
+  const tone = orisoHeaderTone(followsHost, hostScheme ?? "light", false);
   const [atmosphereOpen, setAtmosphereOpen] = useState(open === "atmosphere");
   const [notesOpen, setNotesOpen] = useState(notesShown);
   const pins = useMemo(
@@ -515,6 +554,7 @@ function Stage(): React.ReactNode {
               onScroll={onStageScroll}
               data-stage-scrolled={stageScrolled ? "true" : undefined}
               data-oriso="true"
+              data-oriso-follow-host={followsHost || undefined}
               data-notes-docked={notesOpen && !mobile ? "true" : undefined}
               data-oriso-names={intent === "video" ? "popout" : nameStyle}
             >
@@ -525,7 +565,7 @@ function Stage(): React.ReactNode {
                 <div className={styles.orisoMobileHeader}>
                   <OrisoHeader
                     compact
-                    tone="light"
+                    tone={tone}
                     title="Suchtberatung · Gruppe"
                     encrypted
                     meta={
@@ -556,12 +596,14 @@ function Stage(): React.ReactNode {
                       </>
                     }
                   />
-                  {band === "phone" && <WaveBand speaker={speaker} />}
+                  {band === "phone" && (
+                    <WaveBand tone={tone} speaker={speaker} />
+                  )}
                 </div>
               ) : (
                 <OrisoHeader
                   className={styles.header}
-                  tone="light"
+                  tone={tone}
                   title="Gruppengespräch"
                   encrypted
                   meta={<span>{count} Teilnehmende</span>}
@@ -569,7 +611,11 @@ function Stage(): React.ReactNode {
                   fullscreen={false}
                   speaker={
                     band === "header" ? (
-                      <WaveBand variant="header" speaker={speaker} />
+                      <WaveBand
+                        variant="header"
+                        tone={tone}
+                        speaker={speaker}
+                      />
                     ) : undefined
                   }
                   actions={
@@ -582,7 +628,7 @@ function Stage(): React.ReactNode {
                         onOpenChange={setAtmosphereOpen}
                       />
                       <ViewSwitcher
-                        tone="light"
+                        tone={tone}
                         active={view}
                         offer={plan.offer}
                         onChange={setView}
@@ -727,7 +773,10 @@ if (!oneOnOne)
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <TooltipProvider>
-        <div className="cpd-theme-light" style={{ height: "100vh" }}>
+        <div
+          className={themeClass("cpd-theme-light")}
+          style={{ height: "100vh" }}
+        >
           <Stage />
         </div>
       </TooltipProvider>

@@ -585,7 +585,8 @@ unconditionally select the container so we can use cqmin units */
   border-radius: 0;
   background: none;
   backdrop-filter: none;
-  color: rgb(45 44 40);
+  /* On the call's canvas, which follows the person's scheme (#1134). */
+  color: var(--cpd-color-text-primary, rgb(45 44 40));
   letter-spacing: normal;
 }
 
@@ -625,12 +626,13 @@ unconditionally select the container so we can use cqmin units */
   font:
     400 12px / 16px Inter,
     sans-serif;
-  color: rgb(120 118 125);
+  color: var(--cpd-color-text-secondary, rgb(120 118 125));
   white-space: nowrap;
 }
 
+/* "spricht" is text: the brand ink that reads on the canvas, not the fill. */
 .media.oriso .orisoStatus[data-speaking="true"] {
-  color: var(--oriso-primary, #a5000a);
+  color: var(--cpd-color-text-action-accent, #a5000a);
 }
 
 /* The microphone icon says one thing here: that it is off. */
@@ -661,19 +663,19 @@ unconditionally select the container so we can use cqmin units */
 }
 
 .media.oriso[data-oriso-half="true"] > .fg > button > svg {
-  color: rgb(73 69 79);
+  color: var(--cpd-color-icon-secondary, rgb(73 69 79));
 }
 
 @media (hover) {
   .media.oriso[data-oriso-half="true"] > .fg > button:hover {
     opacity: 1;
-    background: rgb(0 0 0 / 6%);
+    background: var(--cpd-color-bg-subtle-secondary, rgb(0 0 0 / 6%));
   }
 }
 
 .media.oriso[data-oriso-half="true"] > .fg > button[data-state="open"] {
   opacity: 1;
-  background: rgb(230 239 252);
+  background: var(--cpd-color-bg-subtle-primary, rgb(230 239 252));
 }
 
 /* A raised hand or a reaction stays inside the circle, on its half. */

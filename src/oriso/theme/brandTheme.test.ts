@@ -106,6 +106,30 @@ describe("buildBrandThemeCss", () => {
     );
   });
 
+  /*
+   * ORISO-Frontend#1134: the call's own stylesheets now draw "spricht", the
+   * knock count and every focus ring in these two roles, in light and in
+   * dark. A light Träger colour (yellow #f9a825) must still read there.
+   * The light scheme follows once the engine's legible brand ink
+   * (ORISO-Frontend#2618) is vendored here: it is 1.9:1 today, as the raw
+   * brand colour these rules drew before.
+   */
+  it.each([DARK] as const)(
+    "keeps the brand ink legible for a light Träger colour at %s",
+    (selector) => {
+      const theme = themeBlocks(buildBrandThemeCss({ primary: "#f9a825" }))[
+        selector
+      ];
+      const canvas = theme["--cpd-color-bg-canvas-default"];
+      expect(
+        wcagContrast(theme["--cpd-color-text-action-accent"], canvas),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        wcagContrast(theme["--cpd-color-border-focused"], canvas),
+      ).toBeGreaterThanOrEqual(3);
+    },
+  );
+
   it.each([
     [LIGHT_MEDIUM, 5.5],
     [DARK_MEDIUM, 5.5],

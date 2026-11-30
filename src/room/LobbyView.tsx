@@ -53,6 +53,7 @@ import { usePageTitle } from "../usePageTitle";
 import { getValue } from "../utils/observable";
 import { useBehavior } from "../useBehavior";
 import { useUrlParams } from "../UrlParams";
+import { followsHostAppearance as followsHostAppearanceFor } from "../oriso/hostAppearance";
 
 interface Props {
   client: MatrixClient;
@@ -87,9 +88,8 @@ export const LobbyView: FC<Props> = ({
   }, []);
 
   const { t } = useTranslation();
-  const { orisoDesign, orisoCallType, callIntent } = useUrlParams();
-  const followsHostAppearance =
-    orisoDesign && orisoCallType === "single" && callIntent === "video";
+  const { orisoDesign } = useUrlParams();
+  const followsHostAppearance = followsHostAppearanceFor(orisoDesign);
   usePageTitle(matrixInfo.roomName);
 
   const audioEnabled = useBehavior(muteStates.audio.enabled$);

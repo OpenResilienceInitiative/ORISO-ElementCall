@@ -72,9 +72,11 @@ Please see LICENSE in the repository root for full details.
   color: rgb(45 44 40);
 }
 
+/* Text, so the legible brand ink rather than the fill (#1134): a light
+   Träger colour stays readable on the pill. */
 .status {
   font-size: 0.8125rem;
-  color: var(--oriso-primary, #a5000a);
+  color: var(--cpd-color-text-action-accent, #a5000a);
 }
 
 .band[data-speaking="false"] .status {
@@ -175,4 +177,20 @@ Please see LICENSE in the repository root for full details.
 
 .band[data-variant="pip"] .name {
   font-size: 0.8125rem;
+}
+
+/* The phone's pill in a dark call (#1134): every call follows the person's
+   scheme now, and a white pill under a dark header was the one light thing
+   left on the screen. */
+.band[data-variant="phone"][data-tone="dark"] {
+  background: var(--cpd-color-bg-subtle-secondary, rgb(38 38 40));
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 8%);
+}
+
+.band[data-variant="phone"][data-tone="dark"] .name {
+  color: var(--cpd-color-text-primary, rgb(228 226 226));
+}
+
+.band[data-variant="phone"][data-tone="dark"][data-speaking="false"] .status {
+  color: var(--cpd-color-text-secondary, rgb(196 199 197));
 }

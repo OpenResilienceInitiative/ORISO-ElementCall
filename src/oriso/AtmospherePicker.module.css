@@ -26,13 +26,13 @@ Please see LICENSE in the repository root for full details.
 }
 
 .trigger[aria-expanded="true"] {
-  border-color: var(--oriso-primary, #a5000a);
+  border-color: var(--cpd-color-border-focused, #a5000a);
 }
 
 .trigger:focus-visible,
 .motif:focus-visible,
 .carrier:focus-visible {
-  outline: 2px solid var(--oriso-primary, #a5000a);
+  outline: 2px solid var(--cpd-color-border-focused, #a5000a);
   outline-offset: 2px;
 }
 
@@ -111,7 +111,7 @@ Please see LICENSE in the repository root for full details.
 }
 
 .motif[aria-pressed="true"] .swatch {
-  box-shadow: 0 0 0 2px var(--oriso-primary, #a5000a);
+  box-shadow: 0 0 0 2px var(--cpd-color-border-focused, #a5000a);
 }
 
 .motifLabel {
@@ -135,7 +135,7 @@ Please see LICENSE in the repository root for full details.
 }
 
 .carrier[aria-pressed="true"] .carrierTitle {
-  color: var(--oriso-primary, #a5000a);
+  color: var(--cpd-color-text-action-accent, #a5000a);
 }
 
 .carrierText {

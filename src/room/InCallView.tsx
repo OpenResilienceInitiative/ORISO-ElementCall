@@ -35,6 +35,10 @@ import {
 import { useTranslation } from "react-i18next";
 
 import { CallAppearanceContext } from "../useTheme";
+import {
+  followsHostAppearance as followsHostAppearanceFor,
+  orisoHeaderTone,
+} from "../oriso/hostAppearance";
 import type { IWidgetApiRequest } from "matrix-widget-api";
 import {
   EndCallButton,
@@ -567,12 +571,14 @@ export const InCallView: FC<InCallViewProps> = ({
   const orisoVideoOneOnOne =
     orisoCameraOneOnOne && layout.type === "one-on-one";
   const { scheme: callScheme, contrast } = useContext(CallAppearanceContext);
-  const followsHostAppearance = orisoVideoCall && orisoCallType === "single";
-  const headerTone = followsHostAppearance
-    ? callScheme
-    : orisoVideoOneOnOne
-      ? "dark"
-      : "light";
+  // Every ORISO call follows the person's scheme and contrast — 1:1, Kreis
+  // and group, audio and video (ORISO-Frontend#1134, Frank 30 Nov).
+  const followsHostAppearance = followsHostAppearanceFor(orisoEnabled);
+  const headerTone = orisoHeaderTone(
+    followsHostAppearance,
+    callScheme,
+    orisoVideoOneOnOne,
+  );
   /*
    * #2233 (D2): the view rail and the atmosphere come with a group
    * arrangement. That follows the plan (`orisoOneOnOne$`, which counts
@@ -761,8 +767,8 @@ export const InCallView: FC<InCallViewProps> = ({
   const atmosphere = resolveAtmosphere(
     atmosphereChoice,
     orisoAtmosphere,
-    // A single call follows the person's own light or dark choice; a group
-    // call keeps the carrier's motif on its fixed dark chrome.
+    // The call follows the person's own light or dark choice: in dark, the
+    // carrier's light default gives way to its dark counterpart.
     followsHostAppearance ? callScheme : undefined,
   );
   const [atmosphereOpen, setAtmosphereOpen] = useState(false);
@@ -1143,7 +1149,9 @@ export const InCallView: FC<InCallViewProps> = ({
       // included (R27).
       <div ref={headerRef} className={styles.orisoMobileHeader}>
         {orisoHeader}
-        {speakerBand === "phone" && <WaveBand speaker={orisoSpeaker} />}
+        {speakerBand === "phone" && (
+          <WaveBand tone={headerTone} speaker={orisoSpeaker} />
+        )}
       </div>
     ) : (
       orisoHeader

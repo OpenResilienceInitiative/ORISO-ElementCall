@@ -57,7 +57,7 @@ Please see LICENSE in the repository root for full details.
   --cpd-color-bg-action-primary-pressed: var(--oriso-primary-hover, #820006);
   --cpd-color-bg-accent-rest: var(--oriso-primary, #a5000a);
   --cpd-color-bg-accent-hovered: var(--oriso-primary-hover, #820006);
-  --cpd-color-border-focused: var(--oriso-primary, #a5000a);
+  --cpd-color-border-focused: var(--cpd-color-text-action-accent, #a5000a);
 }
 
 .oriso[data-oriso-personal-settings]:not([data-oriso-contrast-level]) {
@@ -91,7 +91,7 @@ Please see LICENSE in the repository root for full details.
 .oriso:not([data-vaul-drawer]) {
   padding: 0;
   border-radius: 28px;
-  outline: 2px solid var(--oriso-primary, #a5000a);
+  outline: 2px solid var(--cpd-color-border-focused, #a5000a);
   outline-offset: -2px;
   box-shadow: 0 14px 32px rgb(0 0 0 / 20%);
 }

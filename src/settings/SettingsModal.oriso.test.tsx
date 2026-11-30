@@ -107,10 +107,12 @@ describe("the settings dialog in the ORISO design (#110)", () => {
     },
   );
 
-  it("keeps the standard light settings for the single audio call", () => {
+  // ORISO-Frontend#1134: an audio call follows the person's contrast as the
+  // video call does — one appearance for every call.
+  it("takes the person's contrast in the single audio call too", () => {
     const dialog = renderSettings(true, "high", "audio");
-    expect(dialog).toHaveClass("cpd-theme-light");
-    expect(dialog).not.toHaveAttribute("data-oriso-contrast-level");
+    expect(dialog).toHaveClass("cpd-theme-light-hc");
+    expect(dialog).toHaveAttribute("data-oriso-contrast-level", "high");
   });
 
   it("stays Element Call's dialog without the ORISO design", () => {
