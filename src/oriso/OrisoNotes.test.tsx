@@ -109,19 +109,24 @@ describe("the Schmierzettel's card (#112)", () => {
     }
   });
 
-  it("keeps a light notes surface at each personal contrast level", () => {
+  it("follows the call's scheme at each personal contrast level", () => {
+    // Following the person's appearance (#1134) the card is no light island:
+    // it carries no theme of its own and resolves the call's tokens, dark in
+    // a dark call.
+    const themeOf = (el: HTMLElement): string[] =>
+      [...el.classList].filter((c) => c.startsWith("cpd-theme-"));
     const { rerender } = render(
       <OrisoNotes {...props({ personalContrast: "high" })} />,
     );
     const card = screen.getByRole("region", { name: "Scratchpad" });
-    expect(card).toHaveClass("cpd-theme-light-hc");
+    expect(themeOf(card)).toEqual([]);
     expect(card).toHaveAttribute("data-oriso-contrast-level", "high");
     type("An unsent draft");
     rerender(<OrisoNotes {...props({ personalContrast: "medium" })} />);
-    expect(card).toHaveClass("cpd-theme-light");
+    expect(themeOf(card)).toEqual([]);
     expect(card).toHaveAttribute("data-oriso-contrast-level", "medium");
     rerender(<OrisoNotes {...props({ personalContrast: "standard" })} />);
-    expect(card).toHaveClass("cpd-theme-light");
+    expect(themeOf(card)).toEqual([]);
     expect(card).not.toHaveAttribute("data-oriso-contrast-level");
     expect(field()).toHaveValue("An unsent draft");
   });

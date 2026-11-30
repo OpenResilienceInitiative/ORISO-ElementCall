@@ -6,7 +6,11 @@ Please see LICENSE in the repository root for full details.
 */
 
 .toast {
-  color: var(--cpd-color-text-on-solid-primary);
+  /* The toast is an inverse surface (the darkest gray in a light theme, the
+     lightest in a dark one); its ink is the canvas colour. The on-solid-
+     primary ink belongs to the brand fill: with a light Träger colour
+     (yellow) it is near-black and vanished on this dark pill. */
+  color: var(--cpd-color-bg-canvas-default);
   background: var(--cpd-color-alpha-gray-1200);
   padding-inline: var(--cpd-space-3x);
   padding-block: var(--cpd-space-1x);
@@ -23,7 +27,7 @@ Please see LICENSE in the repository root for full details.
 }
 
 .toast > svg {
-  color: var(--cpd-color-icon-on-solid-primary);
+  color: var(--cpd-color-bg-canvas-default);
   flex-shrink: 0;
   margin-inline-end: calc(-1 * var(--cpd-space-1x));
 }

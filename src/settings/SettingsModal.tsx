@@ -132,7 +132,7 @@ export const SettingsModal: FC<Props> = ({
   // On EC, we decided that it is less confusing for the user if they see those options in the output section
   // rather than the input section.
   const { controlledAudioDevices, orisoDesign } = useUrlParams();
-  const { contrast } = useContext(CallAppearanceContext);
+  const { scheme, contrast } = useContext(CallAppearanceContext);
   const followsHostAppearance = followsHostAppearanceFor(orisoDesign);
   const contrastLevel =
     followsHostAppearance && contrast !== "standard" ? contrast : undefined;
@@ -257,11 +257,15 @@ export const SettingsModal: FC<Props> = ({
       title={t("common.settings")}
       className={classNames(
         styles.settingsModal,
-        // The ORISO look (#110): light tokens under the dark call, and a plain
-        // class the tab bar's and the device list's ORISO rules hang on.
+        // The ORISO look (#110), and a plain class the tab bar's and the
+        // device list's ORISO rules hang on. Following the person's
+        // appearance (#1134) the dialog takes their scheme and contrast: a
+        // dark call gets a dark dialog, not a light panel.
         orisoDesign && [
           styles.oriso,
-          contrastLevel === "high" ? "cpd-theme-light-hc" : "cpd-theme-light",
+          followsHostAppearance
+            ? `cpd-theme-${scheme}${contrast === "high" ? "-hc" : ""}`
+            : "cpd-theme-light",
           "oriso-settings",
         ],
       )}

@@ -53,6 +53,7 @@ const renderSettings = (
   orisoDesign: boolean,
   contrast: ContrastLevel = "standard",
   callIntent = "",
+  scheme: "light" | "dark" = "dark",
 ): HTMLElement => {
   render(
     <MemoryRouter
@@ -69,7 +70,7 @@ const renderSettings = (
         })}
       >
         <TooltipProvider>
-          <CallAppearanceContext value={{ scheme: "dark", contrast }}>
+          <CallAppearanceContext value={{ scheme, contrast }}>
             <SettingsModal
               open
               onDismiss={vi.fn()}
@@ -88,18 +89,28 @@ const renderSettings = (
 describe("the settings dialog in the ORISO design (#110)", () => {
   it("takes the ORISO look when the host asks for the ORISO design", () => {
     const dialog = renderSettings(true);
-    // Light tokens under the dark call, and the hooks the ORISO rules hang on.
-    expect(dialog.classList).toContain("cpd-theme-light");
+    // The person's scheme (#1134): a dark dialog in a dark call, no light
+    // panel; and the hooks the ORISO rules hang on.
+    expect(dialog.classList).toContain("cpd-theme-dark");
+    expect(dialog.classList).not.toContain("cpd-theme-light");
     expect(dialog.classList).toContain("oriso-settings");
     expect(dialog.classList).toContain(styles.oriso);
   });
 
+  it.each(["light", "dark"] as const)(
+    "takes the person's %s scheme",
+    (scheme) => {
+      const dialog = renderSettings(true, "standard", "audio", scheme);
+      expect(dialog).toHaveClass(`cpd-theme-${scheme}`);
+    },
+  );
+
   it.each(["medium", "high"] as const)(
-    "uses the light %s palette for the open single video settings portal",
+    "uses the person's %s palette for the open single video settings portal",
     (contrast) => {
       const dialog = renderSettings(true, contrast, "video");
       expect(dialog).toHaveClass(
-        contrast === "high" ? "cpd-theme-light-hc" : "cpd-theme-light",
+        contrast === "high" ? "cpd-theme-dark-hc" : "cpd-theme-dark",
       );
       expect(dialog).toHaveAttribute("data-oriso-contrast-level", contrast);
       expect(dialog.parentElement).toBe(document.body);
@@ -111,7 +122,7 @@ describe("the settings dialog in the ORISO design (#110)", () => {
   // video call does — one appearance for every call.
   it("takes the person's contrast in the single audio call too", () => {
     const dialog = renderSettings(true, "high", "audio");
-    expect(dialog).toHaveClass("cpd-theme-light-hc");
+    expect(dialog).toHaveClass("cpd-theme-dark-hc");
     expect(dialog).toHaveAttribute("data-oriso-contrast-level", "high");
   });
 

@@ -174,6 +174,10 @@ const hostScheme: "light" | "dark" | null =
       ? "light"
       : null;
 const hostContrast = params.get("contrast");
+const hostContrastLevel: "standard" | "medium" | "high" =
+  hostContrast === "medium" || hostContrast === "high"
+    ? hostContrast
+    : "standard";
 const followsHost = followsHostAppearance(hostScheme !== null);
 const themeClass = (fallback: string): string =>
   hostScheme === null
@@ -697,6 +701,8 @@ function Stage(): React.ReactNode {
                 layout={mobile ? "sheet" : "docked"}
                 compact={mobile && window.innerWidth <= 400}
                 startedAt={startedAt}
+                // As InCallView: following the person, the paper takes their contrast.
+                personalContrast={followsHost ? hostContrastLevel : undefined}
                 style={
                   {
                     "--oriso-notes-top": `${HEADER + 16}px`,

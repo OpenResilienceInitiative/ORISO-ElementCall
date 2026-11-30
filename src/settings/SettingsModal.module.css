@@ -40,14 +40,18 @@ Please see LICENSE in the repository root for full details.
 .oriso {
   --oriso-ink: var(--cpd-color-text-primary);
 
-  color-scheme: light;
   color: var(--oriso-ink);
   font-family: Inter, sans-serif;
 }
 
-/* Retain the approved standard surface and markup in the unmodified mode.
-   Medium and high take their paint from the generated light Compound roles. */
-.oriso:not([data-oriso-contrast-level]) {
+/* Outside the person's appearance the dialog keeps its fixed light look:
+   the approved standard surface. Following the person (every ORISO call)
+   it takes the scheme's generated Compound roles, light or dark. */
+.oriso:not([data-oriso-personal-settings]) {
+  color-scheme: light;
+}
+
+.oriso:not([data-oriso-personal-settings], [data-oriso-contrast-level]) {
   --oriso-ink: rgb(45 44 40);
   --cpd-color-bg-canvas-default: rgb(250 249 249);
   --cpd-color-text-primary: var(--oriso-ink);
@@ -67,6 +71,9 @@ Please see LICENSE in the repository root for full details.
 
 .oriso[data-oriso-contrast-level] {
   --oriso-settings-ring: var(--cpd-color-border-focused);
+}
+
+.oriso:is([data-oriso-contrast-level], [data-oriso-personal-settings]) {
   --oriso-settings-selected-fill: var(--cpd-color-bg-subtle-primary);
 }
 

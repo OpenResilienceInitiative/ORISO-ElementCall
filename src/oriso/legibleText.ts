@@ -99,6 +99,23 @@ const drawnOpacity = (element: Element): number => {
 /** Faded on purpose (disabled controls, decoration); WCAG exempts them. */
 const faded = (element: Element): boolean => drawnOpacity(element) < 0.6;
 
+/**
+ * Clipped to nothing: a label kept for screen readers only (Compound's
+ * closed tooltip is `clip-path: inset(50%)`), never painted.
+ */
+const clippedAway = (element: Element): boolean => {
+  for (let node: Element | null = element; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (/^inset\(50%/.test(style.clipPath)) return true;
+    if (
+      style.position === "absolute" &&
+      style.clip === "rect(0px, 0px, 0px, 0px)"
+    )
+      return true;
+  }
+  return false;
+};
+
 const visible = (element: Element): boolean => {
   const rect = element.getBoundingClientRect();
   const style = getComputedStyle(element);
@@ -106,7 +123,8 @@ const visible = (element: Element): boolean => {
     rect.width > 0 &&
     rect.height > 0 &&
     style.visibility !== "hidden" &&
-    !faded(element)
+    !faded(element) &&
+    !clippedAway(element)
   );
 };
 

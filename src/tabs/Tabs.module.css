@@ -43,14 +43,15 @@ Please see LICENSE in the repository root for full details.
   font:
     500 15px / 20px Inter,
     sans-serif;
-  color: rgb(73 69 79);
+  /* The scheme's inks, so a dark dialog keeps legible tabs (#1134). */
+  color: var(--cpd-color-text-secondary);
 }
 
 :global(.oriso-settings) .tabList button[aria-selected="true"] {
   background: var(--oriso-settings-selected-fill, rgb(240 237 238));
   box-shadow: inset 0 0 0 2px
     var(--oriso-settings-ring, var(--oriso-primary-text, #a5000a));
-  color: rgb(45 44 40);
+  color: var(--cpd-color-text-primary);
 }
 
 :global(.oriso-settings[data-oriso-personal-settings]) .tabList ul {

@@ -203,6 +203,10 @@ unconditionally select the container so we can use cqmin units */
      shapes apart — the Hain packs them until they abut. */
   --media-view-border-radius: 0;
   --hover-space-margin: 0;
+  /* The name capsule's slate, one value for both states. A shade deeper
+     than the old #4c555f: at 92 % over a pale stage the raised hand's amber
+     time came to 4.3:1, now 5.0:1 (white name 7.1:1). */
+  --oriso-name-capsule: #434b54;
   /* The chrome sits inside the form, which is round: inset by the corner
      rather than by the rectangle's padding. */
   --media-view-fg-inset: 8%;
@@ -366,7 +370,7 @@ unconditionally select the container so we can use cqmin units */
   padding: 0;
   padding-inline: 10px;
   border-radius: 13px;
-  background: color-mix(in srgb, #4c555f 92%, transparent);
+  background: color-mix(in srgb, var(--oriso-name-capsule) 92%, transparent);
   backdrop-filter: blur(4px);
   color: #fff;
   box-shadow: none;
@@ -441,7 +445,7 @@ unconditionally select the container so we can use cqmin units */
 /* Speaking loses the transparency. That is the only difference, so the
    capsule carries it rather than a second element. */
 .media.oriso[data-oriso-speaking="true"] .nameTag {
-  background: #4c555f;
+  background: var(--oriso-name-capsule);
 }
 
 /* Video (5a): the name is always in the dark capsule, the stage's own

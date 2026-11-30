@@ -152,7 +152,7 @@ body[data-platform="ios"] .drawer {
   padding: 4px;
   border-radius: 14px;
   background: transparent;
-  color: rgb(102 100 105);
+  color: var(--cpd-color-icon-secondary);
 }
 
 :global(.oriso-settings) :focus-visible {
