@@ -97,7 +97,8 @@ Please see LICENSE in the repository root for full details.
 .chatMenuDropdown__item:hover .chatMenuDropdown__itemIcon,
 .chatMenuDropdown__item:focus-visible .chatMenuDropdown__itemIcon,
 .chatMenuDropdown__item--active .chatMenuDropdown__itemIcon {
-  color: var(--m3-primary, #a5000a);
+  /* The brand as text and icon: its legible ink, not the fill (FE#2618). */
+  color: var(--cpd-color-text-action-accent, #a5000a);
 }
 
 .chatMenuDropdown__item:hover .chatMenuDropdown__itemDescription,
@@ -108,7 +109,7 @@ Please see LICENSE in the repository root for full details.
 
 /* Colour alone is not the only signal that a keyboard has landed here. */
 .chatMenuDropdown__item:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--m3-primary, #a5000a);
+  box-shadow: inset 0 0 0 2px var(--cpd-color-border-focused, #a5000a);
 }
 
 .chatMenuDropdown__itemIcon {

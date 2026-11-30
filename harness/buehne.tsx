@@ -116,7 +116,11 @@ import styles from "../src/room/InCallView.module.css";
 import de from "../locales/de/app.json";
 import en from "../locales/en/app.json";
 import "../src/index.css";
-import "../src/oriso-theme.css";
+// oriso-theme.css comes with index.css, inside layer(compound.custom) as in
+// the app; imported again here unlayered it would outrank the brand tag.
+import { getUrlParams } from "../src/UrlParams";
+import { applyBrandTheme } from "../src/oriso/theme/applyBrandTheme";
+import { type LegibilityReport, legibility } from "../src/oriso/legibleText";
 
 void i18n.use(initReactI18next).init({
   lng: new URLSearchParams(window.location.search).get("lang") ?? "de",
@@ -129,6 +133,16 @@ void i18n.use(initReactI18next).init({
 });
 
 const params = new URLSearchParams(window.location.search);
+// As main.tsx and einzelCall do: the Träger's colours from the call address
+// (`#?orisoPrimary=f9a825`), applied on load so the dev server's later CSS
+// injections cannot land after the brand tag.
+const brand = getUrlParams();
+window.addEventListener("load", () => applyBrandTheme(brand));
+// The rendered legibility check (src/oriso/legibility.rendered.test.ts)
+// measures the page through this.
+(
+  window as unknown as { orisoLegibility: () => LegibilityReport }
+).orisoLegibility = (): LegibilityReport => legibility(document.body);
 const indices = (name: string): Set<number> =>
   new Set(
     (params.get(name) ?? "")

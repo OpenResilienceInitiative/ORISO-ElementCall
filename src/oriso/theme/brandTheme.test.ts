@@ -107,26 +107,67 @@ describe("buildBrandThemeCss", () => {
   });
 
   /*
-   * ORISO-Frontend#1134: the call's own stylesheets now draw "spricht", the
-   * knock count and every focus ring in these two roles, in light and in
-   * dark. A light Träger colour (yellow #f9a825) must still read there.
-   * The light scheme follows once the engine's legible brand ink
-   * (ORISO-Frontend#2618) is vendored here: it is 1.9:1 today, as the raw
-   * brand colour these rules drew before.
+   * ORISO-Frontend#1134 / #2618: the call's own stylesheets draw "spricht",
+   * the knock count, the notes' actions and every focus ring in these roles,
+   * in light and in dark, at every contrast level. A light Träger colour
+   * (yellow #f9a825) must read there as well as the default red and a blue;
+   * at the standard level the raw yellow was 1.9:1 on the light canvas.
    */
-  it.each([DARK] as const)(
-    "keeps the brand ink legible for a light Träger colour at %s",
-    (selector) => {
-      const theme = themeBlocks(buildBrandThemeCss({ primary: "#f9a825" }))[
-        selector
-      ];
-      const canvas = theme["--cpd-color-bg-canvas-default"];
-      expect(
-        wcagContrast(theme["--cpd-color-text-action-accent"], canvas),
-      ).toBeGreaterThanOrEqual(4.5);
-      expect(
-        wcagContrast(theme["--cpd-color-border-focused"], canvas),
-      ).toBeGreaterThanOrEqual(3);
+  describe.each(["#a5000a", "#f9a825", "#1565c0"])(
+    "the brand ink of %s",
+    (primary) => {
+      const blocks = themeBlocks(buildBrandThemeCss({ primary }));
+
+      it.each(CALL_THEME_SELECTORS)("reads at %s", (selector) => {
+        const theme = blocks[selector];
+        for (const surface of [
+          "--cpd-color-bg-canvas-default",
+          "--cpd-color-bg-subtle-primary",
+        ]) {
+          for (const ink of [
+            "--cpd-color-text-action-accent",
+            "--cpd-color-text-link-external",
+          ]) {
+            expect(
+              wcagContrast(theme[ink], theme[surface]),
+              `${ink} on ${surface}`,
+            ).toBeGreaterThanOrEqual(4.5);
+          }
+          expect(
+            wcagContrast(theme["--cpd-color-border-focused"], theme[surface]),
+            `focus ring on ${surface}`,
+          ).toBeGreaterThanOrEqual(3);
+        }
+        for (const fill of [
+          "--cpd-color-bg-action-primary-rest",
+          "--cpd-color-bg-action-primary-hovered",
+        ]) {
+          expect(
+            wcagContrast(
+              theme["--cpd-color-text-on-solid-primary"],
+              theme[fill],
+            ),
+            `label on ${fill}`,
+          ).toBeGreaterThanOrEqual(4.5);
+        }
+      });
+
+      it("reads on the fixed light chrome (:root)", () => {
+        const root = blocks[ROOT];
+        expect(
+          wcagContrast(root["--oriso-on-primary"], root["--oriso-primary"]),
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          wcagContrast(root["--oriso-primary-text"], "#ffffff"),
+        ).toBeGreaterThanOrEqual(4.5);
+      });
+
+      it("keeps the exact Träger colour as the light fill", () => {
+        expect(blocks[ROOT]["--oriso-primary"]).toBe(primary);
+        expect(blocks[LIGHT]["--cpd-color-bg-action-primary-rest"]).toBe(
+          primary,
+        );
+      });
     },
   );
 

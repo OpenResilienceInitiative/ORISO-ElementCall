@@ -33,6 +33,7 @@ const STRIP_COMMENTS = /\/\*[\s\S]*?\*\//g;
 const FOLLOWS_BRAND = {
   "#a5000a": [
     "--oriso-primary",
+    "--oriso-primary-text",
     // The brand as text or as a ring: the engine's legible ink of the same
     // brand, per scheme and contrast (ORISO-Frontend#1134).
     "--cpd-color-text-action-accent",

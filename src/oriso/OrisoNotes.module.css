@@ -13,7 +13,8 @@ Please see LICENSE in the repository root for full details.
 
 .card {
   --oriso-notes-scale: 1;
-  --oriso-notes-action-ink: var(--m3-primary);
+  /* The brand as text: its legible ink per scheme, not the fill (FE#2618). */
+  --oriso-notes-action-ink: var(--cpd-color-text-action-accent, #a5000a);
   /* Design role → the call's token with the same value, else the value. */
   --m3-primary: var(--cpd-color-bg-action-primary-rest, #a5000a);
   --m3-primary-hover: var(--cpd-color-bg-action-primary-hovered, #820006);
@@ -407,7 +408,7 @@ Please see LICENSE in the repository root for full details.
 }
 
 .actDelete:hover:not(:disabled) {
-  color: var(--m3-primary);
+  color: var(--oriso-notes-action-ink);
 }
 
 .act:disabled {

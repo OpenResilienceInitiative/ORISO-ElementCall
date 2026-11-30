@@ -109,6 +109,7 @@ import "../src/index.css";
 // the app; imported again here unlayered it would outrank the brand tag.
 import { getUrlParams } from "../src/UrlParams";
 import { applyBrandTheme } from "../src/oriso/theme/applyBrandTheme";
+import { type LegibilityReport, legibility } from "../src/oriso/legibleText";
 
 // German, as the call runs for ORISO's people; English where a key is missing.
 void i18n.use(initReactI18next).init({
@@ -130,6 +131,11 @@ const params = new URLSearchParams(window.location.search);
 // the brand tag. The built call loads its CSS as <link>s in <head> first.
 const brand = getUrlParams();
 window.addEventListener("load", () => applyBrandTheme(brand));
+// The rendered legibility check (src/oriso/legibility.rendered.test.ts)
+// measures the page through this.
+(
+  window as unknown as { orisoLegibility: () => LegibilityReport }
+).orisoLegibility = (): LegibilityReport => legibility(document.body);
 const speaking = params.get("speaking") ?? "first";
 const muted = params.get("muted");
 const waiting = params.get("waiting");

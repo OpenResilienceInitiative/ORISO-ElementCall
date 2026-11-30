@@ -246,7 +246,8 @@ Please see LICENSE in the repository root for full details.
   border: 2px solid #fff;
   border-radius: 9px;
   background: var(--oriso-primary, #a5000a);
-  color: #fff;
+  /* The fill's own ink: white on red, near-black on a yellow Träger. */
+  color: var(--oriso-on-primary, #fff);
   font:
     600 11px / 14px Inter,
     sans-serif;
