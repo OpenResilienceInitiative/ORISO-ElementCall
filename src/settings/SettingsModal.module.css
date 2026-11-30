@@ -37,6 +37,15 @@ Please see LICENSE in the repository root for full details.
 /* The ORISO look (#110). The design has no dialog of its own, so these are
    the call menu's values (1c): light surface, 28px corners, the primary ring,
    Inter. Compound reads its colours from these tokens. */
+/* A checked box is filled with the action accent (the light brand accent in
+   dark); its tick takes the canvas, the opposite end of the scheme. Compound's
+   dark stopgap used the text colour: a pale tick on pale pink (1.3:1). The
+   attribute selector outranks the theme class on the same element. */
+.oriso[class*="cpd-theme-"],
+.oriso {
+  --stopgap-color-on-solid-accent: var(--cpd-color-bg-canvas-default);
+}
+
 .oriso {
   --oriso-ink: var(--cpd-color-text-primary);
 
