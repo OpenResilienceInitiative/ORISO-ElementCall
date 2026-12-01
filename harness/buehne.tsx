@@ -17,8 +17,10 @@ Please see LICENSE in the repository root for full details.
  * there is no video track to put into them.
  *
  *   ?n=<count>                    people on the stage (default 9); under three
- *                                 it is a 1:1 whatever the type (#2233, D7),
- *                                 so the page hands over to einzelCall.html
+ *                                 it is a 1:1 whatever the type (#2233, D7):
+ *                                 two hand over to einzelCall.html, one is
+ *                                 the person waiting alone, under the 1:1's
+ *                                 rules (no view rail, no atmosphere)
  *   ?view=kreis|hain|felder|kacheln   the arrangement (default from the plan)
  *   ?call=audio|video             the call intent (default audio)
  *   ?type=group|single            `orisoCallType` (default group)
@@ -107,7 +109,11 @@ import {
   OrisoViewContext,
   type OrisoView,
 } from "../src/oriso/useOrisoView";
-import { arrangementFor, stagePlan } from "../src/oriso/stageViews";
+import {
+  arrangementFor,
+  isGroupPlan,
+  stagePlan,
+} from "../src/oriso/stageViews";
 import {
   followsHostAppearance,
   orisoHeaderTone,
@@ -478,7 +484,7 @@ const Tile: FC<TileProps<{ id: string }, HTMLDivElement>> = ({
 
 function Stage(): React.ReactNode {
   const shapes = useMemo(() => new OrisoShapeStore(), []);
-  const plan = stagePlan({ alone: false, callType, intent });
+  const plan = stagePlan({ people: count, callType, intent });
   const requested = params.get("view") as StageView | null;
   const [view, setView] = useState<StageView>(
     requested !== null && plan.offer.includes(requested)
@@ -486,6 +492,8 @@ function Stage(): React.ReactNode {
       : plan.fallback,
   );
   const orisoView: OrisoView = arrangementFor(view, plan);
+  // The rail and the atmosphere come with a group plan only, as in InCallView.
+  const group = isGroupPlan(plan);
   const [choice, setChoice] = useState<AtmosphereChoice>(
     readAtmosphereChoice(params.get("atmosphere")),
   );
@@ -577,7 +585,7 @@ function Stage(): React.ReactNode {
               data-oriso-names={intent === "video" ? "popout" : nameStyle}
             >
               <div className={styles.orisoBackdrop} aria-hidden="true">
-                <Atmosphere palette={atmosphere} />
+                {group && <Atmosphere palette={atmosphere} />}
               </div>
               {mobile ? (
                 <div className={styles.orisoMobileHeader}>
@@ -603,11 +611,15 @@ function Stage(): React.ReactNode {
                           sharingScreen={false}
                           onOpenSoundSettings={() => {}}
                           onOpenSettings={() => {}}
-                          views={{
-                            offer: plan.offer,
-                            active: view,
-                            onChange: setView,
-                          }}
+                          views={
+                            group
+                              ? {
+                                  offer: plan.offer,
+                                  active: view,
+                                  onChange: setView,
+                                }
+                              : undefined
+                          }
                           onToggleWindow={(): void => {}}
                           fullscreen
                         />
@@ -638,19 +650,23 @@ function Stage(): React.ReactNode {
                   }
                   actions={
                     <>
-                      <AtmospherePicker
-                        choice={choice}
-                        current={atmosphere}
-                        onChoose={setChoice}
-                        open={atmosphereOpen}
-                        onOpenChange={setAtmosphereOpen}
-                      />
-                      <ViewSwitcher
-                        tone={tone}
-                        active={view}
-                        offer={plan.offer}
-                        onChange={setView}
-                      />
+                      {group && (
+                        <>
+                          <AtmospherePicker
+                            choice={choice}
+                            current={atmosphere}
+                            onChoose={setChoice}
+                            open={atmosphereOpen}
+                            onOpenChange={setAtmosphereOpen}
+                          />
+                          <ViewSwitcher
+                            tone={tone}
+                            active={view}
+                            offer={plan.offer}
+                            onChange={setView}
+                          />
+                        </>
+                      )}
                     </>
                   }
                 />
@@ -771,7 +787,7 @@ void animated;
  * stage of a group starts with the third. This page has no camera picture,
  * so a video call of two is the split circle (D5).
  */
-const oneOnOne = count < 3;
+const oneOnOne = count === 2;
 if (oneOnOne) {
   const to = new URLSearchParams({ header: "1" });
   if (intent === "video") {

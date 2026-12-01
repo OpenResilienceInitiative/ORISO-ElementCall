@@ -860,18 +860,56 @@ describe("the call, in the ORISO design", () => {
     },
   );
 
-  it("keeps the view rail and the atmosphere for a person waiting alone (#2233 D2)", async () => {
-    /*
-     * Alone, the stage is a group arrangement, not the Einzelgespräch. Without
-     * the rail, a stored spotlight held the person there until somebody came.
-     */
+  /*
+   * Frank, 1 Dec 2026 (the gap left by #2233): fewer than three people get
+   * the 1:1's interface, the person waiting alone for the other one too. A
+   * supervision call showed the Hain to the first person in it.
+   */
+  it.each(["group", "single", undefined] as const)(
+    "gives a person waiting alone the 1:1's interface, no rail and no atmosphere (type %s)",
+    async (callType) => {
+      // A group view stored from an earlier call does not bring the rail back.
+      localStorage.setItem("oriso-call-view", "hain");
+      localStorage.setItem("oriso-call-view-group", "hain");
+      createInCallView({ solo: true, callType });
+      const header = await screen.findByTestId("oriso-header");
+      expect(within(header).queryByTestId("view-switcher")).toBeNull();
+      expect(
+        within(header).queryByTestId("oriso-atmosphere-button"),
+      ).toBeNull();
+      localStorage.removeItem("oriso-call-view");
+      localStorage.removeItem("oriso-call-view-group");
+    },
+  );
+
+  it("leaves a stored spotlight for a person waiting alone, with no rail to leave it by", async () => {
+    localStorage.setItem("oriso-call-view", "spotlight");
     createInCallView({ solo: true });
-    const header = await screen.findByTestId("oriso-header");
-    expect(screen.queryByTestId("einzelgespraech")).toBeNull();
-    expect(within(header).getByTestId("view-switcher")).toBeInTheDocument();
+    await screen.findByTestId("oriso-header");
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("oriso-grove") ??
+          screen.queryByTestId("einzelgespraech"),
+      ).not.toBeNull(),
+    );
+    localStorage.removeItem("oriso-call-view");
+  });
+
+  it("gives the group's rail back when the third person is there", async () => {
+    localStorage.setItem("oriso-call-view-group", "hain");
+    createInCallView({ crowd: true, callType: "group" });
+    const rail = await openViewRail();
     expect(
-      within(header).getByTestId("oriso-atmosphere-button"),
+      rail
+        .querySelector('[role="radio"][aria-checked="true"]')
+        ?.getAttribute("data-view"),
+    ).toBe("hain");
+    expect(
+      within(screen.getByTestId("oriso-header")).getByTestId(
+        "oriso-atmosphere-button",
+      ),
     ).toBeInTheDocument();
+    localStorage.removeItem("oriso-call-view-group");
   });
 
   it("takes focus along the rail when the arrows move the selection", async () => {
