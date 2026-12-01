@@ -14,6 +14,8 @@
 :root {
 	--oriso-primary: #a5000a;
 	--oriso-primary-hover: #820006;
+	--oriso-on-primary: #ffffff;
+	--oriso-primary-text: #a5000a;
 }
 
 .cpd-theme-light.cpd-theme-light {
@@ -77,7 +79,7 @@
 	--cpd-color-border-interactive-secondary: #c4c7c8;
 	--cpd-color-border-interactive-hovered: #444748;
 	--cpd-color-border-disabled: #c4c7c8;
-	--cpd-color-border-focused: #a5000a; /* Not --m3-primary-outline: that role is tuned to stay dark on light brand surfaces, which makes it invisible on a dark canvas (1.5:1). The primary role flips with the scheme and clears 3:1 in both. */
+	--cpd-color-border-focused: #a5000a;
 	--cpd-color-border-accent-subtle: #ffb4aa;
 	--cpd-color-border-critical-primary: #b1005e;
 	--cpd-color-border-critical-hovered: #b1005e;
@@ -154,7 +156,7 @@
 	--cpd-color-border-interactive-secondary: #444748;
 	--cpd-color-border-interactive-hovered: #c4c7c8;
 	--cpd-color-border-disabled: #444748;
-	--cpd-color-border-focused: #ffb4aa; /* Not --m3-primary-outline: that role is tuned to stay dark on light brand surfaces, which makes it invisible on a dark canvas (1.5:1). The primary role flips with the scheme and clears 3:1 in both. */
+	--cpd-color-border-focused: #ffb4aa;
 	--cpd-color-border-accent-subtle: #ffb4aa;
 	--cpd-color-border-critical-primary: #ffb1c8;
 	--cpd-color-border-critical-hovered: #ffb1c8;

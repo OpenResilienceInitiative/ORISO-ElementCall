@@ -19,20 +19,20 @@ Please see LICENSE in the repository root for full details.
   inline-size: 44px;
   block-size: 44px;
   padding: 0;
-  border: 1px solid rgb(0 0 0 / 8%);
+  border: 1px solid var(--cpd-color-border-interactive-secondary);
   border-radius: 50%;
-  background: #fff;
+  background: var(--cpd-color-bg-canvas-default);
   cursor: pointer;
 }
 
 .trigger[aria-expanded="true"] {
-  border-color: var(--oriso-primary, #a5000a);
+  border-color: var(--cpd-color-border-focused, #a5000a);
 }
 
 .trigger:focus-visible,
 .motif:focus-visible,
 .carrier:focus-visible {
-  outline: 2px solid var(--oriso-primary, #a5000a);
+  outline: 2px solid var(--cpd-color-border-focused, #a5000a);
   outline-offset: 2px;
 }
 
@@ -58,8 +58,10 @@ Please see LICENSE in the repository root for full details.
   box-sizing: border-box;
   padding: 16px 12px 8px;
   border-radius: 20px;
-  background: #fff;
-  color: rgb(45 44 40);
+  /* The scheme's own canvas and inks: dark in a dark call, so the
+     per-scheme accent text on it stays legible. */
+  background: var(--cpd-color-bg-canvas-default);
+  color: var(--cpd-color-text-primary);
   box-shadow:
     0 8px 32px rgb(0 0 0 / 18%),
     0 0 0 1px rgb(0 0 0 / 6%);
@@ -80,7 +82,7 @@ Please see LICENSE in the repository root for full details.
 .text {
   font-size: 0.75rem;
   line-height: 1.4;
-  color: rgb(96 94 99);
+  color: var(--cpd-color-text-secondary);
 }
 
 .grid {
@@ -111,7 +113,7 @@ Please see LICENSE in the repository root for full details.
 }
 
 .motif[aria-pressed="true"] .swatch {
-  box-shadow: 0 0 0 2px var(--oriso-primary, #a5000a);
+  box-shadow: 0 0 0 2px var(--cpd-color-border-focused, #a5000a);
 }
 
 .motifLabel {
@@ -127,7 +129,7 @@ Please see LICENSE in the repository root for full details.
   margin-inline: -12px;
   padding: 12px 16px;
   border: none;
-  border-block-start: 1px solid rgb(0 0 0 / 8%);
+  border-block-start: 1px solid var(--cpd-color-bg-subtle-primary);
   background: none;
   color: inherit;
   text-align: start;
@@ -135,7 +137,7 @@ Please see LICENSE in the repository root for full details.
 }
 
 .carrier[aria-pressed="true"] .carrierTitle {
-  color: var(--oriso-primary, #a5000a);
+  color: var(--cpd-color-text-action-accent, #a5000a);
 }
 
 .carrierText {
@@ -150,7 +152,7 @@ Please see LICENSE in the repository root for full details.
 
 .carrierHint {
   font-size: 0.6875rem;
-  color: rgb(96 94 99);
+  color: var(--cpd-color-text-secondary);
 }
 
 @media (hover) {
@@ -159,6 +161,6 @@ Please see LICENSE in the repository root for full details.
   }
 
   .carrier:hover {
-    background: rgb(0 0 0 / 3%);
+    background: var(--cpd-color-bg-subtle-secondary);
   }
 }

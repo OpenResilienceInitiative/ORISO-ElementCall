@@ -130,7 +130,11 @@ describe("the names stand under the circle", () => {
         !selector.includes(">"),
     ).join();
     expect(tag).toMatch(/background:\s*none/);
-    expect(tag).toMatch(/color:\s*rgb\(45 44 40\)/);
+    // The canvas follows the person's scheme (ORISO-Frontend#1134): the
+    // scheme's text colour, the design's ink only as the fallback.
+    expect(tag).toMatch(
+      /color:\s*var\(--cpd-color-text-primary, rgb\(45 44 40\)\)/,
+    );
 
     const name = bodiesWhere((selector) =>
       selector.includes(".orisoLabel > .name"),
@@ -143,11 +147,16 @@ describe("the names stand under the circle", () => {
       (selector) => selector.trim() === ".media.oriso .orisoStatus",
     ).join();
     expect(status).toMatch(/font:\s*400 12px/);
-    expect(status).toMatch(/color:\s*rgb\(120 118 125\)/);
+    expect(status).toMatch(
+      /color:\s*var\(--cpd-color-text-secondary, rgb\(120 118 125\)\)/,
+    );
     const speaking = bodiesWhere((selector) =>
       selector.includes('.orisoStatus[data-speaking="true"]'),
     ).join();
-    expect(speaking).toMatch(/color:\s*var\(--oriso-primary, #a5000a\)/);
+    // Text: the legible brand ink, not the fill (a light Träger colour).
+    expect(speaking).toMatch(
+      /color:\s*var\(--cpd-color-text-action-accent, #a5000a\)/,
+    );
   });
 
   it("never targets a button that is not a child of the tile", () => {

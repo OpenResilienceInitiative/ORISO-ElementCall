@@ -278,6 +278,7 @@ export const MediaView: FC<Props> = ({
       weight="medium"
       className={styles.name}
       data-testid="name_tag"
+      title={displayName}
     >
       {orisoIdentity === undefined ? (
         displayName

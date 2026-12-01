@@ -48,12 +48,12 @@ Please see LICENSE in the repository root for full details.
 }
 
 .card[aria-checked="true"] {
-  border: 2px solid var(--oriso-primary, #a5000a);
+  border: 2px solid var(--cpd-color-border-focused, #a5000a);
   padding: 9px 5px;
 }
 
 .card:focus-visible {
-  outline: 2px solid var(--oriso-primary, #a5000a);
+  outline: 2px solid var(--cpd-color-border-focused, #a5000a);
   outline-offset: 2px;
 }
 

@@ -87,7 +87,11 @@ const SpeakerName: FC<{ speaker: Speaker }> = ({ speaker }) => {
   const name = useShownName(speaker.displayName, identity, speaker.userId);
   return (
     <span className={styles.who}>
-      <span className={styles.name} data-testid="oriso-wave-speaker">
+      <span
+        className={styles.name}
+        data-testid="oriso-wave-speaker"
+        title={name}
+      >
         {name}
       </span>
       <span className={styles.status}>{t("oriso.speaking")}</span>

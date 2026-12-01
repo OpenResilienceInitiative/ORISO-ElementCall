@@ -32,6 +32,13 @@ Please see LICENSE in the repository root for full details.
   inset-inline-end: 16px;
 }
 
+/* While the call menu hangs from the header's ⋮ the guest button sits
+   under it; its badge peeked out at the menu's edge (call audit, #2618). */
+:global(body:has([data-testid="oriso-call-menu"][data-placement="header"]))
+  .guests:not(:has([data-testid="oriso-guest-panel"])) {
+  visibility: hidden;
+}
+
 /* M3 extended FAB: 56px high, 16px corners, level-3 elevation. */
 .fab {
   appearance: none;

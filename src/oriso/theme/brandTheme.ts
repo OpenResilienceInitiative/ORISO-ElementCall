@@ -34,11 +34,24 @@ type CallScheme = Exclude<OrisoSchemeName, "inverted">;
 const SCHEMES = ["light", "dark"] as const;
 const CONTRAST_LEVELS = ["standard", "medium", "high"] as const;
 
-const contrastRoles: Record<string, string> = {
-  "--cpd-color-text-placeholder": "--m3-on-surface-variant",
+/**
+ * The brand drawn as text or ring: the engine's legible brand ink at
+ * every contrast level, never the fill. The app's role map still reads
+ * `--m3-primary` at the standard level, which is the Träger colour itself;
+ * for a light one (yellow #f9a825) that is 1.9:1 on the light canvas.
+ * `--oriso-primary-text` equals the fill wherever the fill already reads
+ * (the default red, every dark scheme), so for those nothing changes
+ * (ORISO-Frontend#2618, carried into the call).
+ */
+const brandInkRoles: Record<string, string> = {
   "--cpd-color-text-action-accent": "--oriso-primary-text",
   "--cpd-color-text-link-external": "--oriso-primary-text",
   "--cpd-color-border-focused": "--oriso-primary-text",
+};
+
+/** Raised at medium and high contrast only, as in the app. */
+const contrastRoles: Record<string, string> = {
+  "--cpd-color-text-placeholder": "--m3-on-surface-variant",
   "--cpd-color-text-critical-primary": "--oriso-error-text",
 };
 
@@ -56,6 +69,11 @@ const contrastRoles: Record<string, string> = {
 const BRAND_VARIABLES: Record<string, string> = {
   "--oriso-primary": "--m3-primary",
   "--oriso-primary-hover": "--m3-primary-hover",
+  // The ink made for that fill: white on the default red, near-black on a
+  // light Träger colour. A literal #fff there vanished on yellow.
+  "--oriso-on-primary": "--m3-on-primary",
+  // The brand as text, icon or ring on the call's fixed light chrome.
+  "--oriso-primary-text": "--oriso-primary-text",
 };
 
 /** Seeds as the call address carries them: validated `#rrggbb`, or absent. */
@@ -132,7 +150,9 @@ const block = (
   const { tokens } = computeOrisoPalette(seeds, scheme, contrast);
   const body = Object.entries(CALL_TOKEN_MAP)
     .map(([cpdToken, standard]) => {
-      const role = contrast !== "standard" && contrastRoles[cpdToken];
+      const role =
+        brandInkRoles[cpdToken] ??
+        (contrast !== "standard" && contrastRoles[cpdToken]);
       return callThemeDeclaration(
         cpdToken,
         role ? { ...standard, m3: role, note: undefined } : standard,

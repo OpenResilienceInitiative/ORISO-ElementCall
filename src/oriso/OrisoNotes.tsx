@@ -343,9 +343,10 @@ export const OrisoNotes: FC<Props> = ({
     <section
       ref={ref}
       className={classNames(
-        // The paper stays light inside a dark call and uses its own matching
-        // Compound palette at the selected contrast.
-        personalContrast === "high" ? "cpd-theme-light-hc" : "cpd-theme-light",
+        // Following the person's appearance (every ORISO call, #1134), the
+        // paper takes the call's own scheme: dark in a dark call, no light
+        // island. Outside it, the paper stays light as it always was.
+        personalContrast === undefined && "cpd-theme-light",
         styles.card,
         layout === "docked" ? styles.docked : styles.sheet,
         { [styles.compact]: compact },
