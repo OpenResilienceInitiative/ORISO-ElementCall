@@ -184,6 +184,25 @@ Please see LICENSE in the repository root for full details.
   font-size: 0.8125rem;
 }
 
+/* The minimised call follows the person's scheme too (EC#199 review): the
+   pill is the scheme's canvas (white in light, as before) and its inks pair
+   with it, so a dark call no longer puts pale text on a white pill. */
+.band[data-variant="pip"] {
+  background: color-mix(
+    in srgb,
+    var(--cpd-color-bg-canvas-default, #fff) 92%,
+    transparent
+  );
+}
+
+.band[data-variant="pip"] .name {
+  color: var(--cpd-color-text-primary, rgb(27 29 34));
+}
+
+.band[data-variant="pip"][data-speaking="false"] .status {
+  color: var(--cpd-color-text-secondary, rgb(96 94 99));
+}
+
 /* The phone's pill in a dark call (#1134): every call follows the person's
    scheme now, and a white pill under a dark header was the one light thing
    left on the screen. */

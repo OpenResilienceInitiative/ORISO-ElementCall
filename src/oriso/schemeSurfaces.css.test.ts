@@ -63,3 +63,59 @@ describe("surfaces that follow the person's scheme take token colours", () => {
     expect(found).toEqual([]);
   });
 });
+
+/** The design roles (`--m3-*`) a stylesheet reads. */
+const rolesRead = (path: string): string[] => [
+  ...new Set(
+    [...readFileSync(path, "utf8").matchAll(/var\((--m3-[a-z-]+)/g)].map(
+      (m) => m[1],
+    ),
+  ),
+];
+
+describe("the notes menu reads only roles the notes card maps to the scheme", () => {
+  // EC#199 review: an unmapped role falls back to its fixed light-theme value
+  // (#410001 maroon) and vanishes on the dark menu.
+  it("every --m3-* role in ChatMenuDropdown is defined on .card", () => {
+    const defined = new Set<string>();
+    postcss
+      .parse(readFileSync("src/oriso/OrisoNotes.module.css", "utf8"))
+      .walkRules(/^\.card$/, (rule) =>
+        rule.walkDecls(/^--m3-/, (decl) => {
+          defined.add(decl.prop);
+        }),
+      );
+    expect(
+      rolesRead("src/oriso/ChatMenuDropdown.module.css").filter(
+        (role) => !defined.has(role),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("the minimised call's speaker band pairs its own fill and inks", () => {
+  // EC#199 review: the pip band kept the 92 % white pill while its name took
+  // the dark scheme's pale ink.
+  const decls = (selector: string): Record<string, string> => {
+    const out: Record<string, string> = {};
+    postcss
+      .parse(readFileSync("src/oriso/WaveBand.module.css", "utf8"))
+      .walkRules((rule) => {
+        if (rule.selector !== selector) return;
+        rule.walkDecls((decl) => {
+          out[decl.prop] = decl.value;
+        });
+      });
+    return out;
+  };
+
+  it.each([
+    ['.band[data-variant="pip"]', "background"],
+    ['.band[data-variant="pip"] .name', "color"],
+    ['.band[data-variant="pip"][data-speaking="false"] .status', "color"],
+  ])("%s sets a token %s", (selector, prop) => {
+    const value = decls(selector)[prop];
+    expect(value).toBeDefined();
+    expect(LITERAL.test(withoutVars(value))).toBe(false);
+  });
+});
