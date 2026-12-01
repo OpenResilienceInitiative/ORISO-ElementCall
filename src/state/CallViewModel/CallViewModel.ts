@@ -1335,6 +1335,17 @@ export function createCallViewModel$(
     ),
     false,
   );
+  /*
+   * How many PEOPLE are in the call — user media, never a screen share — for
+   * the plan: below three the 1:1's rules apply, the person waiting alone for
+   * the other one included (Frank, 1 Dec 2026).
+   */
+  const orisoPeople$ = mediaItems$.pipe(
+    map(
+      (mediaItems) => mediaItems.filter((m) => m instanceof UserMedia).length,
+    ),
+    distinctUntilChanged(),
+  );
   const orisoCameraOn$ = scope.behavior(
     orisoOneOnOneStage$.pipe(
       map((stage) => stage?.pair ?? null),
@@ -1816,13 +1827,17 @@ export function createCallViewModel$(
     orisoOneOnOne$: orisoOneOnOne$,
     orisoCameraOn$: orisoCameraOn$,
     orisoPlan$: scope.behavior(
-      orisoOneOnOne$.pipe(
-        map((alone) =>
+      orisoPeople$.pipe(
+        map((people) =>
           stagePlan({
-            alone,
+            people,
             callType: options.orisoCallType ?? null,
             intent: options.orisoCallIntent ?? null,
           }),
+        ),
+        // One to two people, or three to four, is the same plan.
+        distinctUntilChanged(
+          (a, b) => a.offer === b.offer && a.fallback === b.fallback,
         ),
       ),
     ),

@@ -26,6 +26,7 @@ import {
   arrangementFor,
   resolveStageView,
   stagePlan,
+  isGroupPlan,
   viewStorageKey,
 } from "./stageViews";
 
@@ -299,35 +300,33 @@ describe("the raised hand's duration (S6)", () => {
 
 describe("the views a group offers (S6)", () => {
   it("offers five views to a group, two to a pair", () => {
-    expect(stagePlan({ alone: false }).offer).toEqual([
+    expect(stagePlan({ people: 3 }).offer).toEqual([
       "kreis",
       "hain",
       "felder",
       "kacheln",
       "spotlight",
     ]);
-    expect(stagePlan({ alone: true }).offer).toEqual([
+    expect(stagePlan({ people: 2 }).offer).toEqual([
       "einzelgespraech",
       "spotlight",
     ]);
   });
 
   it("keeps a stored view, the spotlight included", () => {
-    const group = stagePlan({ alone: false });
+    const group = stagePlan({ people: 3 });
     expect(resolveStageView("kacheln", group)).toBe("kacheln");
     expect(resolveStageView("spotlight", group)).toBe("spotlight");
   });
 
   it("falls back where the stored view is not on offer", () => {
-    const pair = stagePlan({ alone: true });
+    const pair = stagePlan({ people: 2 });
     expect(resolveStageView("kreis", pair)).toBe("einzelgespraech");
-    expect(resolveStageView("nonsense", stagePlan({ alone: false }))).toBe(
-      "hain",
-    );
+    expect(resolveStageView("nonsense", stagePlan({ people: 3 }))).toBe("hain");
   });
 
   it("draws the fallback arrangement under the spotlight", () => {
-    const group = stagePlan({ alone: false });
+    const group = stagePlan({ people: 3 });
     expect(arrangementFor("spotlight", group)).toBe("hain");
     expect(arrangementFor("kreis", group)).toBe("kreis");
   });
@@ -335,14 +334,14 @@ describe("the views a group offers (S6)", () => {
 
 describe("the start view by conversation type (S6b, #2233 D9)", () => {
   it("starts a group conversation of three in the Felder", () => {
-    const plan = stagePlan({ alone: false, callType: "group" });
+    const plan = stagePlan({ people: 3, callType: "group" });
     expect(plan.fallback).toBe("felder");
     expect(plan.offer).not.toContain("einzelgespraech");
     expect(resolveStageView(null, plan)).toBe("felder");
   });
 
   it("starts a Gesprächskreis of three in the Kreis", () => {
-    const plan = stagePlan({ alone: false, callType: "circle" });
+    const plan = stagePlan({ people: 3, callType: "circle" });
     expect(plan.offer).not.toContain("einzelgespraech");
     expect(resolveStageView(null, plan)).toBe("kreis");
   });
@@ -354,25 +353,25 @@ describe("the start view by conversation type (S6b, #2233 D9)", () => {
   it("gives a group conversation of two the 1:1, whatever the type and intent", () => {
     for (const callType of ["group", "circle"] as const)
       for (const intent of ["audio", "video", null] as const) {
-        const plan = stagePlan({ alone: true, callType, intent });
+        const plan = stagePlan({ people: 2, callType, intent });
         expect(plan.offer).toEqual(["einzelgespraech", "spotlight"]);
         expect(resolveStageView("kreis", plan)).toBe("einzelgespraech");
       }
   });
 
   it("starts a 1:1 that grew into a group in the Felder", () => {
-    const plan = stagePlan({ alone: false, callType: "single" });
+    const plan = stagePlan({ people: 3, callType: "single" });
     expect(resolveStageView(null, plan)).toBe("felder");
   });
 
   it("starts a single conversation of two in the Einzelgespräch", () => {
-    const plan = stagePlan({ alone: true, callType: "single" });
+    const plan = stagePlan({ people: 2, callType: "single" });
     expect(resolveStageView(null, plan)).toBe("einzelgespraech");
   });
 
   it("keeps the head count's answer without a type", () => {
-    expect(stagePlan({ alone: true }).fallback).toBe("einzelgespraech");
-    expect(stagePlan({ alone: false, callType: null }).fallback).toBe("hain");
+    expect(stagePlan({ people: 2 }).fallback).toBe("einzelgespraech");
+    expect(stagePlan({ people: 3, callType: null }).fallback).toBe("hain");
   });
 
   it("stores the choice per type", () => {
@@ -386,7 +385,7 @@ describe("the start view by conversation type (S6b, #2233 D9)", () => {
 describe("the views by call intent (S7)", () => {
   it("offers a video group all five views, the Kreis too (#2233)", () => {
     for (const callType of ["group", "single", "circle", null] as const) {
-      const plan = stagePlan({ alone: false, callType, intent: "video" });
+      const plan = stagePlan({ people: 3, callType, intent: "video" });
       expect(plan.offer).toEqual([
         "kreis",
         "hain",
@@ -405,7 +404,7 @@ describe("the views by call intent (S7)", () => {
       circle: "kreis",
     } as const;
     for (const callType of ["group", "single", "circle", null] as const) {
-      const plan = stagePlan({ alone: false, callType, intent: "video" });
+      const plan = stagePlan({ people: 3, callType, intent: "video" });
       expect(plan.offer).toContain(plan.fallback);
       if (callType === null) expect(plan.fallback).toBe("hain");
       else if (plan.offer.includes(want[callType]))
@@ -415,7 +414,7 @@ describe("the views by call intent (S7)", () => {
 
   it("keeps the Kreis for an audio Gesprächskreis", () => {
     const plan = stagePlan({
-      alone: false,
+      people: 3,
       callType: "circle",
       intent: "audio",
     });
@@ -425,7 +424,64 @@ describe("the views by call intent (S7)", () => {
 
   it("leaves a video pair its Einzelgespräch", () => {
     expect(
-      stagePlan({ alone: true, callType: "single", intent: "video" }).offer,
+      stagePlan({ people: 2, callType: "single", intent: "video" }).offer,
     ).toEqual(["einzelgespraech", "spotlight"]);
+  });
+});
+
+/*
+ * Frank, 1 Dec 2026 (P0, the gap left by #2233): the 1:1 interface holds
+ * while there are fewer than three people, the person waiting alone for the
+ * other one included. Group views start at three.
+ */
+describe("the 1:1 interface until the third person (#2233)", () => {
+  const types = ["single", "group", "circle", null] as const;
+  const intents = ["audio", "video", null] as const;
+
+  it.each([1, 2])(
+    "gives %i people the 1:1, whatever the type and intent",
+    (people) => {
+      for (const callType of types)
+        for (const intent of intents) {
+          const plan = stagePlan({ people, callType, intent });
+          expect(plan.offer).toEqual(["einzelgespraech", "spotlight"]);
+          expect(plan.fallback).toBe("einzelgespraech");
+          expect(isGroupPlan(plan)).toBe(false);
+        }
+    },
+  );
+
+  it("gives nobody yet (still connecting) the 1:1 too", () => {
+    expect(stagePlan({ people: 0, callType: "group" }).fallback).toBe(
+      "einzelgespraech",
+    );
+  });
+
+  it("gives three people the group views, by type", () => {
+    const want = { single: "felder", group: "felder", circle: "kreis" };
+    for (const callType of ["single", "group", "circle"] as const)
+      for (const intent of intents) {
+        const plan = stagePlan({ people: 3, callType, intent });
+        expect(plan.offer).toEqual([
+          "kreis",
+          "hain",
+          "felder",
+          "kacheln",
+          "spotlight",
+        ]);
+        expect(plan.fallback).toBe(want[callType]);
+        expect(isGroupPlan(plan)).toBe(true);
+      }
+    expect(stagePlan({ people: 3 }).fallback).toBe("hain");
+  });
+
+  it("ignores a stored group view while somebody waits alone", () => {
+    for (const stored of ["hain", "kreis", "felder", "kacheln"]) {
+      const alone = stagePlan({ people: 1, callType: "group" });
+      expect(resolveStageView(stored, alone)).toBe("einzelgespraech");
+      // ... and brings it back when the third person arrives.
+      const three = stagePlan({ people: 3, callType: "group" });
+      expect(resolveStageView(stored, three)).toBe(stored);
+    }
   });
 });

@@ -696,6 +696,41 @@ describe.each([
   });
 
   /*
+   * Frank, 1 Dec 2026: the person waiting alone for the other one gets the
+   * 1:1 too — a supervision call showed the Hain. Group views start at three.
+   */
+  it("gives a person waiting alone the 1:1, and the group view from the third", () => {
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: behavior("abc", {
+            a: [],
+            b: [aliceParticipant],
+            c: [aliceParticipant, bobParticipant],
+          }),
+          rtcMembers$: behavior("abc", {
+            a: [localRtcMember],
+            b: [localRtcMember, aliceRtcMember],
+            c: [localRtcMember, aliceRtcMember, bobRtcMember],
+          }),
+          windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
+        },
+        (vm) => {
+          expectObservable(
+            vm.orisoPlan$.pipe(
+              map((plan) => `${plan.fallback}:${plan.offer.length}`),
+            ),
+          ).toBe("a-c", {
+            a: "einzelgespraech:2",
+            c: "felder:5",
+          });
+        },
+        { orisoDesign: true, orisoCallType: "group" },
+      );
+    });
+  });
+
+  /*
    * Live test, 16 Nov (#2233): a screen share in a 1:1 is not a third
    * person. It used to make a third media tile, so the sharer got the Felder
    * and the viewer the Fokus, both with the view rail and the atmosphere.

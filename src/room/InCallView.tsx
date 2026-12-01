@@ -132,6 +132,7 @@ import {
 } from "../oriso/useOrisoView";
 import {
   arrangementFor,
+  isGroupPlan,
   resolveStageView,
   viewStorageKey,
 } from "../oriso/stageViews";
@@ -574,14 +575,20 @@ export const InCallView: FC<InCallViewProps> = ({
       ? "dark"
       : "light";
   /*
-   * #2233 (D2): the view rail and the atmosphere come with a group
-   * arrangement. That follows the plan (`orisoOneOnOne$`, which counts
-   * people): a person waiting alone gets a group arrangement and must keep
-   * the rail to leave a stored spotlight. A 1:1 with a shared screen is
-   * still two people and keeps the 1:1's rules — no rail, no atmosphere
-   * (live test 16 Nov).
+   * From the view model, which knows the head count, the conversation type
+   * and whether this is a video call (S7). Read here, because the rail and
+   * the atmosphere below follow it.
    */
-  const orisoGroupChrome = orisoEnabled && !alone;
+  const orisoPlan = useBehavior(vm.orisoPlan$);
+  /*
+   * #2233 (D2): the view rail and the atmosphere come with a group, and a
+   * group starts at three people (`stagePlan`, which counts people). Below
+   * that the 1:1's rules apply — the person waiting alone for the other one
+   * included (Frank, 1 Dec 2026), and a 1:1 with a shared screen, which is
+   * still two people (live test 16 Nov): no rail, no atmosphere.
+   */
+  const orisoGroup = isGroupPlan(orisoPlan);
+  const orisoGroupChrome = orisoEnabled && orisoGroup;
   // The window buttons in the header, when the host leaves them to the call.
   const orisoWindow = useOrisoWindow(orisoEnabled && orisoHostChrome);
   // The call's link: only when the host said it can make one —
@@ -612,7 +619,7 @@ export const InCallView: FC<InCallViewProps> = ({
     orisoEnabled &&
       showControls &&
       (!orisoVideoOneOnOne || orisoMobile) &&
-      alone,
+      !orisoGroup,
   );
   // The wave band names whoever speaks (5b).
   const orisoSpeaker = useBehavior(vm.orisoSpeaker$);
@@ -784,7 +791,7 @@ export const InCallView: FC<InCallViewProps> = ({
    * included (S6; it used to live in memory only).
    *
    * What the rail offers and what a stored choice means come from
-   * `stagePlan`: at exactly two people the stage is the Einzelgespräch
+   * `stagePlan`: below three people the stage is the Einzelgespräch
    * whichever arrangement is stored, so the rail names that and offers the
    * one real alternative, the spotlight. The machinery underneath holds two
    * orthogonal settings — the arrangement in grid mode, and spotlight mode;
@@ -798,9 +805,6 @@ export const InCallView: FC<InCallViewProps> = ({
   const [storedView, setStoredView] = useLocalStorage(
     viewStorageKey(orisoCallType),
   );
-  // From the view model, which knows the head count, the conversation type
-  // and whether this is a video call (S7).
-  const orisoPlan = useBehavior(vm.orisoPlan$);
   // A stable array, so the rail can memoise its entries on it and its
   // keyboard handler cannot close over a list that has moved on.
   const orisoOffer = orisoPlan.offer;
@@ -811,7 +815,7 @@ export const InCallView: FC<InCallViewProps> = ({
   const stageView: StageView =
     gridMode === "spotlight"
       ? "spotlight"
-      : alone
+      : !orisoGroup
         ? "einzelgespraech"
         : orisoView;
   const setStageView = useCallback(
@@ -835,14 +839,15 @@ export const InCallView: FC<InCallViewProps> = ({
     if (storedView === "spotlight") setGridMode("spotlight");
   }, [orisoEnabled, storedView, setGridMode]);
   /*
-   * #2233 (D2): two people have no view rail, so nothing could bring them
-   * back from a spotlight a group left behind. Two people with a shared
-   * screen are still two: grid mode gives them the share beside the two of
-   * them (`orisoOneOnOneStage$`), under the 1:1's rules.
+   * #2233 (D2): fewer than three people have no view rail, so nothing could
+   * bring them back from a spotlight a group left behind. Two people with a
+   * shared screen are still two: grid mode gives them the share beside the
+   * two of them (`orisoOneOnOneStage$`), under the 1:1's rules.
    */
   useEffect(() => {
-    if (orisoEnabled && alone && gridMode === "spotlight") setGridMode("grid");
-  }, [orisoEnabled, alone, gridMode, setGridMode]);
+    if (orisoEnabled && !orisoGroup && gridMode === "spotlight")
+      setGridMode("grid");
+  }, [orisoEnabled, orisoGroup, gridMode, setGridMode]);
 
   // "Anheften — bleibt groß" (S6): mine alone, for this call.
   const [pinnedIds, setPinnedIds] = useState<ReadonlySet<string>>(
