@@ -13,12 +13,14 @@ import { type StageView } from "./ViewSwitcher";
  * choice means — one place, so the rail, the stage and the storage cannot
  * disagree.
  *
- * Two people get the Einzelgespräch, which is not a choice but the name of
- * what two people are in; the alternative is the spotlight. Everybody else
- * gets the five views of design 2a.
+ * Fewer than three people get the Einzelgespräch, which is not a choice but
+ * the name of what they are in; the alternative is the spotlight. Three and
+ * more get the five views of design 2a.
  *
  * The head count decides first (#2233, D7): a group conversation with only
- * two people in it is a 1:1 until the third arrives. From three on, the
+ * two people in it is a 1:1 until the third arrives — and so is the person
+ * waiting alone for the other one (Frank, 1 Dec 2026: a supervision call
+ * showed the Hain to the first person in it). From three on, the
  * conversation type (`orisoCallType`, S6b) decides where a call starts: a
  * Gesprächskreis in the Kreis, any other group conversation in the Felder.
  * Without a type the Hain, as it always did.
@@ -61,18 +63,26 @@ const ONE_ON_ONE_OFFER: readonly StageView[] = ["einzelgespraech", "spotlight"];
  */
 const VIDEO_GROUP_OFFER: readonly StageView[] = GROUP_OFFER;
 
+/** Group views start at three people; below that the 1:1's rules apply. */
+export const GROUP_MIN_PEOPLE = 3;
+
 export function stagePlan({
-  alone,
+  people,
   callType = null,
   intent = null,
 }: {
-  /** Exactly two people, as the view model counts them. */
-  alone: boolean;
+  /**
+   * How many people are in the call, as the view model counts them: people,
+   * not tiles, so a shared screen is not one of them.
+   */
+  people: number;
   callType?: OrisoCallType | null;
   intent?: OrisoCallIntent | null;
 }): StagePlan {
-  // Two people are a 1:1 whatever the conversation type (#2233, D7).
-  if (alone) return { offer: ONE_ON_ONE_OFFER, fallback: "einzelgespraech" };
+  // Fewer than three are a 1:1 whatever the conversation type (#2233, D7),
+  // the person waiting alone included.
+  if (people < GROUP_MIN_PEOPLE)
+    return { offer: ONE_ON_ONE_OFFER, fallback: "einzelgespraech" };
   const offer = intent === "video" ? VIDEO_GROUP_OFFER : GROUP_OFFER;
   /*
    * Without a type, the Hain as before. A typed default the offer does not
@@ -81,6 +91,14 @@ export function stagePlan({
    */
   const typed = callType === null ? "hain" : TYPE_FALLBACK[callType];
   return { offer, fallback: offer.includes(typed) ? typed : "hain" };
+}
+
+/**
+ * Whether a plan is a group's: the view rail and the atmosphere come with it.
+ * Below three people the call keeps the 1:1's rules.
+ */
+export function isGroupPlan(plan: StagePlan): boolean {
+  return plan.offer !== ONE_ON_ONE_OFFER;
 }
 
 const ARRANGEMENTS: readonly string[] = ["kreis", "hain", "felder", "kacheln"];
