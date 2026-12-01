@@ -11,9 +11,6 @@ env:
   IMAGE_NAME: element-call
   RELEASE_PREFIX: release/element-call-
 
-# Deny by default; each job asks for what it needs. Helm#543
-permissions: {}
-
 jobs:
   release:
     name: validate, tag and publish release image
