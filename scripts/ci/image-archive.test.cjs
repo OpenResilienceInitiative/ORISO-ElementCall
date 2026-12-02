@@ -287,6 +287,8 @@ test("the trusted versioned release verifies the published digest before creatin
     /^        (?:if|continue-on-error):/m,
   );
   assert.doesNotMatch(release, /^permissions:/m);
+  // Helm#543: a maintainer approves every release run in the `release` environment.
+  assert.match(release, /^    environment: release$/m);
   assert.match(
     release,
     /^    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n      artifact-metadata: write\n      packages: write$/m,
