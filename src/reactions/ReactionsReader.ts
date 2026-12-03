@@ -153,12 +153,35 @@ export class ReactionsReader {
       EventType.Reaction,
     );
     const allEvents = relations?.getRelations() ?? [];
-    return allEvents.find(
-      (reaction) =>
-        reaction.event.sender === expectedSender &&
-        reaction.getType() === EventType.Reaction &&
-        reaction.getContent()?.["m.relates_to"]?.key === "🖐️",
-    );
+    /*
+     * The LATEST hand reaction decides, and a lowered hand is one too.
+     *
+     * ORISO lowers a hand with its own reaction instead of a redaction
+     * (`LoweredHandReactionKey`). This lookup runs on every change of who is
+     * in the call, and used to return the first 🖐️ it found: whoever had
+     * raised and lowered their hand got it back, with the old timer, the
+     * moment somebody joined or left — and somebody who joined later saw it
+     * from the start.
+     */
+    const latest = allEvents
+      .filter((reaction) => {
+        const key = reaction.getContent()?.["m.relates_to"]?.key;
+        return (
+          reaction.getSender() === expectedSender &&
+          reaction.getType() === EventType.Reaction &&
+          (key === RaisedHandReactionKey || key === LoweredHandReactionKey)
+        );
+      })
+      .reduce<MatrixEvent | undefined>(
+        (last, reaction) =>
+          last === undefined || reaction.getTs() >= last.getTs()
+            ? reaction
+            : last,
+        undefined,
+      );
+    return latest?.getContent()?.["m.relates_to"]?.key === RaisedHandReactionKey
+      ? latest
+      : undefined;
   }
 
   /**
@@ -169,7 +192,9 @@ export class ReactionsReader {
   private onMembershipsChanged = (oldMemberships: CallMembership[]): void => {
     // Remove any raised hands for users no longer joined to the call.
     for (const identifier of Object.keys(this.raisedHandsSubject$.value).filter(
-      (rhId) => oldMemberships.find((u) => u.userId == rhId),
+      // Keyed `userId:deviceId`; comparing the bare user id never matched.
+      (rhId) =>
+        oldMemberships.find((u) => `${u.userId}:${u.deviceId}` === rhId),
     )) {
       this.removeRaisedHand(identifier);
     }

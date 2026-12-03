@@ -6,7 +6,7 @@ Please see LICENSE in the repository root for full details.
 */
 
 import { renderHook } from "@testing-library/react";
-import { afterEach, test, vitest } from "vitest";
+import { afterEach, expect, test, vitest } from "vitest";
 import {
   RoomEvent as MatrixRoomEvent,
   MatrixEvent,
@@ -594,4 +594,59 @@ test("that reactions cannot be spammed", () => {
       );
     });
   });
+});
+
+/*
+ * A hand raised and lowered again stays down when the people in the call
+ * change: the lookup on a membership change used to find the old 🖐️ and
+ * ignore the later lowering, so the hand came back with its old timer
+ * (dev.oriso.org, 3 Dec 2026).
+ */
+function handReaction(id: string, key: string, ts: number): MatrixEvent {
+  return new MatrixEvent({
+    event_id: id,
+    sender: localRtcMember.userId,
+    type: EventType.Reaction,
+    origin_server_ts: ts,
+    content: {
+      "m.relates_to": { event_id: localRtcMember.eventId, key },
+    },
+  });
+}
+
+function readerWithRelations(events: MatrixEvent[]): Record<string, unknown> {
+  const { rtcSession } = getBasicRTCSession([local, alice]);
+  vitest
+    .mocked(rtcSession.room.relations.getChildEventsForEvent)
+    .mockReturnValue({ getRelations: () => events } as never);
+  const reader = new ReactionsReader(testScope(), rtcSession.asMockedSession());
+  let hands: Record<string, unknown> = {};
+  reader.raisedHands$.subscribe((v) => (hands = v)).unsubscribe();
+  return hands;
+}
+
+test("a raised and lowered hand stays down on a membership change", () => {
+  expect(
+    readerWithRelations([
+      handReaction("$raise", "🖐️", 1000),
+      handReaction("$lower", LoweredHandReactionKey, 2000),
+    ]),
+  ).toEqual({});
+});
+
+test("a hand raised again after lowering is up, with the new time", () => {
+  const hands = readerWithRelations([
+    handReaction("$raise", "🖐️", 1000),
+    handReaction("$lower", LoweredHandReactionKey, 2000),
+    handReaction("$again", "🖐️", 3000),
+  ]);
+  expect(Object.values(hands)).toEqual([
+    expect.objectContaining({ reactionEventId: "$again" }),
+  ]);
+});
+
+test("a raised hand is found on a membership change", () => {
+  expect(
+    Object.keys(readerWithRelations([handReaction("$raise", "🖐️", 1000)])),
+  ).toEqual([`${localRtcMember.userId}:${localRtcMember.deviceId}`]);
 });
