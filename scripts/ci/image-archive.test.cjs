@@ -294,3 +294,6 @@ test("the trusted versioned release verifies the published digest before creatin
     /^    permissions:\n      contents: write\n      id-token: write\n      attestations: write\n      artifact-metadata: write\n      packages: write$/m,
   );
 });
+
+// The PR workflow runs only this file; it also covers the nginx port contract (#53).
+require("./nginx-port.test.cjs");
