@@ -685,8 +685,12 @@ export const InCallView: FC<InCallViewProps> = ({
     ? VIDEO_NOTES_WIDTH + VIDEO_NOTES_GAP
     : NOTES_DOCK_INSET;
   const notesWidth = notesShown && notesDocked ? dockInset : 0;
+  // A phone: the notes are a full-screen sheet over the call, so the stage
+  // keeps its size underneath (Frank, 3 Dec: a card between circle and bar
+  // left no room to write).
+  const notesFull = orisoMobile && !notesDocked;
   const notesHeight =
-    notesShown && !notesDocked && notesBounds.height > 0
+    notesShown && !notesDocked && !notesFull && notesBounds.height > 0
       ? notesBounds.height + NOTES_SHEET_CLEARANCE
       : 0;
 
@@ -1551,7 +1555,7 @@ export const InCallView: FC<InCallViewProps> = ({
       ref={notesRef}
       open={notesOpen}
       onClose={closeNotes}
-      layout={notesDocked ? "docked" : "sheet"}
+      layout={notesDocked ? "docked" : notesFull ? "full" : "sheet"}
       compact={!notesDocked && notesCompact}
       personalContrast={followsHostAppearance ? contrast : undefined}
       style={

@@ -300,3 +300,16 @@ describe("the Schmierzettel's notes (#112)", () => {
     });
   });
 });
+
+describe("notes of several lines (Enter in the field, Frank 3 Dec)", () => {
+  it("export as one list item and come back as one note", () => {
+    const md = notesAsMarkdown(
+      [note(1, "frage", "Seit wann?\nUnd wie oft?")],
+      headings,
+    );
+    expect(md).toBe("## Fragen\n- Seit wann?\n  Und wie oft?");
+    expect(parseMarkdown(md, headings)).toEqual([
+      { kind: "frage", text: "Seit wann?\nUnd wie oft?", done: false },
+    ]);
+  });
+});

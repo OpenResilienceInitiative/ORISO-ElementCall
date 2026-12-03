@@ -104,10 +104,13 @@ export function notesAsMarkdown(
   return NOTE_KINDS.flatMap((kind) => {
     const rows = notes.filter((n) => n.kind === kind);
     if (rows.length === 0) return [];
+    // A note of several lines stays one list item: the lines after the
+    // first are indented under it.
+    const item = (text: string): string => text.replace(/\n/g, "\n  ");
     const lines = rows.map((n) =>
       kind === "aufgabe"
-        ? `- [${n.done ? "x" : " "}] ${n.text}`
-        : `- ${n.done ? `~~${n.text}~~` : n.text}`,
+        ? `- [${n.done ? "x" : " "}] ${item(n.text)}`
+        : `- ${n.done ? `~~${item(n.text)}~~` : item(n.text)}`,
     );
     return [`## ${headings[kind]}\n${lines.join("\n")}`];
   }).join("\n\n");
@@ -165,7 +168,13 @@ export function parseMarkdown(
       return;
     }
     const bullet = BULLET.exec(line);
-    if (!bullet) return;
+    if (!bullet) {
+      // An indented line under a bullet continues that note: our own export
+      // writes a note of several lines that way.
+      const last = out.at(-1);
+      if (last && /^\s{2,}\S/.test(line)) last.text += `\n${line.trim()}`;
+      return;
+    }
     let body = bullet[1];
     let done = false;
     let boxed = false;

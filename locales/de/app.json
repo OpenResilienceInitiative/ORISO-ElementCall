@@ -249,6 +249,7 @@
     "notes_placeholder": "Notiz schreiben …",
     "notes_send_as": "Als {{kind}} senden",
     "notes_send_group": "Sofort senden als",
+    "notes_send_hint": "Umschalt+Enter speichert die Notiz, Enter macht eine neue Zeile.",
     "notes_title": "Schmierzettel",
     "notes_type_group": "Notiztyp",
     "notes_up": "Nach oben",

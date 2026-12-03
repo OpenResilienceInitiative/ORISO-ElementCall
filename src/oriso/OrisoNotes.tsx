@@ -68,8 +68,10 @@ interface Props {
   /**
    * "docked": beside the stage of a group call on a wide screen (design 2a).
    * "sheet": inside the view above the control bar (2b, and narrow screens).
+   * "full": a phone — the whole screen, over header and bar, like a menu
+   * coming up from the bottom (Frank, 3 Dec).
    */
-  layout: "docked" | "sheet";
+  layout: "docked" | "sheet" | "full";
   /** The phone card: tighter insets and padding. */
   compact: boolean;
   /** The host opts the 1:1 video notes into personal appearance. */
@@ -112,11 +114,12 @@ export const OrisoNotes: FC<Props> = ({
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const listRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const menuId = useId();
+  const hintId = useId();
 
   useEffect(
     () => (): void => {
@@ -194,12 +197,17 @@ export const OrisoNotes: FC<Props> = ({
     inputRef.current?.focus();
   };
 
-  const onDraftKey = (e: KeyboardEvent<HTMLInputElement>): void => {
-    // Enter that confirms an input method's candidate is not a submit.
-    if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      send(last);
-    }
+  /*
+   * Enter is a new line, Shift+Enter (or Ctrl/⌘+Enter) saves the note
+   * (Frank, 3 Dec): a note is often more than one line, and the type
+   * buttons save too. Enter that confirms an input method's candidate is
+   * neither.
+   */
+  const onDraftKey = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+    if (!(e.shiftKey || e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    send(last);
   };
 
   const copy = (): void => {
@@ -348,7 +356,11 @@ export const OrisoNotes: FC<Props> = ({
         // island. Outside it, the paper stays light as it always was.
         personalContrast === undefined && "cpd-theme-light",
         styles.card,
-        layout === "docked" ? styles.docked : styles.sheet,
+        layout === "docked"
+          ? styles.docked
+          : layout === "full"
+            ? styles.full
+            : styles.sheet,
         { [styles.compact]: compact },
         className,
       )}
@@ -507,16 +519,21 @@ export const OrisoNotes: FC<Props> = ({
 
       <div className={styles.field}>
         <div className={styles.inputRow}>
-          <input
+          <textarea
             ref={inputRef}
-            type="text"
+            rows={1}
             className={styles.input}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onDraftKey}
             placeholder={t("oriso.notes_placeholder")}
             aria-label={t("oriso.notes_placeholder")}
+            aria-describedby={hintId}
+            enterKeyHint="enter"
           />
+          <span id={hintId} className={styles.visuallyHidden}>
+            {t("oriso.notes_send_hint")}
+          </span>
           <button
             ref={menuButtonRef}
             type="button"

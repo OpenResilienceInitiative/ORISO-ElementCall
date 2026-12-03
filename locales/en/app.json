@@ -276,6 +276,7 @@
     "notes_placeholder": "Write a note…",
     "notes_send_as": "Send as {{kind}}",
     "notes_send_group": "Send right away as",
+    "notes_send_hint": "Shift+Enter saves the note, Enter starts a new line.",
     "notes_title": "Scratchpad",
     "notes_type_group": "Note type",
     "notes_up": "Move up",
