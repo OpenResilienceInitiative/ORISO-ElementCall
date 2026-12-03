@@ -391,6 +391,11 @@ export interface OrisoStage {
    */
   counsellors?: ReadonlySet<string> | null;
   /**
+   * Whether the person looking is one of those counsellors (#209): then the
+   * other person's `⋮` under the 1:1 circle offers to mute them for oneself.
+   */
+  viewerCounsellor?: boolean;
+  /**
    * The laser pointer on a shared screen (#2233). Carried here rather than in
    * a context of its own so the call view needs no further wrapper.
    */

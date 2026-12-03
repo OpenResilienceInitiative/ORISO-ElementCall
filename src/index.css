@@ -217,6 +217,14 @@ indicator stays flat against the tile background. */
   height: 100%;
 }
 
+/* #209: a menu opened by a tap or a click focuses into itself for screen
+   readers, without drawing a ring where nobody pressed a key
+   (`focusOnOpen`). Opened by the keyboard, it keeps its ring. */
+[data-focus-quiet]:focus,
+[data-focus-quiet]:focus-visible {
+  outline: none !important;
+}
+
 /* normalize.css sets the focus rings on buttons in Firefox to an unusual custom
 outline, which is inconsistent with our other components and is not sufficiently
 visible to be accessible. This resets it back to 'auto'. */
