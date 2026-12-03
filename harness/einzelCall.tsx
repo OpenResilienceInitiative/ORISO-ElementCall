@@ -443,7 +443,7 @@ function HostShareButton(): React.ReactNode {
         height: 44,
         boxSizing: "border-box",
         borderRadius: "50%",
-        border: "1px solid rgb(255 255 255 / 45%)",
+        border: "1px solid rgb(255 255 255 / 35%)",
         color: "#fff",
         mixBlendMode: "difference",
         display: "flex",
