@@ -61,6 +61,8 @@ export function LivekitRoomAudioRenderer({
   validIdentities,
   muted,
 }: MatrixAudioRendererProps): ReactNode {
+  // Each unknown identity is reported once, not on every render.
+  const [warnedIdentities] = useState(() => new Set<string>());
   const tracks = useTracks(
     [
       Track.Source.Microphone,
@@ -77,17 +79,24 @@ export function LivekitRoomAudioRenderer({
     .filter((ref) => ref.publication.kind === Track.Kind.Audio)
     // Only keep tracks from participants that are in the validIdentities list
     .filter((ref) => {
+      /*
+       * My own microphone is never played back, and never a call member of
+       * the remote list: dropped quietly. It used to be logged as an
+       * unknown identity on every render — hundreds of times a call,
+       * burying real problems in the console (dev, 3 Dec 2026).
+       */
+      if (ref.participant.isLocal) return false;
       const isValid = validIdentities.includes(ref.participant.identity);
-      if (!isValid) {
+      if (!isValid && !warnedIdentities.has(ref.participant.identity)) {
+        warnedIdentities.add(ref.participant.identity);
         // Log that there is an invalid identity, that means that someone is publishing audio that is not expected to be in the call.
         prefixedLogger.warn(
           `Audio track ${ref.participant.identity} from ${url} has no matching matrix call member`,
           `current members: ${validIdentities.join()}`,
           `track will not get rendered`,
         );
-        return false;
       }
-      return true;
+      return isValid;
     });
 
   // This component is also (in addition to the "only play audio for connected members" logic above)

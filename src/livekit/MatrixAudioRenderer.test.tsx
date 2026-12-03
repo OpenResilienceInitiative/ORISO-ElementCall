@@ -26,6 +26,7 @@ import { LivekitRoomAudioRenderer } from "./MatrixAudioRenderer";
 import {
   mockMediaDevices,
   mockRemoteParticipant,
+  mockLocalParticipant,
   mockTrack,
 } from "../utils/test";
 
@@ -131,6 +132,36 @@ it("should not render without member", () => {
   );
   expect(container).toBeTruthy();
   expect(queryAllByTestId("audio")).toHaveLength(0);
+});
+
+it("drops my own microphone quietly and reports an unknown identity once", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const me = mockLocalParticipant({ identity: "@me:DEV1" });
+  tracks = [
+    mockTrack(me),
+    mockTrack(mockRemoteParticipant({ identity: "@stranger:DEV9" })),
+  ];
+  vi.mocked(useTracks).mockReturnValue(tracks);
+  const ui = (
+    <MediaDevicesProvider value={mockMediaDevices({})}>
+      <LivekitRoomAudioRenderer
+        validIdentities={[]}
+        livekitRoom={{ remoteParticipants: new Map() } as unknown as Room}
+        url={""}
+      />
+    </MediaDevicesProvider>
+  );
+  const { rerender, queryAllByTestId } = render(ui);
+  rerender(ui);
+  rerender(ui);
+  expect(queryAllByTestId("audio")).toHaveLength(0);
+  const unknown = warn.mock.calls.filter((c) =>
+    String(c.join(" ")).includes("has no matching matrix call member"),
+  );
+  expect(unknown.map((c) => String(c.join(" ")))).toEqual([
+    expect.stringContaining("@stranger:DEV9"),
+  ]);
+  warn.mockRestore();
 });
 
 const TEST_CASES: {
