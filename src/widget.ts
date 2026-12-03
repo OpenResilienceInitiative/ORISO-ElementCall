@@ -76,6 +76,12 @@ export enum OrisoWidgetActions {
   //   response {}. Sent once the call is ready and again on every change.
   //   The only source of a "Beratung" label; see `shownRole`.
   Counsellors = "org.oriso.call.counsellors",
+  // fromWidget: whether anybody in the call shows a picture, an unmuted
+  //   camera (one's own included) or a shared screen: { video: boolean },
+  //   response {}. Sent once the call view is up and again on every change;
+  //   the host keeps an audio call's floating panel compact until it is
+  //   true (ORISO-Frontend#2793).
+  MediaState = "org.oriso.call.media_state",
 }
 
 export interface JoinCallData {

@@ -116,6 +116,7 @@ import { OrisoNotes } from "../oriso/OrisoNotes";
 import { OrisoHeader } from "../oriso/OrisoHeader";
 import { useOrisoWindow } from "../oriso/useOrisoWindow";
 import { useOrisoInviteAvailable } from "../oriso/useOrisoInviteAvailable";
+import { useOrisoMediaState } from "../oriso/useOrisoMediaState";
 import { useOrisoCounsellors } from "../oriso/useOrisoCounsellors";
 import { OrisoGuestFab } from "../oriso/OrisoGuestFab";
 import { useOrisoGuestsInPlay } from "../oriso/useOrisoGuestsInPlay";
@@ -582,6 +583,9 @@ export const InCallView: FC<InCallViewProps> = ({
    * other person large once one is on. An audio call has no camera.
    */
   const cameraOn = useBehavior(vm.orisoCameraOn$);
+  // ORISO-Frontend#2793: the host sizes its floating panel by this.
+  const pictureShown = useBehavior(vm.orisoPictureShown$);
+  useOrisoMediaState(orisoEnabled, pictureShown);
   const orisoCameraOneOnOne = orisoEnabled && cameraOn && !orisoAudioOnly;
   const orisoVideoOneOnOne =
     orisoCameraOneOnOne && layout.type === "one-on-one";
