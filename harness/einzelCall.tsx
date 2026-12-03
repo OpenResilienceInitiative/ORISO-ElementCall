@@ -110,6 +110,7 @@ import "../src/index.css";
 import { getUrlParams } from "../src/UrlParams";
 import { applyBrandTheme } from "../src/oriso/theme/applyBrandTheme";
 import { type LegibilityReport, legibility } from "../src/oriso/legibleText";
+import { followVisibleFrame } from "../src/oriso/visibleFrame";
 
 // German, as the call runs for ORISO's people; English where a key is missing.
 void i18n.use(initReactI18next).init({
@@ -548,8 +549,25 @@ function Header(): React.ReactNode {
   );
 }
 
+/*
+ * The height the call really has, as main.tsx keeps it (#208): the frame's
+ * visible part when a host (an iPhone's 100vh frame) cuts it, else the window.
+ */
+function useViewHeight(): number {
+  const [visible, setVisible] = useState<number | null>(null);
+  const [inner, setInner] = useState(window.innerHeight);
+  useEffect(() => followVisibleFrame(window, setVisible), []);
+  useEffect(() => {
+    const onResize = (): void => setInner(window.innerHeight);
+    window.addEventListener("resize", onResize);
+    return (): void => window.removeEventListener("resize", onResize);
+  }, []);
+  return visible ?? inner;
+}
+
 function Call(): React.ReactNode {
   const shapes = useMemo(() => new OrisoShapeStore(), []);
+  const viewHeight = useViewHeight();
   const [notesOpen, setNotesOpen] = useState(notesParam !== null);
   const docked = notesOpen && notesLayout === "docked";
   const compact = window.innerWidth <= 400;
@@ -561,7 +579,7 @@ function Call(): React.ReactNode {
     (docked ? (videoStage ? 312 + 16 : 352 + 32) : 0) -
     (videoStage ? 2 * (mobile ? 12 : 20) : 0);
   const height =
-    window.innerHeight -
+    viewHeight -
     FOOTER_BLOCK -
     HEADER_BLOCK -
     (notesOpen && !docked && notesBounds.height > 0
@@ -625,8 +643,7 @@ function Call(): React.ReactNode {
           <Grid
             className={styles.scrollingGrid}
             style={{
-              marginBlockEnd:
-                window.innerHeight - FOOTER_BLOCK - HEADER_BLOCK - height,
+              marginBlockEnd: viewHeight - FOOTER_BLOCK - HEADER_BLOCK - height,
             }}
             model={model}
             Layout={layout.scrolling}
@@ -680,7 +697,7 @@ createRoot(document.getElementById("root")!).render(
         data-oriso-follow-host={
           (hostScheme === null ? video : followsHost) || undefined
         }
-        style={{ height: "100vh" }}
+        style={{ height: "100%" }}
       >
         <Call />
         {shareFailed !== null && (

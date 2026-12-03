@@ -105,7 +105,7 @@ import {
   OrisoMobileMenu,
   OrisoToolbar,
 } from "../oriso/OrisoToolbar";
-import { WaveBand } from "../oriso/WaveBand";
+import { LiveWaveBand } from "../oriso/WaveBand";
 import {
   kreisNamesSpeakerBeside,
   PIP_BAND_BLOCK,
@@ -120,7 +120,7 @@ import { useOrisoCounsellors } from "../oriso/useOrisoCounsellors";
 import { OrisoGuestFab } from "../oriso/OrisoGuestFab";
 import { useOrisoGuestsInPlay } from "../oriso/useOrisoGuestsInPlay";
 import { type InviteLinkReply, inviteLinkRequester } from "../oriso/inviteLink";
-import { useCallDuration } from "../oriso/useCallDuration";
+import { CallDuration } from "../oriso/CallDuration";
 import { useOrisoKnock } from "../oriso/useOrisoKnock";
 import {
   OrisoStageContext,
@@ -620,15 +620,15 @@ export const InCallView: FC<InCallViewProps> = ({
   const orisoMobile =
     orisoEnabled && bounds.width > 0 && bounds.width <= MOBILE_MAX_WIDTH;
   // 2b on a desktop; on a phone the video 1:1 shows it too (5d).
-  const callDuration = useCallDuration(
-    rtcSession,
+  // It ticks in its own component (`CallDuration`), not here: a timer in
+  // this view re-rendered the whole call every second (#208).
+  const callDuration =
     orisoEnabled &&
-      showControls &&
-      (!orisoVideoOneOnOne || orisoMobile) &&
-      !orisoGroup,
-  );
-  // The wave band names whoever speaks (5b).
-  const orisoSpeaker = useBehavior(vm.orisoSpeaker$);
+    showControls &&
+    (!orisoVideoOneOnOne || orisoMobile) &&
+    !orisoGroup;
+  // The wave band names whoever speaks (5b). It subscribes itself
+  // (`LiveWaveBand`): read here, every turn re-rendered the whole call (#208).
 
   /*
    * Where the notepad opens (#112), as in the design: beside the stage of a
@@ -1043,14 +1043,8 @@ export const InCallView: FC<InCallViewProps> = ({
           !(mediaError instanceof LocalMediaEncryptionError)
         }
         meta={
-          callDuration !== null ? (
-            <span
-              role="timer"
-              aria-label={t("oriso.call_duration", { duration: callDuration })}
-              data-testid="oriso-call-duration"
-            >
-              {callDuration}
-            </span>
+          callDuration ? (
+            <CallDuration rtcSession={rtcSession} />
           ) : (
             // 5b: "verschlüsselt · 6 Teilnehmende" on a phone. People, not
             // devices, as the ⋮'s "Teilnehmende" counts them (#2233 review).
@@ -1070,10 +1064,10 @@ export const InCallView: FC<InCallViewProps> = ({
         onTouchEnd={onHeaderTouchEnd}
         speaker={
           speakerBand === "header" ? (
-            <WaveBand
+            <LiveWaveBand
               variant="header"
               tone={headerTone}
-              speaker={orisoSpeaker}
+              speaker$={vm.orisoSpeaker$}
             />
           ) : undefined
         }
@@ -1155,7 +1149,7 @@ export const InCallView: FC<InCallViewProps> = ({
       <div ref={headerRef} className={styles.orisoMobileHeader}>
         {orisoHeader}
         {speakerBand === "phone" && (
-          <WaveBand tone={headerTone} speaker={orisoSpeaker} />
+          <LiveWaveBand tone={headerTone} speaker$={vm.orisoSpeaker$} />
         )}
       </div>
     ) : (
@@ -1340,7 +1334,9 @@ export const InCallView: FC<InCallViewProps> = ({
       const band = speakerBand === "pip" ? PIP_BAND_BLOCK : 0;
       return (
         <>
-          {band > 0 && <WaveBand variant="pip" speaker={orisoSpeaker} />}
+          {band > 0 && (
+            <LiveWaveBand variant="pip" speaker$={vm.orisoSpeaker$} />
+          )}
           <SpotlightTile
             className={classNames(styles.tile, styles.maximised)}
             vm={layout.spotlight}

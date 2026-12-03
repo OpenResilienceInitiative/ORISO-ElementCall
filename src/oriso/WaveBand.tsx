@@ -10,6 +10,8 @@ import { useTranslation } from "react-i18next";
 
 import styles from "./WaveBand.module.css";
 import { useOrisoIdentity, useShownName } from "./useOrisoIdentities";
+import { type Behavior } from "../state/Behavior";
+import { useBehavior } from "../useBehavior";
 
 interface Speaker {
   userId: string;
@@ -80,6 +82,22 @@ export const WaveBand: FC<{
     </div>
   );
 };
+
+/**
+ * The band, subscribed to who speaks by itself.
+ *
+ * The call view used to read the speaker and hand it down, so every turn and
+ * every pause in a conversation re-rendered the whole call — header, bar,
+ * stage and all — on a phone that was already busy with the audio (#208).
+ * Now only the band does.
+ */
+export const LiveWaveBand: FC<{
+  speaker$: Behavior<Speaker | null>;
+  variant?: "phone" | "header" | "pip";
+  tone?: "light" | "dark";
+}> = ({ speaker$, ...props }) => (
+  <WaveBand speaker={useBehavior(speaker$)} {...props} />
+);
 
 const SpeakerName: FC<{ speaker: Speaker }> = ({ speaker }) => {
   const { t } = useTranslation();

@@ -165,7 +165,8 @@ Please see LICENSE in the repository root for full details.
   max-block-size: max(
     0px,
     calc(
-      100dvh - var(--oriso-header-h, 64px) - var(--oriso-footer-h, 60px) - 16px
+      var(--oriso-visible-h, 100dvh) - var(--oriso-header-h, 64px) -
+        var(--oriso-footer-h, 60px) - 16px
     )
   );
   overflow: auto;
@@ -422,7 +423,7 @@ Please see LICENSE in the repository root for full details.
   max-block-size: max(
     0px,
     calc(
-      100dvh - var(--oriso-menu-anchor-bottom, 80px) -
+      var(--oriso-visible-h, 100dvh) - var(--oriso-menu-anchor-bottom, 80px) -
         var(--oriso-footer-h, 0px) - 16px
     )
   );
@@ -439,7 +440,10 @@ Please see LICENSE in the repository root for full details.
     z-index: 40;
     max-block-size: max(
       0px,
-      calc(100dvh - var(--oriso-menu-anchor-bottom, 80px) - 16px)
+      calc(
+        var(--oriso-visible-h, 100dvh) - var(--oriso-menu-anchor-bottom, 80px) -
+          16px
+      )
     );
   }
 }
