@@ -9,6 +9,7 @@ Please see LICENSE in the repository root for full details.
 import { describe, expect, it } from "vitest";
 
 import {
+  ALONE_SHARE,
   EVEN_SHARE,
   MAX_SHARE,
   SEAM_EASING,
@@ -94,6 +95,20 @@ describe("seamFor", () => {
     // show up as a flick exactly when the turn passes.
     const step = (a: number, b: number) => Math.abs(seamFor(a) - seamFor(b));
     expect(step(0.499, 0.501)).toBeLessThan(0.02);
+  });
+
+  it("straightens toward the edge while the circle splits (#210)", () => {
+    // Alone the first share is 0; the arriving half grows in from there. The
+    // bow must not run on past the speaking range into nothing.
+    expect(seamFor(ALONE_SHARE)).toBeCloseTo(0, 10);
+    expect(seamFor(1)).toBeCloseTo(0, 10);
+    expect(Math.abs(seamFor(0.1))).toBeLessThan(Math.abs(seamFor(0.3)));
+    // And still continuous where the speaking range ends.
+    const step = (a: number, b: number) => Math.abs(seamFor(a) - seamFor(b));
+    expect(step(1 - MAX_SHARE - 0.001, 1 - MAX_SHARE + 0.001)).toBeLessThan(
+      0.01,
+    );
+    expect(step(MAX_SHARE - 0.001, MAX_SHARE + 0.001)).toBeLessThan(0.01);
   });
 });
 

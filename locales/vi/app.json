@@ -37,6 +37,9 @@
   "logging_in": "Đang đăng nhập…",
   "login_auth_links": "<0>Tạo tài khoản</0> Hay <2>Tham gia dưới tên khác</2>",
   "login_title": "Đăng nhập",
+  "oriso": {
+    "waiting_alone": "Đang chờ người kia …"
+  },
   "rageshake_request_modal": {
     "body": "Một người dùng khác trong cuộc gọi đang gặp vấn đề. Để có thể chẩn đoán tốt hơn chúng tôi muốn thu thập nhật ký gỡ lỗi.",
     "title": "Yêu cầu nhật ký gỡ lỗi"

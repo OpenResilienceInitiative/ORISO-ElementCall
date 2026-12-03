@@ -131,6 +131,9 @@
   "microphone_off": "Microfon oprit",
   "microphone_on": "Microfon pornit",
   "mute_microphone_button_label": "Dezactivați microfonul",
+  "oriso": {
+    "waiting_alone": "Se așteaptă cealaltă persoană …"
+  },
   "qr_code": "COD QR",
   "rageshake_button_error_caption": "Încearcă din nou trimiterea jurnalelor",
   "rageshake_request_modal": {

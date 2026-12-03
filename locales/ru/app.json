@@ -174,7 +174,8 @@
     "notes_send_group": "Сразу отправить как",
     "notes_title": "Черновик",
     "notes_type_group": "Тип заметки",
-    "notes_up": "Вверх"
+    "notes_up": "Вверх",
+    "waiting_alone": "Ожидание собеседника …"
   },
   "participant_count_one": "{{count, number}}",
   "participant_count_few": "{{count, number}}",

@@ -305,6 +305,7 @@
     "view_one_on_one": "Conversation",
     "view_switcher_label": "Stage view",
     "view_tiles": "Tiles",
+    "waiting_alone": "Waiting for the other person …",
     "waiting_count_one": "{{count, number}} waiting",
     "waiting_count_other": "{{count, number}} waiting",
     "wave_label": "Who is speaking",

@@ -895,6 +895,18 @@ describe("the call, in the ORISO design", () => {
     localStorage.removeItem("oriso-call-view");
   });
 
+  it("gives the person waiting alone the whole circle and no speaker band (#210)", async () => {
+    createInCallView({ solo: true, callIntent: "audio", published: {} });
+    const stage = await screen.findByTestId("einzelgespraech");
+    expect(stage.dataset.alone).toBe("true");
+    expect(screen.queryByTestId("oriso-grove")).toBeNull();
+    expect(screen.getByTestId("oriso-waiting")).toHaveTextContent(
+      "Waiting for the other person …",
+    );
+    // Nobody else to name: no "<own name> speaking" in the header.
+    expect(screen.queryByTestId("oriso-wave-band")).toBeNull();
+  });
+
   it("gives the group's rail back when the third person is there", async () => {
     localStorage.setItem("oriso-call-view-group", "hain");
     createInCallView({ crowd: true, callType: "group" });

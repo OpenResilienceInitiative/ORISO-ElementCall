@@ -141,6 +141,9 @@
   "microphone_off": "Mikrofon ei tööta",
   "microphone_on": "Mikrofon töötab",
   "mute_microphone_button_label": "Summuta mikrofon",
+  "oriso": {
+    "waiting_alone": "Ootame teist inimest …"
+  },
   "participant_count_one": "{{count, number}}",
   "participant_count_other": "{{count, number}}",
   "qr_code": "QR-kood",

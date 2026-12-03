@@ -443,6 +443,20 @@ describe("the name, when it does not fit", () => {
 
     expect(side(0.31)).toBe("start");
     expect(side(0.69)).toBe("end");
+    // The whole circle of the person waiting alone (#210).
+    expect(side(0.5)).toBe("center");
+  });
+
+  it("says neither 'speaking' nor 'listening' under a circle of one (#210)", () => {
+    render(
+      <MediaView
+        {...base}
+        orisoIdentity={FOX}
+        orisoSpeaking
+        orisoShape={{ radius: "50%", tilt: 0, focusX: 0.5 }}
+      />,
+    );
+    expect(screen.getByTestId("oriso_status").textContent).toBe("");
   });
 
   it("clips the face, not the tile, so the name under the circle shows", () => {

@@ -52,6 +52,9 @@
   "logging_in": "Iniciando sesión…",
   "login_auth_links": "<0>Crear una cuenta</0> o <2>Acceder como invitado</2>",
   "login_title": "Iniciar sesión",
+  "oriso": {
+    "waiting_alone": "Esperando a la otra persona …"
+  },
   "rageshake_request_modal": {
     "body": "Otro usuario en esta llamada está teniendo problemas. Para diagnosticar estos problemas nos gustaría recopilar un registro de depuración.",
     "title": "Petición de registros de depuración"

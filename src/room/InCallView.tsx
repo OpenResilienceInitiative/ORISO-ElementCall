@@ -88,7 +88,7 @@ import { makeSpotlightExpandedLayout } from "../grid/SpotlightExpandedLayout";
 import { makeSpotlightLandscapeLayout } from "../grid/SpotlightLandscapeLayout";
 import { makeSpotlightPortraitLayout } from "../grid/SpotlightPortraitLayout";
 import { makeOrisoGroveLayout } from "../grid/OrisoGroveLayout";
-import { makeEinzelgespraechLayout } from "../grid/EinzelgespraechLayout";
+import { makeEinzelgespraechLayouts } from "../grid/EinzelgespraechLayout";
 import { type StageView, ViewSwitcher } from "../oriso/ViewSwitcher";
 import { KachelnPager } from "../oriso/KachelnPager";
 import { AtmospherePicker } from "../oriso/AtmospherePicker";
@@ -563,6 +563,20 @@ export const InCallView: FC<InCallViewProps> = ({
   const orisoVideoCall = orisoEnabled && callIntent === "video";
   const alone = useBehavior(vm.orisoOneOnOne$);
   /*
+   * #210: the person waiting for the other one. Their stage is the
+   * Einzelgespräch's circle, whole, with the waiting line under it — not the
+   * grove with one blob, which is what grid mode gives a grid of one. With
+   * their own camera on in a video call they keep the grove's picture.
+   */
+  const waitingAlone = useBehavior(vm.orisoWaitingAlone$);
+  const orisoAloneStage =
+    orisoDesign &&
+    waitingAlone &&
+    layout.type === "grid" &&
+    layout.grid.length === 1 &&
+    layout.spotlight === undefined &&
+    !(videoEnabled && callIntent !== "audio");
+  /*
    * #2233 (D1/D5): the cameras decide what two people see, not the call's
    * intent — the split circle while both are off, the video stage with the
    * other person large once one is on. An audio call has no camera.
@@ -1015,6 +1029,7 @@ export const InCallView: FC<InCallViewProps> = ({
     mobile: orisoMobile,
     view: stageView,
     kreisNamesSpeaker: kreisNamesSpeakerBeside(gridBounds, kreisSpotlight),
+    alone: waitingAlone,
   });
   // The Kacheln and the Felder scroll under the phone's header.
   const [stageScrolled, onStageScroll] = useStageScrolled();
@@ -1302,6 +1317,9 @@ export const InCallView: FC<InCallViewProps> = ({
       spotlightAlignment$,
       pipAlignment$,
     };
+    // Made together, so the pair knows when the person waiting alone was
+    // just on screen and splits the circle rather than appearing split.
+    const einzelgespraech = makeEinzelgespraechLayouts(inputs);
     return {
       // Two entries swap for ORISO's; the other three are upstream's
       // unchanged, because a screen share and an expanded speaker are the
@@ -1314,8 +1332,11 @@ export const InCallView: FC<InCallViewProps> = ({
       "spotlight-expanded": makeSpotlightExpandedLayout(inputs),
       "one-on-one":
         orisoEnabled && !orisoCameraOneOnOne
-          ? makeEinzelgespraechLayout(inputs)
+          ? einzelgespraech.pair
           : makeOneOnOneLayout({ ...inputs, fillStage: orisoEnabled }),
+      // Not a layout type: the stage of the person waiting alone (#210),
+      // drawn for a grid of one.
+      "oriso-alone": einzelgespraech.alone,
     };
   }, [
     gridBoundsObservable$,
@@ -1352,7 +1373,9 @@ export const InCallView: FC<InCallViewProps> = ({
       );
     }
 
-    const layers = layouts[layout.type] as CallLayoutOutputs<Layout>;
+    const layers = (
+      orisoAloneStage ? layouts["oriso-alone"] : layouts[layout.type]
+    ) as CallLayoutOutputs<Layout>;
     const fixedGrid = (
       <Grid
         key="fixed"

@@ -580,6 +580,22 @@ unconditionally select the container so we can use cqmin units */
   flex-direction: row-reverse;
 }
 
+/* The whole circle, alone (#210): the name centred under it. */
+.media.oriso[data-oriso-side="center"] > .fg {
+  inset-inline: 0;
+  inline-size: auto;
+  justify-content: center;
+}
+
+.media.oriso[data-oriso-side="center"] .orisoLabel {
+  align-items: center;
+  text-align: center;
+}
+
+.media.oriso[data-oriso-side="center"] .nameTag > .orisoLabel > .name {
+  justify-content: center;
+}
+
 .media.oriso[data-oriso-half="true"] .nameTag,
 .media.oriso[data-oriso-half="true"][data-oriso-speaking="true"] .nameTag {
   block-size: auto;

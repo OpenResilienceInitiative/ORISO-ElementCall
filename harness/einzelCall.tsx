@@ -44,6 +44,10 @@ Please see LICENSE in the repository root for full details.
  *                                 (ORISO-Frontend#1134). Left out, the page
  *                                 keeps its older fixed look
  *   ?contrast=medium|high         the person's contrast level with ?scheme
+ *   ?alone=1                      only me, waiting for the other person (#210):
+ *                                 the whole circle and the waiting line
+ *   ?arrive=<ms>                  with ?alone=1, the other person arrives
+ *                                 after that long and the circle splits
  *   ?mobile=1                     the phone's full screen (S9, 5d): compact
  *                                 header with ⋮, short bar; on the video stage
  *                                 my own picture is a circle at the bottom left
@@ -71,12 +75,15 @@ import i18n from "i18next";
 import { initReactI18next, useTranslation } from "react-i18next";
 
 import { Grid, type TileProps } from "../src/grid/Grid";
-import { makeEinzelgespraechLayout } from "../src/grid/EinzelgespraechLayout";
+import { makeEinzelgespraechLayouts } from "../src/grid/EinzelgespraechLayout";
 import {
   defaultPipAlignment,
   defaultSpotlightAlignment,
 } from "../src/grid/CallLayout";
-import { type OneOnOneLayout } from "../src/state/layout-types";
+import {
+  type GridLayout,
+  type OneOnOneLayout,
+} from "../src/state/layout-types";
 import { MediaView } from "../src/tile/MediaView";
 import { EncryptionStatus } from "../src/state/MediaViewModel";
 import {
@@ -151,6 +158,8 @@ const invite = params.get("invite") === "1";
 const names = params.get("names");
 const noArtwork = params.get("artwork") === "none";
 const mobile = params.get("mobile") === "1";
+const startsAlone = params.get("alone") === "1";
+const arriveAfter = params.get("arrive");
 
 /*
  * ORISO-Frontend#1134: with `?scheme=` the page follows the person's scheme
@@ -246,6 +255,12 @@ const model = {
   remote: seat("remote", speaking === "first"),
   local: seat("local", speaking === "second"),
 } as unknown as OneOnOneLayout;
+/** #210: the same me, before the other person is there. */
+const aloneModel = {
+  type: "grid",
+  grid: [model.local],
+  setVisibleTiles: () => {},
+} as unknown as GridLayout;
 
 function Tile({
   ref,
@@ -478,7 +493,7 @@ function useHarnessTitle(): string {
     : t("oriso.view_one_on_one");
 }
 
-function Header(): React.ReactNode {
+function Header({ alone }: { alone: boolean }): React.ReactNode {
   const title = useHarnessTitle();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -536,8 +551,9 @@ function Header(): React.ReactNode {
       hostShare={hostShare}
       fullscreen={false}
       // R27: condensed in the middle of a desktop header, the 1:1 included.
+      // #210: nobody to name while I wait alone.
       speaker={
-        mobile ? undefined : (
+        mobile || alone ? undefined : (
           <WaveBand
             variant="header"
             tone={hostScheme ?? (video ? "dark" : "light")}
@@ -601,10 +617,21 @@ function Call(): React.ReactNode {
         videoStage ? { inline: "start", block: "end" } : defaultPipAlignment,
       ),
     };
-    return videoStage
-      ? makeOneOnOneLayout({ ...inputs, fillStage: true })
-      : makeEinzelgespraechLayout(inputs);
+    const einzel = makeEinzelgespraechLayouts(inputs);
+    return {
+      pair: videoStage
+        ? makeOneOnOneLayout({ ...inputs, fillStage: true })
+        : einzel.pair,
+      alone: einzel.alone,
+    };
   }, [bounds$]);
+  // #210: alone until the other person arrives (?alone=1&arrive=<ms>).
+  const [alone, setAlone] = useState(startsAlone);
+  useEffect(() => {
+    if (!startsAlone || arriveAfter === null) return;
+    const timer = setTimeout(() => setAlone(false), Number(arriveAfter));
+    return (): void => clearTimeout(timer);
+  }, []);
   const stage = useMemo(
     () => ({
       identities: new Map(),
@@ -639,14 +666,14 @@ function Call(): React.ReactNode {
           {chrome === "host" && <HostCornerButtons />}
           {hostShare && <HostShareButton />}
           {/* #2233 (D2): no atmosphere for two people. */}
-          {(showHeader || mobile) && <Header />}
+          {(showHeader || mobile) && <Header alone={alone} />}
           <Grid
             className={styles.scrollingGrid}
             style={{
               marginBlockEnd: viewHeight - FOOTER_BLOCK - HEADER_BLOCK - height,
             }}
-            model={model}
-            Layout={layout.scrolling}
+            model={alone ? aloneModel : model}
+            Layout={alone ? layout.alone.scrolling : layout.pair.scrolling}
             Tile={Tile as never}
           />
           <div className={classNames(styles.footer, styles.orisoFooter)}>

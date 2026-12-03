@@ -163,7 +163,8 @@
     "notes_send_group": "Hemen şu olarak gönder",
     "notes_title": "Karalama kâğıdı",
     "notes_type_group": "Not türü",
-    "notes_up": "Yukarı taşı"
+    "notes_up": "Yukarı taşı",
+    "waiting_alone": "Diğer kişi bekleniyor …"
   },
   "participant_count_one": "{{count, number}}",
   "participant_count_other": "{{count, number}}",

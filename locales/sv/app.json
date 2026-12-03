@@ -142,6 +142,9 @@
   "microphone_off": "Mikrofon av",
   "microphone_on": "Mikrofon på",
   "mute_microphone_button_label": "Tysta mikrofonen",
+  "oriso": {
+    "waiting_alone": "Väntar på den andra personen …"
+  },
   "participant_count_one": "{{count, number}}",
   "participant_count_other": "{{count, number}}",
   "qr_code": "QR-kod",

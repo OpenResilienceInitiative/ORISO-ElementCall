@@ -133,6 +133,9 @@
   "microphone_off": "Mikrofoni pois päältä",
   "microphone_on": "Mikrofoni päällä",
   "mute_microphone_button_label": "Mykistä mikrofoni",
+  "oriso": {
+    "waiting_alone": "Odotetaan toista henkilöä …"
+  },
   "participant_count_one": "{{count, number}}",
   "participant_count_other": "{{count, number}}",
   "qr_code": "QR-koodi",

@@ -76,6 +76,9 @@
   "microphone_off": "マイクオフ",
   "microphone_on": "マイクオン",
   "mute_microphone_button_label": "ミュート",
+  "oriso": {
+    "waiting_alone": "相手を待っています…"
+  },
   "rageshake_button_error_caption": "ログ送信の再試行",
   "rageshake_request_modal": {
     "body": "この通話に参加している別のユーザーに問題が発生しています。この問題のより良い診断のため、デバッグ ログを収集したいと考えています。",

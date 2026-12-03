@@ -132,6 +132,9 @@
   "microphone_off": "Mikrofons izslēgts",
   "microphone_on": "Mikrofons ieslēgts",
   "mute_microphone_button_label": "Izslēgt mikrofonu",
+  "oriso": {
+    "waiting_alone": "Gaida otru personu …"
+  },
   "participant_count_zero": "{{count, number}}",
   "participant_count_one": "{{count, number}}",
   "participant_count_other": "{{count, number}}",

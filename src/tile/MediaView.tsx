@@ -221,7 +221,10 @@ export const MediaView: FC<Props> = ({
       ? undefined
       : orisoShape.focusX < 0.5
         ? "start"
-        : "end";
+        : orisoShape.focusX > 0.5
+          ? "end"
+          : // The whole circle: the person waiting alone (#210).
+            "center";
 
   /*
    * How big the form is, and where its chrome goes.
@@ -483,7 +486,13 @@ export const MediaView: FC<Props> = ({
                 data-testid="oriso_status"
               >
                 {nameTagLeadingIcon}
-                {orisoSpeaking ? t("oriso.speaking") : t("oriso.listening")}
+                {/* Alone, "speaks" and "listens" say nothing (#210): the
+                    line keeps only the microphone, when it is off. */}
+                {orisoHalfSide === "center"
+                  ? null
+                  : orisoSpeaking
+                    ? t("oriso.speaking")
+                    : t("oriso.listening")}
               </span>
             </span>
           )}

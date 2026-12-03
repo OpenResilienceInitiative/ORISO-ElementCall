@@ -89,6 +89,26 @@ describe("where the speaker band goes (R27)", () => {
     ).toBeNull();
     expect(speakerBandPlace({ ...desktop, headerShown: false })).toBeNull();
   });
+
+  it("is not drawn while I wait alone, on any screen (#210)", () => {
+    // It could only ever name me: "Beratung spricht" to the counsellor
+    // waiting for the guest.
+    for (const place of [
+      { ...desktop, view: "einzelgespraech" as const },
+      { ...desktop, mobile: true, view: "einzelgespraech" as const },
+      { ...desktop, pip: true },
+    ])
+      expect(speakerBandPlace({ ...place, alone: true })).toBeNull();
+    // And it is back once somebody else is there.
+    expect(
+      speakerBandPlace({
+        ...desktop,
+        mobile: true,
+        view: "einzelgespraech",
+        alone: false,
+      }),
+    ).toBe("phone");
+  });
 });
 
 describe("the Kreis beside a shared screen (#2233 review)", () => {

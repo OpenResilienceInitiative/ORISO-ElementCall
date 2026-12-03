@@ -140,6 +140,9 @@
   "microphone_off": "Mikrofon vypnutý",
   "microphone_on": "Mikrofon zapnutý",
   "mute_microphone_button_label": "Ztlumit mikrofon",
+  "oriso": {
+    "waiting_alone": "Čekání na druhou osobu …"
+  },
   "participant_count_one": "{{count, number}}",
   "participant_count_few": "{{count, number}}",
   "participant_count_other": "{{count, number}}",

@@ -37,10 +37,16 @@ export interface SpeakerBandInput {
   view: StageView;
   /** The Kreis's centre is big enough to say who speaks itself. */
   kreisNamesSpeaker: boolean;
+  /**
+   * I am the only person in the call (#210). Then the band could only ever
+   * name me — "Beratung spricht" to the counsellor waiting for the guest.
+   */
+  alone?: boolean;
 }
 
 /**
- * Who is speaking is shown in every view, the minimised call included.
+ * Who is speaking is shown in every view, the minimised call included —
+ * once there is somebody else to speak (#210).
  *
  * The one exception is a desktop Kreis whose centre already reads
  * "Susanne P. spricht" in the middle of the circle: the header saying the
@@ -51,6 +57,9 @@ export interface SpeakerBandInput {
  */
 export function speakerBandPlace(input: SpeakerBandInput): SpeakerBandPlace {
   if (!input.enabled) return null;
+  // Waiting alone there is nobody else to name (#210); the stage says what
+  // the person is waiting for instead.
+  if (input.alone === true) return null;
   if (input.pip) return "pip";
   if (!input.headerShown) return null;
   if (input.mobile) return "phone";

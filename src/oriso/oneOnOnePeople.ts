@@ -26,3 +26,15 @@ export function oneOnOnePeople<T extends { local: boolean }>(
   const remote = people.find((p) => !p.local);
   return local === undefined || remote === undefined ? null : { local, remote };
 }
+
+/**
+ * Whether I am the only person in the call, waiting for the other one (#210).
+ *
+ * People again, not tiles: my own shared screen does not keep me company.
+ * Nobody at all (before my own media is there) is not "waiting alone" yet.
+ */
+export function waitingAlone<T extends { local: boolean }>(
+  people: readonly T[],
+): boolean {
+  return people.length === 1 && people[0].local;
+}

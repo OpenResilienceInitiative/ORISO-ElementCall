@@ -71,6 +71,9 @@
   "microphone_off": "麥克風關閉",
   "microphone_on": "麥克風開啟",
   "mute_microphone_button_label": "將麥克風靜音",
+  "oriso": {
+    "waiting_alone": "正在等待對方…"
+  },
   "rageshake_button_error_caption": "重試傳送紀錄檔",
   "rageshake_request_modal": {
     "body": "這通對話中的另一位使用者遇到了某些問題。為了診斷問題，我們將會建立除錯紀錄。",
