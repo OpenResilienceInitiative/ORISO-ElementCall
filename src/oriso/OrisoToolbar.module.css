@@ -397,16 +397,20 @@ Please see LICENSE in the repository root for full details.
   }
 }
 
-/* A phone in full screen (5b/5d, S9): one white bar across the width, the
-   hang-up round at its end. The call menu is in the header there. */
+/* A phone in full screen (5b/5d, S9): one bar with the hang-up round at its
+   end, the call menu in the header. As wide as its buttons, centred — not
+   across the whole width with the buttons pushed apart (Frank, 3 Dec: closer
+   together, room left and right). */
 .toolbar[data-compact] {
-  inline-size: 100%;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  margin-inline: auto;
   box-sizing: border-box;
 }
 
 .toolbar[data-compact] .bar {
-  flex: 1;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 4px;
   block-size: 72px;
   padding: 8px 8px 8px 12px;
   border-radius: 36px;

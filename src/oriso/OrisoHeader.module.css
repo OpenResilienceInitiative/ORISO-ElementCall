@@ -171,7 +171,34 @@ Please see LICENSE in the repository root for full details.
   }
 }
 
-.windowButton:focus-visible {
+.compactWindowButton {
+  appearance: none;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 1px solid rgb(0 0 0 / 8%);
+  border-radius: 50%;
+  background: #fff;
+  color: rgb(45 44 40);
+  cursor: pointer;
+}
+
+.compactWindowButton svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+[data-oriso-follow-host] .compactWindowButton {
+  background: var(--cpd-color-bg-canvas-default);
+  border-color: var(--cpd-color-border-interactive-primary);
+  color: var(--cpd-color-icon-primary);
+}
+
+:is(.windowButton, .compactWindowButton):focus-visible {
   outline: 2px solid var(--cpd-color-border-focused, #a5000a);
   outline-offset: 2px;
 }
@@ -207,6 +234,21 @@ Please see LICENSE in the repository root for full details.
    which is why this comes after the compact padding (#2233 live test). */
 .header[data-host-share] {
   padding-inline-start: calc(34px + 12px);
+}
+
+/* On a phone the host's share button moves right of the ⋮ instead
+   (`.hostShareSlot`): the title keeps the corner (Frank, 3 Dec). */
+.header[data-compact][data-host-share] {
+  padding-inline-start: 16px;
+}
+
+/* Kept free for the host's share button: 12px from the top (the compact
+   padding), right of the ⋮ and, with the call's own window button, 44px + 8px
+   in from the minimise circle. ORISO-Frontend places it from these numbers. */
+.hostShareSlot {
+  flex-shrink: 0;
+  inline-size: 44px;
+  block-size: 44px;
 }
 
 .header[data-compact][data-tone="light"] {
@@ -258,7 +300,34 @@ Please see LICENSE in the repository root for full details.
   color: var(--cpd-color-icon-primary);
 }
 
-[data-oriso-follow-host] .windowButton:focus-visible {
+[data-oriso-follow-host] .compactWindowButton {
+  appearance: none;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: 1px solid rgb(0 0 0 / 8%);
+  border-radius: 50%;
+  background: #fff;
+  color: rgb(45 44 40);
+  cursor: pointer;
+}
+
+.compactWindowButton svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+[data-oriso-follow-host] .compactWindowButton {
+  background: var(--cpd-color-bg-canvas-default);
+  border-color: var(--cpd-color-border-interactive-primary);
+  color: var(--cpd-color-icon-primary);
+}
+
+:is(.windowButton, .compactWindowButton):focus-visible {
   outline-color: var(--cpd-color-border-focused);
 }
 

@@ -1219,14 +1219,10 @@ export const InCallView: FC<InCallViewProps> = ({
       />
     );
     header = orisoMobile ? (
-      // A phone: the header and the wave band under it are measured
-      // together, so the stage starts below both. In every view, the 1:1
-      // included (R27).
+      // A phone: the header is measured here, so the stage starts below it.
+      // No wave band under it any more (Frank, 3 Dec; `speakerBandPlace`).
       <div ref={headerRef} className={styles.orisoMobileHeader}>
         {orisoHeader}
-        {speakerBand === "phone" && (
-          <LiveWaveBand tone={headerTone} speaker$={vm.orisoSpeaker$} />
-        )}
       </div>
     ) : (
       orisoHeader

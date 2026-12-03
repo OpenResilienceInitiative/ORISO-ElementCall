@@ -1330,7 +1330,7 @@ describe("the call on a phone (S9)", () => {
     view.width = 375;
   });
 
-  it("gives a group the compact header, the wave band and the short bar", async () => {
+  it("gives a group the compact header and the short bar, without the wave band", async () => {
     createInCallView({ crowd: true, callIntent: "audio" });
     const header = await screen.findByTestId("oriso-header");
     expect(header.dataset.compact).toBe("true");
@@ -1341,7 +1341,8 @@ describe("the call on a phone (S9)", () => {
     expect(within(header).queryByTestId("view-switcher")).toBeNull();
     expect(within(header).queryByTestId("oriso-window-fullscreen")).toBeNull();
     expect(within(header).getByTestId("oriso-mobile-menu")).toBeInTheDocument();
-    expect(screen.getByTestId("oriso-wave-band")).toBeInTheDocument();
+    // Only the floating circle carries the band on a phone (3 Dec).
+    expect(screen.queryByTestId("oriso-wave-band")).toBeNull();
 
     const toolbar = screen.getByTestId("oriso-toolbar");
     expect(toolbar.dataset.compact).toBe("true");
@@ -1390,7 +1391,7 @@ describe("the call on a phone (S9)", () => {
     ).toBeNull();
   });
 
-  it("keeps the 1:1 in the shared circle, with the wave band too (R27)", async () => {
+  it("keeps the 1:1 in the shared circle, without the wave band (R27)", async () => {
     const { container } = createInCallView({
       callIntent: "audio",
       published: {},
@@ -1402,7 +1403,7 @@ describe("the call on a phone (S9)", () => {
       within(screen.getByTestId("oriso-header")).getByText("encrypted"),
     ).toBeInTheDocument();
     // Who speaks, in every view: the 1:1 no longer leaves it out.
-    expect(screen.getByTestId("oriso-wave-band").dataset.variant).toBe("phone");
+    expect(screen.queryByTestId("oriso-wave-band")).toBeNull();
     expect(container.querySelector('[data-testid="oriso-grove"]')).toBeNull();
   });
 

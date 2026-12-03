@@ -149,6 +149,39 @@ describe("who is speaking in the desktop header (R27)", () => {
   });
 });
 
+describe("the phone header's window button", () => {
+  it("offers only minimise, next to the ⋮", () => {
+    const onWindow = vi.fn();
+    render(
+      <OrisoHeader
+        tone="light"
+        compact
+        title="Einzelgespräch"
+        encrypted
+        onWindow={onWindow}
+        fullscreen={false}
+      />,
+    );
+    expect(screen.queryByTestId("oriso-window-fullscreen")).toBeNull();
+    fireEvent.click(screen.getByTestId("oriso-window-minimise"));
+    expect(onWindow).toHaveBeenCalledWith("minimise");
+  });
+
+  it("is left to the host when the host draws its own", () => {
+    render(
+      <OrisoHeader
+        tone="light"
+        compact
+        title="Einzelgespräch"
+        encrypted
+        onWindow={null}
+        fullscreen={false}
+      />,
+    );
+    expect(screen.queryByTestId("oriso-window-minimise")).toBeNull();
+  });
+});
+
 describe("the host's share button over the title (#2233 live test)", () => {
   it("keeps the top left corner free while the host draws its share button", () => {
     render(
@@ -164,6 +197,27 @@ describe("the host's share button over the title (#2233 live test)", () => {
     expect(screen.getByTestId("oriso-header")).toHaveAttribute(
       "data-host-share",
       "true",
+    );
+  });
+
+  it("keeps a place right of the ⋮ for it on a phone, not the corner", () => {
+    render(
+      <OrisoHeader
+        tone="light"
+        compact
+        title="Einzelgespräch"
+        encrypted
+        actions={<button type="button">⋮</button>}
+        onWindow={vi.fn()}
+        hostShare
+        fullscreen={false}
+      />,
+    );
+    const slot = screen.getByTestId("oriso-host-share-slot");
+    expect(slot.previousElementSibling).toHaveTextContent("⋮");
+    expect(slot.nextElementSibling).toHaveAttribute(
+      "data-testid",
+      "oriso-window-minimise",
     );
   });
 

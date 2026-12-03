@@ -130,9 +130,34 @@ export const OrisoHeader: FC<Props> = ({
         )}
       </div>
       {speaker && !compact && <div className={styles.speaker}>{speaker}</div>}
-      {(actions || (onWindow && !compact)) && (
+      {(actions || onWindow || (compact && hostShare)) && (
         <div className={styles.actions}>
           {actions}
+          {/* A phone: the host's share button sits here, right of the ⋮, in
+              the same 44px circle (ORISO-Frontend `.element-call-share`,
+              Frank, 3 Dec). The call keeps the place free. */}
+          {compact && hostShare && (
+            <span
+              className={styles.hostShareSlot}
+              aria-hidden="true"
+              data-testid="oriso-host-share-slot"
+            />
+          )}
+          {/* A phone keeps only "minimise", as an outlined circle next to
+              the ⋮; full screen lives in the ⋮ menu (Frank, 3 Dec). */}
+          {onWindow && compact && (
+            <button
+              type="button"
+              className={styles.compactWindowButton}
+              aria-label={t("oriso.window_minimise")}
+              title={t("oriso.window_minimise")}
+              onClick={() => onWindow("minimise")}
+              onTouchEnd={onTouchEnd}
+              data-testid="oriso-window-minimise"
+            >
+              <CollapseIcon aria-hidden />
+            </button>
+          )}
           {onWindow && !compact && (
             <>
               <button
