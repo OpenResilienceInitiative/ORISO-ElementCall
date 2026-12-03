@@ -72,7 +72,10 @@
   "microphone_on": "麥克風開啟",
   "mute_microphone_button_label": "將麥克風靜音",
   "oriso": {
-    "waiting_alone": "正在等待對方…"
+    "other_arrived": "對方已加入。",
+    "waiting_alone": "正在等待對方…",
+    "waiting_muted": "麥克風已關閉",
+    "waiting_since": "已等待 {{duration}}"
   },
   "rageshake_button_error_caption": "重試傳送紀錄檔",
   "rageshake_request_modal": {

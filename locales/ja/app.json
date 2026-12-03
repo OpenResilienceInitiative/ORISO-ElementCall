@@ -77,7 +77,10 @@
   "microphone_on": "マイクオン",
   "mute_microphone_button_label": "ミュート",
   "oriso": {
-    "waiting_alone": "相手を待っています…"
+    "other_arrived": "相手が参加しました。",
+    "waiting_alone": "相手を待っています…",
+    "waiting_muted": "マイクはオフです",
+    "waiting_since": "{{duration}} 経過"
   },
   "rageshake_button_error_caption": "ログ送信の再試行",
   "rageshake_request_modal": {

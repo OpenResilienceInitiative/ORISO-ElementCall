@@ -15,7 +15,6 @@ import {
 } from "react";
 import { useObservableEagerState } from "observable-hooks";
 import { animated, useSpring } from "@react-spring/web";
-import { useTranslation } from "react-i18next";
 
 import {
   type GridLayout as GridLayoutModel,
@@ -41,6 +40,8 @@ import {
 } from "../oriso/einzelgespraech";
 import { liftFor } from "../oriso/lift";
 import { usePublishOrisoShapes } from "../oriso/useOrisoShape";
+import { WaitingLine } from "../oriso/WaitingLine";
+import { useOrisoWaiting } from "../oriso/waitingAlone";
 import { type TileShape } from "../oriso/shape";
 import { useBehavior } from "../useBehavior";
 import { usePrefersReducedMotion } from "../usePrefersReducedMotion";
@@ -149,9 +150,9 @@ function EinzelgespraechStage({
   height,
   splitFrom,
 }: StageProps): ReactNode {
-  const { t } = useTranslation();
   const seamId = useId().replace(/:/g, "");
   const alone = first === null;
+  const waiting = useOrisoWaiting();
 
   /*
    * Subscribed, not sampled.
@@ -166,6 +167,8 @@ function EinzelgespraechStage({
   const secondMedia = useBehavior(second.media$);
   const firstSpeaking = useBehavior(firstMedia?.speaking$ ?? QUIET$);
   const secondSpeaking = useBehavior(secondMedia.speaking$);
+  // Mine, while I wait alone: the line says when my microphone is off.
+  const secondAudio = useBehavior(secondMedia.audioEnabled$);
 
   const speaking: Speaking =
     firstSpeaking && secondSpeaking
@@ -250,8 +253,12 @@ function EinzelgespraechStage({
     // halves whichever clip path was written last.
     const map = new Map<string, TileShape>();
     if (firstMedia === null) {
-      // The whole circle, no seam: the name stands centred under it.
-      map.set(secondMedia.id, { ...common, focusX: 0.5 });
+      // The whole circle, no seam: the name stands centred under it. No rim
+      // light either (#210): with nobody to hear it, a red ring around me
+      // reads as an alarm or a recording, and the bars under the circle
+      // already show that my microphone hears me.
+      const { speakingAs: _rim, ...alone } = common;
+      map.set(secondMedia.id, { ...alone, focusX: 0.5 });
       return map;
     }
     map.set(firstMedia.id, {
@@ -267,10 +274,6 @@ function EinzelgespraechStage({
     return map;
   }, [firstMedia, secondMedia, seamId, share]);
   usePublishOrisoShapes(shapes);
-
-  const bars = (
-    seat: (bar: (typeof SEAM_BARS)[number], i: number) => ReactNode,
-  ): ReactNode => SEAM_BARS.map(seat);
 
   return (
     <div
@@ -338,30 +341,15 @@ function EinzelgespraechStage({
         <Slot id={second.id} model={second} className={styles.slot} />
         {alone ? (
           /* #210: the microphone of the seam, under the circle while there
-             is no seam yet. Its bars move while the person waiting speaks,
-             so they can see their microphone is heard. */
-          <div
-            className={styles.waiting}
-            data-testid="oriso-waiting"
-            data-active={speaking !== "none"}
-          >
-            <span className={styles.waitingBars} aria-hidden="true">
-              {bars((bar, i) => (
-                <span
-                  key={i}
-                  className={styles.waitingBar}
-                  data-bar
-                  style={{
-                    blockSize: Math.round(bar.width / 2),
-                    animationDuration: `${bar.duration}s`,
-                    animationDelay: `${bar.delay}s`,
-                  }}
-                />
-              ))}
-            </span>
-            <span className={styles.waitingText} role="status">
-              {t("oriso.waiting_alone")}
-            </span>
+             is no seam yet, with what and how long I am waiting for. */
+          <div className={styles.waitingSeat}>
+            <WaitingLine
+              speaking={speaking !== "none"}
+              muted={!secondAudio}
+              since={waiting.since}
+              inviteRequest={waiting.inviteRequest}
+              placement="under"
+            />
           </div>
         ) : (
           /* The microphone on the seam. It rides the same spring as the
@@ -390,7 +378,7 @@ function EinzelgespraechStage({
                 d={eased.to((at) => capsulePathFor(at, circle))}
               />
             </svg>
-            {bars((bar, i) => {
+            {SEAM_BARS.map((bar, i) => {
               const offset =
                 (i - (SEAM_BARS.length - 1) / 2) * SEAM_CAPSULE.barPitch;
               const y = circle > 0 ? 0.5 + offset / circle : 0.5;
@@ -423,6 +411,55 @@ function EinzelgespraechStage({
             })}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+const NO_SHAPES: ReadonlyMap<string, TileShape> = new Map();
+
+/**
+ * Waiting alone with my camera on (#210): the classic video stage, as the
+ * pair's video stage shows the other person — my own picture over the whole
+ * stage, here, because there is nobody else yet. The tile takes the video
+ * stage's rectangle from the call view (`OrisoStage.ownFull`); the layout
+ * publishes no form of its own, so no circle or seam is left behind.
+ */
+function AloneVideo({
+  ref,
+  own,
+  Slot,
+  width,
+  height,
+}: {
+  ref?: Ref<HTMLDivElement>;
+  own: GridTileViewModel;
+  Slot: SlotComponent;
+  width: number;
+  height: number;
+}): ReactNode {
+  const waiting = useOrisoWaiting();
+  const media = useBehavior(own.media$);
+  const speaking = useBehavior(media.speaking$);
+  const audio = useBehavior(media.audioEnabled$);
+  usePublishOrisoShapes(NO_SHAPES);
+  return (
+    <div
+      ref={ref}
+      className={styles.videoLayer}
+      data-testid="einzelgespraech"
+      data-alone
+      data-video
+    >
+      <Slot id={own.id} model={own} style={{ width, height }} />
+      <div className={styles.videoSeat}>
+        <WaitingLine
+          speaking={speaking}
+          muted={!audio}
+          since={waiting.since}
+          inviteRequest={waiting.inviteRequest}
+          placement="over"
+        />
       </div>
     </div>
   );
@@ -500,10 +537,23 @@ export function makeEinzelgespraechLayouts(inputs: CallLayoutInputs): {
           };
         }, []);
         const own = model.grid[0];
+        const { video } = useOrisoWaiting();
         // The call view only picks this layer for a grid of one; anything
         // else is a frame in between, and gets an empty stage.
         if (own === undefined)
           return <div ref={ref} className={styles.layer} />;
+        // My camera on in a video call: the classic video stage, my own
+        // picture over the whole stage, the waiting line over its foot.
+        if (video)
+          return (
+            <AloneVideo
+              ref={ref}
+              own={own}
+              Slot={Slot}
+              width={width}
+              height={height}
+            />
+          );
         return (
           <EinzelgespraechStage
             ref={ref}

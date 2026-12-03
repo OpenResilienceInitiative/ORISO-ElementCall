@@ -128,76 +128,35 @@ Please see LICENSE in the repository root for full details.
 }
 
 /*
- * Waiting alone (#210): the seam's microphone under the circle, with what
- * the person is waiting for. Below the name, which stands 12px under the
- * circle; the layout keeps the room for both (`ALONE_ROOM`).
+ * Waiting alone (#210): the line under the circle (`WaitingLine`) stands
+ * below the name, which stands 12px under the circle; the layout keeps the
+ * room for both (`ALONE_ROOM`).
  */
-.waiting {
+.waitingSeat {
+  /* The layer lets the pointer through to the tiles; the line has a button. */
+  pointer-events: auto;
   position: absolute;
   inset-block-start: calc(100% + 60px);
   inset-inline-start: 50%;
   translate: -50% 0;
   z-index: var(--oriso-z-names, 6);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  box-sizing: border-box;
-  inline-size: max-content;
-  max-inline-size: calc(100vw - 32px);
-  min-block-size: 36px;
-  padding: 6px 18px 6px 14px;
-  border-radius: 18px;
-  /* The seam capsule's white and ring, whatever the scheme. */
-  background: rgb(252 249 249 / 94%);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 6%);
-  color: rgb(45 44 40);
-  font:
-    400 14px / 18px Inter,
-    sans-serif;
-  pointer-events: none;
 }
 
-.waitingBars {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  block-size: 22px;
+/* My own picture over the whole stage, waiting alone in a video call. */
+.videoLayer {
+  position: relative;
+  block-size: 100%;
+  display: grid;
+  place-items: center;
 }
 
-/* The seam's bars stood across a vertical seam; here they stand upright. */
-.waitingBar {
-  flex: none;
-  inline-size: 3px;
-  border-radius: 2px;
-  background: var(--oriso-primary, #a5000a);
-  transform: scaleY(0.3);
-  transform-origin: center;
-}
-
-.waiting[data-active="true"] .waitingBar {
-  animation: oriso-barv 0.62s ease-in-out infinite;
-}
-
-@keyframes oriso-barv {
-  0%,
-  100% {
-    transform: scaleY(0.3);
-  }
-
-  50% {
-    transform: scaleY(1);
-  }
-}
-
-.waitingText {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .waiting[data-active="true"] .waitingBar {
-    animation: none;
-    transform: scaleY(0.7);
-  }
+.videoSeat {
+  /* The layer lets the pointer through to the tiles; the line has a button. */
+  pointer-events: auto;
+  position: absolute;
+  /* Inside the picture, clear of its rounded foot and the name capsule. */
+  inset-block-end: calc(var(--oriso-stage-gutter, 0px) + 72px);
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  z-index: var(--oriso-z-names, 6);
 }

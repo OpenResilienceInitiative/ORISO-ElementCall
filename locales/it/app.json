@@ -131,7 +131,10 @@
   "microphone_on": "Microfono acceso",
   "mute_microphone_button_label": "Spegni il microfono",
   "oriso": {
-    "waiting_alone": "In attesa dell’altra persona …"
+    "other_arrived": "L’altra persona è arrivata.",
+    "waiting_alone": "In attesa dell’altra persona …",
+    "waiting_muted": "Microfono spento",
+    "waiting_since": "da {{duration}}"
   },
   "participant_count_one": "{{count, number}}",
   "participant_count_other": "{{count, number}}",

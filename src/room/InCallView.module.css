@@ -432,3 +432,13 @@ Please see LICENSE in the repository root for full details.
   column-gap: 0;
   padding-block: var(--cpd-space-4x);
 }
+
+/* Said to a screen reader only: the other person arriving (#210). */
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

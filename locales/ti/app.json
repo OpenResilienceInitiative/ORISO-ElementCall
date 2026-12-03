@@ -39,6 +39,9 @@
     "notes_title": "ግዜያዊ ወረቐት",
     "notes_type_group": "ዓይነት መዘኻኸሪ",
     "notes_up": "ናብ ላዕሊ",
-    "waiting_alone": "ነቲ ካልእ ሰብ ምጽባይ …"
+    "other_arrived": "እቲ ካልእ ሰብ መጺኡ።",
+    "waiting_alone": "ነቲ ካልእ ሰብ ምጽባይ …",
+    "waiting_muted": "ማይክሮፎን ጠፊኡ ኣሎ",
+    "waiting_since": "{{duration}}"
   }
 }

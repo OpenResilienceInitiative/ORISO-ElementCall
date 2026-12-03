@@ -133,7 +133,10 @@
   "microphone_on": "Mikrofon włączony",
   "mute_microphone_button_label": "Wycisz mikrofon",
   "oriso": {
-    "waiting_alone": "Oczekiwanie na drugą osobę …"
+    "other_arrived": "Druga osoba dołączyła.",
+    "waiting_alone": "Oczekiwanie na drugą osobę …",
+    "waiting_muted": "Mikrofon wyłączony",
+    "waiting_since": "od {{duration}}"
   },
   "participant_count_one": "{{count, number}}",
   "participant_count_few": "{{count, number}}",

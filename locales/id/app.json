@@ -134,7 +134,10 @@
   "microphone_on": "Mikrofon dinyalakan",
   "mute_microphone_button_label": "Matikan mikrofon",
   "oriso": {
-    "waiting_alone": "Menunggu orang lain …"
+    "other_arrived": "Orang lain sudah hadir.",
+    "waiting_alone": "Menunggu orang lain …",
+    "waiting_muted": "Mikrofon mati",
+    "waiting_since": "selama {{duration}}"
   },
   "participant_count_other": "{{count, number}}",
   "qr_code": "Kode QR",

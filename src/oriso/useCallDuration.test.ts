@@ -69,6 +69,20 @@ describe("the call's duration in the header (S3)", () => {
       expect(result.current).toBe("1:05");
     });
 
+    it("counts the conversation from the second person on (#210)", () => {
+      const session = {
+        memberships: [
+          { userId: "@me", createdTs: (): number => 10_000 },
+          { userId: "@guest", createdTs: (): number => 70_000 },
+        ],
+      };
+      const { result } = renderHook(() =>
+        useCallDuration(session as never, true, true),
+      );
+      // Thirty seconds of conversation, not ninety of call.
+      expect(result.current).toBe("0:30");
+    });
+
     it("is null while off", () => {
       const { result } = renderHook(() => useCallDuration(undefined, false));
       expect(result.current).toBeNull();

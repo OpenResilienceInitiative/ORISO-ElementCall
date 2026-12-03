@@ -42,7 +42,10 @@
   "login_auth_links": "<0>ساخت حساب کاربری</0> Or <2>دسترسی به عنوان میهمان</2>",
   "login_title": "ورود",
   "oriso": {
-    "waiting_alone": "در انتظار فرد دیگر …"
+    "other_arrived": "فرد دیگر آمد.",
+    "waiting_alone": "در انتظار فرد دیگر …",
+    "waiting_muted": "میکروفون خاموش است",
+    "waiting_since": "از {{duration}} پیش"
   },
   "rageshake_request_modal": {
     "body": "کاربر دیگری در این تماس مشکلی دارد. برای تشخیص بهتر مشکل، بهتر است ما لاگ عیب‌یابی را جمع‌آوری کنیم.",

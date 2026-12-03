@@ -133,7 +133,10 @@
   "microphone_on": "Мікрофон увімкнено",
   "mute_microphone_button_label": "Вимкнути мікрофон",
   "oriso": {
-    "waiting_alone": "Очікування співрозмовника …"
+    "other_arrived": "Співрозмовник приєднався.",
+    "waiting_alone": "Очікування співрозмовника …",
+    "waiting_muted": "Мікрофон вимкнено",
+    "waiting_since": "{{duration}}"
   },
   "participant_count_one": "{{count, number}}",
   "participant_count_few": "{{count, number}}",

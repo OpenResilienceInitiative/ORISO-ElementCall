@@ -48,6 +48,9 @@ Please see LICENSE in the repository root for full details.
  *                                 the whole circle and the waiting line
  *   ?arrive=<ms>                  with ?alone=1, the other person arrives
  *                                 after that long and the circle splits
+ *   ?waited=<s>                   with ?alone=1, how long I have waited already
+ *                                 ("seit 2:05" in the waiting line); with
+ *                                 ?call=video my own picture is the stage
  *   ?mobile=1                     the phone's full screen (S9, 5d): compact
  *                                 header with ⋮, short bar; on the video stage
  *                                 my own picture is a circle at the bottom left
@@ -76,6 +79,7 @@ import { initReactI18next, useTranslation } from "react-i18next";
 
 import { Grid, type TileProps } from "../src/grid/Grid";
 import { makeEinzelgespraechLayouts } from "../src/grid/EinzelgespraechLayout";
+import { OrisoWaitingContext } from "../src/oriso/waitingAlone";
 import {
   defaultPipAlignment,
   defaultSpotlightAlignment,
@@ -160,6 +164,9 @@ const noArtwork = params.get("artwork") === "none";
 const mobile = params.get("mobile") === "1";
 const startsAlone = params.get("alone") === "1";
 const arriveAfter = params.get("arrive");
+// #210: how long I have been waiting alone already, in seconds.
+const waitedFor = Number(params.get("waited") ?? "0");
+const waitingSince = Date.now() - waitedFor * 1000;
 
 /*
  * ORISO-Frontend#1134: with `?scheme=` the page follows the person's scheme
@@ -242,18 +249,27 @@ function resolved(id: string): { name: string; identity: OrisoIdentity } {
 const seat = (
   id: string,
   talking: boolean,
+  micOff = false,
 ): {
   id: string;
-  media$: BehaviorSubject<{ id: string; speaking$: BehaviorSubject<boolean> }>;
+  media$: BehaviorSubject<{
+    id: string;
+    speaking$: BehaviorSubject<boolean>;
+    audioEnabled$: BehaviorSubject<boolean>;
+  }>;
 } => ({
   id,
-  media$: new BehaviorSubject({ id, speaking$: new BehaviorSubject(talking) }),
+  media$: new BehaviorSubject({
+    id,
+    speaking$: new BehaviorSubject(talking),
+    audioEnabled$: new BehaviorSubject(!micOff),
+  }),
 });
 
 const model = {
   type: "one-on-one",
-  remote: seat("remote", speaking === "first"),
-  local: seat("local", speaking === "second"),
+  remote: seat("remote", speaking === "first", muted === "first"),
+  local: seat("local", speaking === "second", muted === "second"),
 } as unknown as OneOnOneLayout;
 /** #210: the same me, before the other person is there. */
 const aloneModel = {
@@ -515,7 +531,8 @@ function Header({ alone }: { alone: boolean }): React.ReactNode {
       title={title}
       encrypted
       meta={
-        videoStage && !mobile ? undefined : (
+        // #210: as InCallView, no duration while I wait for the other one.
+        (videoStage && !mobile) || alone ? undefined : (
           <span>{formatCallDuration(now - startedAt + 724_000)}</span>
         )
       }
@@ -639,8 +656,18 @@ function Call(): React.ReactNode {
       enabled: true,
       audioOnly: callKind === "audio",
       rectangular: videoStage,
+      // #210: alone with my camera on, my picture is the stage.
+      ownFull: videoStage && alone,
     }),
-    [],
+    [alone],
+  );
+  const waitingContext = useMemo(
+    () => ({
+      video: videoStage,
+      since: alone ? waitingSince : null,
+      inviteRequest,
+    }),
+    [alone],
   );
   const gutter = videoStage ? (mobile ? 12 : 20) : 0;
   return (
@@ -667,15 +694,18 @@ function Call(): React.ReactNode {
           {hostShare && <HostShareButton />}
           {/* #2233 (D2): no atmosphere for two people. */}
           {(showHeader || mobile) && <Header alone={alone} />}
-          <Grid
-            className={styles.scrollingGrid}
-            style={{
-              marginBlockEnd: viewHeight - FOOTER_BLOCK - HEADER_BLOCK - height,
-            }}
-            model={alone ? aloneModel : model}
-            Layout={alone ? layout.alone.scrolling : layout.pair.scrolling}
-            Tile={Tile as never}
-          />
+          <OrisoWaitingContext value={waitingContext}>
+            <Grid
+              className={styles.scrollingGrid}
+              style={{
+                marginBlockEnd:
+                  viewHeight - FOOTER_BLOCK - HEADER_BLOCK - height,
+              }}
+              model={alone ? aloneModel : model}
+              Layout={alone ? layout.alone.scrolling : layout.pair.scrolling}
+              Tile={Tile as never}
+            />
+          </OrisoWaitingContext>
           <div className={classNames(styles.footer, styles.orisoFooter)}>
             <Footer
               notesOpen={notesOpen}

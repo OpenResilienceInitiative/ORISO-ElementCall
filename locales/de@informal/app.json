@@ -67,6 +67,7 @@
     "notes_title": "Schmierzettel",
     "notes_type_group": "Notiztyp",
     "notes_up": "Nach oben",
+    "other_arrived": "Die andere Person ist da.",
     "participant_neutral": "Teilnehmende Person",
     "participant_pin": "Anheften",
     "participant_pin_hint": "bleibt groß",
@@ -78,6 +79,8 @@
     "view_grove": "Hain",
     "view_tiles": "Kacheln",
     "waiting_alone": "Warten auf die andere Person …",
+    "waiting_muted": "Mikrofon aus",
+    "waiting_since": "seit {{duration}}",
     "window_exit_fullscreen": "Vollbild beenden",
     "window_fullscreen": "Vollbild",
     "window_minimise": "Verkleinern"

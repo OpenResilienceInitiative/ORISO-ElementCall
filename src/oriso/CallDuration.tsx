@@ -20,9 +20,11 @@ import { useCallDuration } from "./useCallDuration";
  */
 export const CallDuration: FC<{
   rtcSession: Pick<MatrixRTCSession, "memberships">;
-}> = ({ rtcSession }) => {
+  /** From the second person on (#210); shown only once they came. */
+  conversation?: boolean;
+}> = ({ rtcSession, conversation = false }) => {
   const { t } = useTranslation();
-  const duration = useCallDuration(rtcSession, true);
+  const duration = useCallDuration(rtcSession, true, conversation);
   return (
     <span
       role="timer"

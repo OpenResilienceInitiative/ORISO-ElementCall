@@ -108,7 +108,10 @@
     "notes_title": "Brouillon",
     "notes_type_group": "Type de note",
     "notes_up": "Monter",
-    "waiting_alone": "En attente de l’autre personne …"
+    "other_arrived": "L’autre personne est là.",
+    "waiting_alone": "En attente de l’autre personne …",
+    "waiting_muted": "Micro coupé",
+    "waiting_since": "depuis {{duration}}"
   },
   "rageshake_button_error_caption": "Réessayer d’envoyer les journaux",
   "rageshake_request_modal": {

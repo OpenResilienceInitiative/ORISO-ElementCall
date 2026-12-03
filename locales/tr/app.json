@@ -164,7 +164,10 @@
     "notes_title": "Karalama kâğıdı",
     "notes_type_group": "Not türü",
     "notes_up": "Yukarı taşı",
-    "waiting_alone": "Diğer kişi bekleniyor …"
+    "other_arrived": "Diğer kişi geldi.",
+    "waiting_alone": "Diğer kişi bekleniyor …",
+    "waiting_muted": "Mikrofon kapalı",
+    "waiting_since": "{{duration}}"
   },
   "participant_count_one": "{{count, number}}",
   "participant_count_other": "{{count, number}}",

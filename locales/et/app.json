@@ -142,7 +142,10 @@
   "microphone_on": "Mikrofon töötab",
   "mute_microphone_button_label": "Summuta mikrofon",
   "oriso": {
-    "waiting_alone": "Ootame teist inimest …"
+    "other_arrived": "Teine inimene on kohal.",
+    "waiting_alone": "Ootame teist inimest …",
+    "waiting_muted": "Mikrofon on välja lülitatud",
+    "waiting_since": "{{duration}}"
   },
   "participant_count_one": "{{count, number}}",
   "participant_count_other": "{{count, number}}",

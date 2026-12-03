@@ -175,7 +175,10 @@
     "notes_title": "Черновик",
     "notes_type_group": "Тип заметки",
     "notes_up": "Вверх",
-    "waiting_alone": "Ожидание собеседника …"
+    "other_arrived": "Собеседник подключился.",
+    "waiting_alone": "Ожидание собеседника …",
+    "waiting_muted": "Микрофон выключен",
+    "waiting_since": "{{duration}}"
   },
   "participant_count_one": "{{count, number}}",
   "participant_count_few": "{{count, number}}",

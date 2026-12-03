@@ -143,7 +143,10 @@
   "microphone_on": "Mikrofon på",
   "mute_microphone_button_label": "Tysta mikrofonen",
   "oriso": {
-    "waiting_alone": "Väntar på den andra personen …"
+    "other_arrived": "Den andra personen är här.",
+    "waiting_alone": "Väntar på den andra personen …",
+    "waiting_muted": "Mikrofonen är av",
+    "waiting_since": "i {{duration}}"
   },
   "participant_count_one": "{{count, number}}",
   "participant_count_other": "{{count, number}}",
