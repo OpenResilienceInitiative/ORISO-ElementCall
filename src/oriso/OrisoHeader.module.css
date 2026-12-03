@@ -194,8 +194,13 @@ Please see LICENSE in the repository root for full details.
 
 [data-oriso-follow-host] .compactWindowButton {
   background: var(--cpd-color-bg-canvas-default);
-  border-color: var(--cpd-color-border-interactive-primary);
+  border-color: var(--cpd-color-border-interactive-secondary);
   color: var(--cpd-color-icon-primary);
+}
+
+/* The ⋮'s ring, quiet at standard contrast (OrisoToolbar `.mobileTrigger`). */
+body[data-oriso-contrast-level] [data-oriso-follow-host] .compactWindowButton {
+  border-color: var(--cpd-color-border-interactive-primary);
 }
 
 :is(.windowButton, .compactWindowButton):focus-visible {
@@ -296,34 +301,8 @@ Please see LICENSE in the repository root for full details.
   color: var(--cpd-color-icon-primary);
 }
 
-[data-oriso-follow-host] .compactWindowButton {
-  appearance: none;
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  inline-size: 44px;
-  block-size: 44px;
-  padding: 0;
-  border: 1px solid rgb(0 0 0 / 8%);
-  border-radius: 50%;
-  background: #fff;
-  color: rgb(45 44 40);
-  cursor: pointer;
-}
-
-.compactWindowButton svg {
-  inline-size: 20px;
-  block-size: 20px;
-}
-
-[data-oriso-follow-host] .compactWindowButton {
-  background: var(--cpd-color-bg-canvas-default);
-  border-color: var(--cpd-color-border-interactive-primary);
-  color: var(--cpd-color-icon-primary);
-}
-
-:is(.windowButton, .compactWindowButton):focus-visible {
+[data-oriso-follow-host]
+  :is(.windowButton, .compactWindowButton):focus-visible {
   outline-color: var(--cpd-color-border-focused);
 }
 

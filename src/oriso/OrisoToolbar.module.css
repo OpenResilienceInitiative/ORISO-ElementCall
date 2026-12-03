@@ -504,11 +504,33 @@ Please see LICENSE in the repository root for full details.
   color: var(--cpd-color-icon-primary);
 }
 
+/*
+ * Standard contrast keeps the call's soft depth: the bar floats on a
+ * shadow, as the app's own floating bars do, and the ⋮ has a quiet ring.
+ * The hard outlines are the medium and high contrast look only — drawn
+ * always, the standard call read as high contrast (Frank, 3 Dec).
+ */
 [data-oriso-follow-host] .bar {
-  box-shadow: inset 0 0 0 1px var(--cpd-color-border-interactive-secondary);
+  box-shadow:
+    0 4px 8px 3px rgb(0 0 0 / 12%),
+    0 1px 3px rgb(0 0 0 / 20%);
+}
+
+/* On a dark canvas a shadow does not show: the bar is a surface above it. */
+:global(.cpd-theme-dark) [data-oriso-follow-host] .bar {
+  background: var(--cpd-color-bg-subtle-secondary);
 }
 
 [data-oriso-follow-host] .mobileTrigger {
+  border-color: var(--cpd-color-border-interactive-secondary);
+}
+
+body[data-oriso-contrast-level] [data-oriso-follow-host] .bar {
+  background: var(--cpd-color-bg-canvas-default);
+  box-shadow: inset 0 0 0 1px var(--cpd-color-border-interactive-secondary);
+}
+
+body[data-oriso-contrast-level] [data-oriso-follow-host] .mobileTrigger {
   border-color: var(--cpd-color-border-interactive-primary);
 }
 
@@ -565,6 +587,15 @@ Please see LICENSE in the repository root for full details.
 [data-oriso-follow-host] .menu {
   background: var(--cpd-color-bg-canvas-default);
   color: var(--cpd-color-text-primary);
+  box-shadow: 0 14px 32px rgb(0 0 0 / 20%);
+}
+
+:global(.cpd-theme-dark) [data-oriso-follow-host] .menu {
+  background: var(--cpd-color-bg-subtle-secondary);
+}
+
+body[data-oriso-contrast-level] [data-oriso-follow-host] .menu {
+  background: var(--cpd-color-bg-canvas-default);
   box-shadow:
     inset 0 0 0 1px var(--cpd-color-border-interactive-primary),
     0 14px 32px rgb(0 0 0 / 20%);
