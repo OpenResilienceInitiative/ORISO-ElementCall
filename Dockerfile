@@ -11,9 +11,10 @@ FROM nginxinc/nginx-unprivileged:1.31.7-alpine-slim@sha256:a8cb0f33d51fa107c96fd
 # Patch fixable HIGH CVEs in Alpine packages until the pinned base image
 # ships them: CVE-2026-45447 (libcrypto3/libssl3), CVE-2026-40200
 # (musl/musl-utils), CVE-2026-22184 (zlib), CVE-2026-86145, CVE-2026-89157,
-# CVE-2026-89161 and CVE-2026-103111 (pcre2).
+# CVE-2026-89161 and CVE-2026-103111 (pcre2), and CVE-2026-140044 (BusyBox).
 USER root
-RUN apk upgrade --no-cache libcrypto3 libssl3 musl musl-utils zlib pcre2
+RUN apk upgrade --no-cache libcrypto3 libssl3 musl musl-utils zlib pcre2 \
+    busybox busybox-binsh ssl_client
 USER 101
 
 COPY --from=builder ./dist /app
