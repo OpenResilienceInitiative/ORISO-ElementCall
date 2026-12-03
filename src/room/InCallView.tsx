@@ -127,7 +127,10 @@ import { OrisoGuestFab } from "../oriso/OrisoGuestFab";
 import { useOrisoGuestsInPlay } from "../oriso/useOrisoGuestsInPlay";
 import { type InviteLinkReply, inviteLinkRequester } from "../oriso/inviteLink";
 import { CallDuration } from "../oriso/CallDuration";
-import { OrisoWaitingContext } from "../oriso/waitingAlone";
+import {
+  conversationStartOf,
+  OrisoWaitingContext,
+} from "../oriso/waitingAlone";
 import { useOrisoKnock } from "../oriso/useOrisoKnock";
 import {
   OrisoStageContext,
@@ -1017,9 +1020,14 @@ export const InCallView: FC<InCallViewProps> = ({
 
   /*
    * #210: the header counts the conversation, not the wait before it — from
-   * the moment the second person is there. Once begun it stays.
+   * the moment the second person is there. Once begun it stays, and so does
+   * its start: the timer is mounted only while shown, and once the other
+   * person left the memberships no longer say when they came.
    */
-  const [conversationBegun, setConversationBegun] = useState(false);
+  const [conversationSince, setConversationSince] = useState<number | null>(
+    null,
+  );
+  const conversationBegun = conversationSince !== null;
   /*
    * #210: the circle splitting is what tells a sighted person that the other
    * one arrived. A screen reader is told in words.
@@ -1034,10 +1042,13 @@ export const InCallView: FC<InCallViewProps> = ({
       if (waitingAlone) wasWaitingAlone.current = true;
       return;
     }
-    setConversationBegun(true);
+    const start = conversationStartOf(rtcSession.memberships) ?? Date.now();
+    setConversationSince((known) =>
+      known === null || start < known ? start : known,
+    );
     if (wasWaitingAlone.current) setOtherArrived(true);
     wasWaitingAlone.current = false;
-  }, [waitingAlone, twoOrMore]);
+  }, [waitingAlone, twoOrMore, rtcSession]);
   useEffect(() => {
     if (!otherArrived) return;
     const timer = setTimeout(() => setOtherArrived(false), 5000);
@@ -1147,7 +1158,11 @@ export const InCallView: FC<InCallViewProps> = ({
             ? // Nothing while I wait for the other person: the waiting line
               // says how long (#210).
               conversationBegun && (
-                <CallDuration rtcSession={rtcSession} conversation />
+                <CallDuration
+                  rtcSession={rtcSession}
+                  conversation
+                  since={conversationSince}
+                />
               )
             : // 5b: "verschlüsselt · 6 Teilnehmende" on a phone. People, not
               // devices, as the ⋮'s "Teilnehmende" counts them (#2233 review).

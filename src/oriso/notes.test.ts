@@ -332,6 +332,50 @@ describe("notes of several lines (Enter in the field, Frank 3 Dec)", () => {
     ]);
   });
 
+  it("keep an indented list inside the note (#211 review)", () => {
+    const md = notesAsMarkdown(
+      [note(1, "notiz", "Mitbringen:\n  - Ausweis\n  - Kopie")],
+      headings,
+    );
+    expect(md).toBe(
+      "## Notizen\n- Mitbringen:\n    \\- Ausweis\n    \\- Kopie",
+    );
+    // The indentation is the list's; the lines stay in the one note.
+    expect(parseMarkdown(md, headings)).toEqual([
+      { kind: "notiz", text: "Mitbringen:\n- Ausweis\n- Kopie", done: false },
+    ]);
+  });
+
+  it("keep a line that looks like a heading inside the note (#211 review)", () => {
+    const md = notesAsMarkdown(
+      [
+        note(1, "notiz", "Erstens\n## Fragen\nZweitens"),
+        note(2, "notiz", "Danach"),
+      ],
+      headings,
+    );
+    expect(parseMarkdown(md, headings)).toEqual([
+      { kind: "notiz", text: "Erstens\n## Fragen\nZweitens", done: false },
+      { kind: "notiz", text: "Danach", done: false },
+    ]);
+  });
+
+  it("keep a line that starts with the escape itself", () => {
+    const text = "Pfad:\n\\- kein Punkt\n\\\\server";
+    const md = notesAsMarkdown([note(1, "notiz", text)], headings);
+    expect(parseMarkdown(md, headings)).toEqual([
+      { kind: "notiz", text, done: false },
+    ]);
+  });
+
+  it("keep a done note with an escaped line done", () => {
+    const done = { ...note(1, "frage", "Liste\n- eins\n## zwei"), done: true };
+    const md = notesAsMarkdown([done], headings);
+    expect(parseMarkdown(md, headings)).toEqual([
+      { kind: "frage", text: "Liste\n- eins\n## zwei", done: true },
+    ]);
+  });
+
   it("do not take indented text after a gap or a heading", () => {
     expect(
       parseMarkdown(

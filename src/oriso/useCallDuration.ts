@@ -55,6 +55,12 @@ export function useCallDuration(
    * it keeps counting, also while one of the two is away for a moment.
    */
   conversation = false,
+  /**
+   * When the conversation began, as the call view kept it. The timer is
+   * mounted only while it is shown: once the other person left, the
+   * memberships no longer say when they came, and this does.
+   */
+  since: number | null = null,
 ): string | null {
   const [mountedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
@@ -73,7 +79,10 @@ export function useCallDuration(
     );
   // Shown once the conversation began, so when the memberships cannot say
   // when that was, the moment this started counting stands in for it.
-  const start = conversationStartOf(rtcSession?.memberships) ?? mountedAt;
+  const known = [since, conversationStartOf(rtcSession?.memberships)].filter(
+    (ts): ts is number => ts !== null,
+  );
+  const start = known.length > 0 ? Math.min(...known) : mountedAt;
   if (began.current === null || start < began.current) began.current = start;
   return formatCallDuration(now - began.current);
 }

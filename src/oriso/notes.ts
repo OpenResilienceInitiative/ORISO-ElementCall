@@ -106,9 +106,10 @@ export function notesAsMarkdown(
     if (rows.length === 0) return [];
     /*
      * A note of several lines stays one list item: the lines after the
-     * first are indented under it. Such a line that looks like a list item
-     * itself is escaped (`\- …`), or reading it back would make it a note
-     * of its own. Struck through line by line: Markdown does not carry
+     * first are indented under it. Such a line that Markdown would read as
+     * something of its own — a list item (also indented), a heading — is
+     * escaped (`\- …`, `\## …`), or reading it back would split the note or
+     * end its section. Struck through line by line: Markdown does not carry
      * `~~` over a line break. An empty line would end the item: left out.
      */
     const item = (text: string, struck: boolean): string =>
@@ -116,7 +117,7 @@ export function notesAsMarkdown(
         .split("\n")
         .filter((line, i) => i === 0 || line.trim() !== "")
         .map((line, i) => {
-          const escaped = i > 0 && LIST_MARKER.test(line) ? `\\${line}` : line;
+          const escaped = i > 0 ? escapeContinuation(line) : line;
           return struck && escaped ? `~~${escaped}~~` : escaped;
         })
         .join("\n  ");
@@ -155,8 +156,18 @@ const HEADING = /^\s*#{1,6}\s*(.+?)\s*$/;
 const BULLET = /^\s*(?:[-*+]|\d+[.)])\s+(.*\S)\s*$/;
 const CHECKBOX = /^\[( |x|X)\](?:\s+(.*\S))?$/;
 const STRUCK = /^~~(.+)~~$/;
-/** A line that Markdown would read as a list item. */
-const LIST_MARKER = /^(?:[-*+]|\d+[.)])\s/;
+/**
+ * A further line of a note that Markdown would read as something of its own:
+ * a list item (indented or not), a heading — or one that starts with the
+ * escape itself, so reading back undoes exactly what writing did.
+ */
+const NEEDS_ESCAPE = /^(\s*)((?:[-*+]|\d+[.)])(?:\s|$)|#|\\)/;
+/** A further line as written by `escapeContinuation`. */
+const ESCAPED = /^\\(?=(?:[-*+]|\d+[.)])(?:\s|$)|#|\\)/;
+
+function escapeContinuation(line: string): string {
+  return line.replace(NEEDS_ESCAPE, "$1\\$2");
+}
 /** An indented line under a list item: a further line of that item. */
 const CONTINUATION = /^\s{2,}(\S.*?)\s*$/;
 
@@ -201,7 +212,7 @@ export function parseMarkdown(
       let text = more[1];
       const struck = STRUCK.exec(text);
       if (struck && last.done) text = struck[1];
-      if (/^\\(?:[-*+]|\d+[.)])\s/.test(text)) text = text.slice(1);
+      text = text.trimStart().replace(ESCAPED, "");
       last.text += `\n${text}`;
       return;
     }

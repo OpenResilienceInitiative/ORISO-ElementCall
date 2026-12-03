@@ -22,9 +22,11 @@ export const CallDuration: FC<{
   rtcSession: Pick<MatrixRTCSession, "memberships">;
   /** From the second person on (#210); shown only once they came. */
   conversation?: boolean;
-}> = ({ rtcSession, conversation = false }) => {
+  /** When the conversation began, kept by the call view (#210). */
+  since?: number | null;
+}> = ({ rtcSession, conversation = false, since = null }) => {
   const { t } = useTranslation();
-  const duration = useCallDuration(rtcSession, true, conversation);
+  const duration = useCallDuration(rtcSession, true, conversation, since);
   return (
     <span
       role="timer"
