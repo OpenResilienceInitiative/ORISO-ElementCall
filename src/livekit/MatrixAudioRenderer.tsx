@@ -61,7 +61,7 @@ export function LivekitRoomAudioRenderer({
   validIdentities,
   muted,
 }: MatrixAudioRendererProps): ReactNode {
-  // Each unknown identity is reported once, not on every render.
+  // Each unknown identity is reported once per lapse, not on every render.
   const [warnedIdentities] = useState(() => new Set<string>());
   const tracks = useTracks(
     [
@@ -87,6 +87,8 @@ export function LivekitRoomAudioRenderer({
        */
       if (ref.participant.isLocal) return false;
       const isValid = validIdentities.includes(ref.participant.identity);
+      // Valid again: a later lapse is a new problem and is reported anew.
+      if (isValid) warnedIdentities.delete(ref.participant.identity);
       if (!isValid && !warnedIdentities.has(ref.participant.identity)) {
         warnedIdentities.add(ref.participant.identity);
         // Log that there is an invalid identity, that means that someone is publishing audio that is not expected to be in the call.

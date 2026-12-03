@@ -191,10 +191,17 @@ export class ReactionsReader {
    */
   private onMembershipsChanged = (oldMemberships: CallMembership[]): void => {
     // Remove any raised hands for users no longer joined to the call.
+    // `oldMemberships` is everybody who WAS in the call, those who stay
+    // included: only the ones missing now have left. Removing the others
+    // too and adding them back below would sound the hand chime again on
+    // every join and leave. Keyed `userId:deviceId`.
+    const key = (m: CallMembership): string => `${m.userId}:${m.deviceId}`;
+    const present = new Set(this.rtcSession.memberships.map(key));
+    const left = new Set(
+      oldMemberships.map(key).filter((id) => !present.has(id)),
+    );
     for (const identifier of Object.keys(this.raisedHandsSubject$.value).filter(
-      // Keyed `userId:deviceId`; comparing the bare user id never matched.
-      (rhId) =>
-        oldMemberships.find((u) => `${u.userId}:${u.deviceId}` === rhId),
+      (rhId) => left.has(rhId),
     )) {
       this.removeRaisedHand(identifier);
     }

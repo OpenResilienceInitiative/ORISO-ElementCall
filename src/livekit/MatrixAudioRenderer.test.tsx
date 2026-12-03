@@ -164,6 +164,29 @@ it("drops my own microphone quietly and reports an unknown identity once", () =>
   warn.mockRestore();
 });
 
+it("reports an identity again when it lapses a second time", () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  tracks = [mockTrack(mockRemoteParticipant({ identity: "@bob:DEV2" }))];
+  vi.mocked(useTracks).mockReturnValue(tracks);
+  const ui = (valid: string[]): ReactNode => (
+    <MediaDevicesProvider value={mockMediaDevices({})}>
+      <LivekitRoomAudioRenderer
+        validIdentities={valid}
+        livekitRoom={{ remoteParticipants: new Map() } as unknown as Room}
+        url={""}
+      />
+    </MediaDevicesProvider>
+  );
+  const { rerender } = render(ui([]));
+  rerender(ui(["@bob:DEV2"]));
+  rerender(ui([]));
+  const unknown = warn.mock.calls.filter((c) =>
+    String(c.join(" ")).includes("has no matching matrix call member"),
+  );
+  expect(unknown).toHaveLength(2);
+  warn.mockRestore();
+});
+
 const TEST_CASES: {
   name: string;
   rtcUsers: { userId: string; deviceId: string }[];

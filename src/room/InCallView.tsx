@@ -116,6 +116,11 @@ import { OrisoNotes } from "../oriso/OrisoNotes";
 import { OrisoHeader } from "../oriso/OrisoHeader";
 import { useOrisoWindow } from "../oriso/useOrisoWindow";
 import { useOrisoInviteAvailable } from "../oriso/useOrisoInviteAvailable";
+import {
+  type HostSharePlace,
+  useOrisoHostShare,
+  useOrisoHostSharePlace,
+} from "../oriso/useOrisoHostShare";
 import { useOrisoMediaState } from "../oriso/useOrisoMediaState";
 import { useOrisoCounsellors } from "../oriso/useOrisoCounsellors";
 import { OrisoGuestFab } from "../oriso/OrisoGuestFab";
@@ -648,6 +653,27 @@ export const InCallView: FC<InCallViewProps> = ({
   // The call's duration in the header of a 1:1 over the atmosphere (2b).
   const orisoMobile =
     orisoEnabled && bounds.width > 0 && bounds.width <= MOBILE_MAX_WIDTH;
+  /*
+   * The host's share button: right of the ⋮ in a compact header, else top
+   * left. The host says whether it draws one; this tells it where, so the
+   * button and the header's free place agree whatever the width (#211
+   * review). A host that never says draws it top left whenever the call
+   * offers its link.
+   */
+  const hostShareShown = useOrisoHostShare();
+  const hostSharePlace: HostSharePlace = orisoMobile ? "header" : "corner";
+  useOrisoHostSharePlace(
+    orisoEnabled && hostShareShown === true,
+    hostSharePlace,
+  );
+  const hostShare =
+    hostShareShown === null
+      ? orisoInviteRequest !== null
+        ? "corner"
+        : null
+      : hostShareShown
+        ? hostSharePlace
+        : null;
   // 2b on a desktop; on a phone the video 1:1 shows it too (5d).
   // It ticks in its own component (`CallDuration`), not here: a timer in
   // this view re-rendered the whole call every second (#208).
@@ -1134,8 +1160,7 @@ export const InCallView: FC<InCallViewProps> = ({
               )
         }
         onWindow={orisoWindow.send}
-        // `orisoInvite`: the host draws its share button top left (#2233).
-        hostShare={orisoInviteRequest !== null}
+        hostShare={hostShare}
         fullscreen={orisoWindow.fullscreen}
         onTouchEnd={onHeaderTouchEnd}
         speaker={

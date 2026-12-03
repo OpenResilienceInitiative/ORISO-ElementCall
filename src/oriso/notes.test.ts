@@ -312,4 +312,35 @@ describe("notes of several lines (Enter in the field, Frank 3 Dec)", () => {
       { kind: "frage", text: "Seit wann?\nUnd wie oft?", done: false },
     ]);
   });
+
+  it("keep a done note done, struck line by line", () => {
+    const done = { ...note(1, "notiz", "Anruf\nbeim Amt"), done: true };
+    const md = notesAsMarkdown([done], headings);
+    expect(md).toContain("- ~~Anruf~~\n  ~~beim Amt~~");
+    expect(parseMarkdown(md, headings)).toEqual([
+      { kind: "notiz", text: "Anruf\nbeim Amt", done: true },
+    ]);
+  });
+
+  it("keep a line that starts like a list item inside the note", () => {
+    const md = notesAsMarkdown(
+      [note(1, "notiz", "Mitbringen:\n- Ausweis\n2. Kopie")],
+      headings,
+    );
+    expect(parseMarkdown(md, headings)).toEqual([
+      { kind: "notiz", text: "Mitbringen:\n- Ausweis\n2. Kopie", done: false },
+    ]);
+  });
+
+  it("do not take indented text after a gap or a heading", () => {
+    expect(
+      parseMarkdown(
+        "- Termin\n\n    Code\n## Sonstiges\n    mehr Text\n- Zweite\n  weiter",
+        headings,
+      ),
+    ).toEqual([
+      { kind: "notiz", text: "Termin", done: false },
+      { kind: "notiz", text: "Zweite\nweiter", done: false },
+    ]);
+  });
 });

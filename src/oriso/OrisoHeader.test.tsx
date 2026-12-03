@@ -190,7 +190,7 @@ describe("the host's share button over the title (#2233 live test)", () => {
         title="Einzelgespräch · Schulden"
         encrypted
         onWindow={vi.fn()}
-        hostShare
+        hostShare="corner"
         fullscreen={false}
       />,
     );
@@ -209,9 +209,12 @@ describe("the host's share button over the title (#2233 live test)", () => {
         encrypted
         actions={<button type="button">⋮</button>}
         onWindow={vi.fn()}
-        hostShare
+        hostShare="header"
         fullscreen={false}
       />,
+    );
+    expect(screen.getByTestId("oriso-header")).not.toHaveAttribute(
+      "data-host-share",
     );
     const slot = screen.getByTestId("oriso-host-share-slot");
     expect(slot.previousElementSibling).toHaveTextContent("⋮");
@@ -219,6 +222,21 @@ describe("the host's share button over the title (#2233 live test)", () => {
       "data-testid",
       "oriso-window-minimise",
     );
+  });
+
+  it("keeps no empty place when the host draws no button", () => {
+    render(
+      <OrisoHeader
+        tone="light"
+        compact
+        title="Einzelgespräch"
+        encrypted
+        onWindow={vi.fn()}
+        hostShare={null}
+        fullscreen={false}
+      />,
+    );
+    expect(screen.queryByTestId("oriso-host-share-slot")).toBeNull();
   });
 
   it("leaves the corner alone without it", () => {

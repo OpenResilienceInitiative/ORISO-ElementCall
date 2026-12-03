@@ -236,15 +236,11 @@ Please see LICENSE in the repository root for full details.
   padding-inline-start: calc(34px + 12px);
 }
 
-/* On a phone the host's share button moves right of the ⋮ instead
-   (`.hostShareSlot`): the title keeps the corner (Frank, 3 Dec). */
-.header[data-compact][data-host-share] {
-  padding-inline-start: 16px;
-}
-
-/* Kept free for the host's share button: 12px from the top (the compact
-   padding), right of the ⋮ and, with the call's own window button, 44px + 8px
-   in from the minimise circle. ORISO-Frontend places it from these numbers. */
+/* Kept free for the host's share button when the call tells the host
+   `place: "header"` (org.oriso.call.host_share_place): 12px from the top
+   (the compact padding), right of the ⋮ and, with the call's own window
+   button, 44px + 8px in from the minimise circle. ORISO-Frontend places it
+   from these numbers. */
 .hostShareSlot {
   flex-shrink: 0;
   inline-size: 44px;

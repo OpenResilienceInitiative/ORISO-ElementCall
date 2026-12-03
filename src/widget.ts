@@ -82,6 +82,16 @@ export enum OrisoWidgetActions {
   //   the host keeps an audio call's floating panel compact until it is
   //   true (ORISO-Frontend#2793).
   MediaState = "org.oriso.call.media_state",
+  // toWidget: whether the host draws its share button over the call right
+  //   now: { shown: boolean }, response {}. Sent once the call is ready and
+  //   on every change. A host that never sends it draws the button top left
+  //   as before, and the header keeps that corner free.
+  HostShare = "org.oriso.call.host_share",
+  // fromWidget: where the host's share button goes: { place: "header" |
+  //   "corner" }, response {}. "header": right of the ⋮ in the compact
+  //   header (12px from the top, see `.hostShareSlot`); "corner": the top
+  //   left corner. Sent once the host said it draws one, and on every change.
+  HostSharePlace = "org.oriso.call.host_share_place",
 }
 
 export interface JoinCallData {
@@ -135,6 +145,7 @@ export const widget = ((): WidgetHelpers | null => {
         OrisoWidgetActions.WindowState,
         OrisoWidgetActions.Counsellors,
         OrisoWidgetActions.InviteAvailable,
+        OrisoWidgetActions.HostShare,
       ].forEach((action) => {
         api.on(`action:${action}`, (ev: CustomEvent<IWidgetApiRequest>) => {
           ev.preventDefault();

@@ -587,7 +587,7 @@ function Header({ alone }: { alone: boolean }): React.ReactNode {
         )
       }
       onWindow={chrome === "call" ? (): void => {} : null}
-      hostShare={hostShare}
+      hostShare={hostShare ? (mobile ? "header" : "corner") : null}
       fullscreen={false}
       // R27: condensed in the middle of a desktop header, the 1:1 included.
       // #210: nobody to name while I wait alone.

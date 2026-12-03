@@ -19,6 +19,8 @@ import { ReactionsReader, REACTION_ACTIVE_TIME_MS } from "./ReactionsReader";
 import {
   alice,
   aliceRtcMember,
+  bob,
+  bobRtcMember,
   local,
   localRtcMember,
 } from "../utils/test-fixtures";
@@ -649,4 +651,43 @@ test("a raised hand is found on a membership change", () => {
   expect(
     Object.keys(readerWithRelations([handReaction("$raise", "🖐️", 1000)])),
   ).toEqual([`${localRtcMember.userId}:${localRtcMember.deviceId}`]);
+});
+
+test("a raised hand stays up, without a new chime, while others join and leave", () => {
+  const { rtcSession, rtcMemberships$ } = getBasicRTCSession([
+    local,
+    alice,
+    bob,
+  ]);
+  vitest
+    .mocked(rtcSession.room.relations.getChildEventsForEvent)
+    .mockReturnValue({
+      getRelations: () => [handReaction("$raise", "🖐️", 1000)],
+    } as never);
+  const reader = new ReactionsReader(testScope(), rtcSession.asMockedSession());
+  const counts: number[] = [];
+  const sub = reader.raisedHands$.subscribe((v) =>
+    counts.push(Object.keys(v).length),
+  );
+  rtcMemberships$.next([localRtcMember, aliceRtcMember, bobRtcMember]);
+  rtcMemberships$.next([localRtcMember, bobRtcMember]);
+  sub.unsubscribe();
+  // Never down to 0 and up again: the chime plays on every rise.
+  expect(counts.every((c) => c === 1)).toBe(true);
+});
+
+test("the raised hand of somebody who left goes away", () => {
+  const { rtcSession, rtcMemberships$ } = getBasicRTCSession([local, alice]);
+  vitest
+    .mocked(rtcSession.room.relations.getChildEventsForEvent)
+    .mockReturnValue({
+      getRelations: () => [handReaction("$raise", "🖐️", 1000)],
+    } as never);
+  const reader = new ReactionsReader(testScope(), rtcSession.asMockedSession());
+  let hands: Record<string, unknown> = {};
+  const sub = reader.raisedHands$.subscribe((v) => (hands = v));
+  expect(Object.keys(hands)).toHaveLength(1);
+  rtcMemberships$.next([aliceRtcMember]);
+  sub.unsubscribe();
+  expect(hands).toEqual({});
 });

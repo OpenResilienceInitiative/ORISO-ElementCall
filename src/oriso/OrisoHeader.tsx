@@ -45,13 +45,17 @@ interface Props {
    */
   onWindow: ((command: OrisoWindowCommand) => void) | null;
   /**
-   * The host draws its own share button over the iframe's top LEFT corner
-   * (ORISO-Frontend `.element-call-share`, a 32px circle 2px in), for a
-   * counsellor whose call can make a link — when it sets `orisoInvite`.
-   * The header keeps that corner free, or the button covers the title's
-   * first letter ("Einzelgespräch" read "inzelgespräch", #2233 live test).
+   * Where the host draws its own share button over the call
+   * (ORISO-Frontend `.element-call-share`), for a counsellor whose call can
+   * make a link; null: it draws none.
+   *
+   * - `"corner"`: a 32px circle 2px into the top LEFT corner. The header
+   *   keeps that corner free, or the button covers the title's first letter
+   *   ("Einzelgespräch" read "inzelgespräch", #2233 live test).
+   * - `"header"`: a compact header only — right of the ⋮, in the same 44px
+   *   outlined circle (Frank, 3 Dec). The header keeps that place free.
    */
-  hostShare?: boolean;
+  hostShare?: "corner" | "header" | null;
   fullscreen: boolean;
   onTouchEnd?: (e: TouchEvent) => void;
   /**
@@ -84,7 +88,7 @@ export const OrisoHeader: FC<Props> = ({
   speaker,
   actions,
   onWindow,
-  hostShare = false,
+  hostShare = null,
   fullscreen,
   onTouchEnd,
   compact = false,
@@ -101,7 +105,7 @@ export const OrisoHeader: FC<Props> = ({
       className={classNames(styles.header, className)}
       data-tone={tone}
       data-host-chrome={onWindow === null ? "host" : "call"}
-      data-host-share={hostShare || undefined}
+      data-host-share={hostShare === "corner" || undefined}
       data-compact={compact || undefined}
       data-testid="oriso-header"
     >
@@ -130,13 +134,13 @@ export const OrisoHeader: FC<Props> = ({
         )}
       </div>
       {speaker && !compact && <div className={styles.speaker}>{speaker}</div>}
-      {(actions || onWindow || (compact && hostShare)) && (
+      {(actions || onWindow || (compact && hostShare === "header")) && (
         <div className={styles.actions}>
           {actions}
           {/* A phone: the host's share button sits here, right of the ⋮, in
               the same 44px circle (ORISO-Frontend `.element-call-share`,
               Frank, 3 Dec). The call keeps the place free. */}
-          {compact && hostShare && (
+          {compact && hostShare === "header" && (
             <span
               className={styles.hostShareSlot}
               aria-hidden="true"
