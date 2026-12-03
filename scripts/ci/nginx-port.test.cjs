@@ -33,3 +33,19 @@ for (const dockerfile of ["Dockerfile", "Dockerfile.prod"]) {
     assert.match(source, /COPY config\/nginx\.conf \/etc\/nginx\/conf\.d\/default\.conf/);
   });
 }
+
+for (const manifest of ["k8s-element-call.yaml", "k8s-elementcall.yaml"]) {
+  test(`${manifest} routes probes and Service traffic to nginx on 8080`, () => {
+    const docs = read(manifest).split(/^---\s*$/m);
+    const deployment = docs.find((doc) => /^kind: Deployment$/m.test(doc));
+    const service = docs.find((doc) => /^kind: Service$/m.test(doc));
+    assert.ok(deployment && service);
+
+    const backendPorts = [...deployment.matchAll(/^\s*(?:containerPort|port):\s*(\d+)$/gm)].map(
+      (match) => match[1],
+    );
+    assert.deepEqual(backendPorts, ["8080", "8080", "8080"]);
+    assert.match(service, /^\s*port: 80$/m);
+    assert.match(service, /^\s*targetPort: 8080$/m);
+  });
+}
