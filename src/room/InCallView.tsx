@@ -753,15 +753,10 @@ export const InCallView: FC<InCallViewProps> = ({
   );
   // Who the host says is a counsellor: the only source of "Beratung".
   const orisoCounsellors = useOrisoCounsellors();
-  // #209: a counsellor may mute the other person of a 1:1 for themselves.
-  const ownUserId = client.getUserId();
-  const viewerCounsellor =
-    ownUserId !== null && (orisoCounsellors?.has(ownUserId) ?? false);
   const orisoStage = useMemo(
     () => ({
       identities: orisoIdentities,
       counsellors: orisoCounsellors,
-      viewerCounsellor,
       parentUrl,
       enabled: orisoEnabled,
       audioOnly: orisoAudioOnly,
@@ -774,7 +769,6 @@ export const InCallView: FC<InCallViewProps> = ({
     [
       orisoIdentities,
       orisoCounsellors,
-      viewerCounsellor,
       parentUrl,
       orisoEnabled,
       orisoAudioOnly,

@@ -53,13 +53,7 @@ const HALF: TileShape = {
   focusX: 0.25,
 };
 
-const renderRemote = ({
-  shape,
-  viewerCounsellor,
-}: {
-  shape: TileShape | undefined;
-  viewerCounsellor: boolean;
-}): void => {
+const renderRemote = ({ shape }: { shape: TileShape | undefined }): void => {
   const vm = createRemoteMedia(
     mockRtcMembership("@guest:oriso.org", "AAAA"),
     { rawDisplayName: "ruhiger Fuchs 432", getMxcAvatarUrl: () => undefined },
@@ -98,7 +92,6 @@ const renderRemote = ({
           identities: new Map(),
           parentUrl: null,
           enabled: true,
-          viewerCounsellor,
         }}
       >
         <OrisoShapesContext value={shapes}>
@@ -119,14 +112,9 @@ const renderRemote = ({
 };
 
 describe("the ⋮ under the Einzelgespräch's circle (#209)", () => {
-  it("is not there for a guest, who had nothing in it that worked", () => {
-    renderRemote({ shape: HALF, viewerCounsellor: false });
-    expect(screen.queryByRole("button", { name: "Options" })).toBeNull();
-  });
-
-  it("lets a counsellor mute the other person for themselves", async () => {
+  it("lets anybody mute the other person for themselves", async () => {
     const user = userEvent.setup();
-    renderRemote({ shape: HALF, viewerCounsellor: true });
+    renderRemote({ shape: HALF });
     await user.click(screen.getByRole("button", { name: "Options" }));
     expect(
       await screen.findByRole("menuitemcheckbox", { name: "Mute for me" }),
@@ -138,7 +126,7 @@ describe("the ⋮ under the Einzelgespräch's circle (#209)", () => {
 
   it("keeps the full menu on every other stage", async () => {
     const user = userEvent.setup();
-    renderRemote({ shape: undefined, viewerCounsellor: false });
+    renderRemote({ shape: undefined });
     await user.click(screen.getByRole("button", { name: "Options" }));
     expect(
       await screen.findByRole("menuitemcheckbox", { name: "Mute for me" }),

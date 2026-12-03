@@ -148,5 +148,67 @@ describe("the part of the call's frame a person can see (#208)", () => {
 
       stop();
     });
+
+    it("measures again when the host resizes the frame's box", () => {
+      const frame = document.createElement("iframe");
+      let bottom = 600;
+      frame.getBoundingClientRect = (): DOMRect =>
+        ({ top: 100, bottom }) as DOMRect;
+      let resized: (() => void) | undefined;
+      const observed: Element[] = [];
+      const disconnect = vi.fn();
+      class FakeResizeObserver {
+        public constructor(fn: () => void) {
+          resized = fn;
+        }
+        public observe(el: Element): void {
+          observed.push(el);
+        }
+        public disconnect = disconnect;
+      }
+      const host = {
+        innerHeight: 852,
+        visualViewport: {
+          offsetTop: 0,
+          height: 745,
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+        },
+        ResizeObserver: FakeResizeObserver,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      };
+      const win = {
+        frameElement: frame,
+        parent: host,
+        document,
+        requestAnimationFrame: (fn: () => void): number => {
+          fn();
+          return 1;
+        },
+        cancelAnimationFrame: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      } as unknown as Window;
+      const onChange = vi.fn();
+
+      const stop = followVisibleFrame(win, onChange);
+      expect(observed).toContain(frame);
+      expect(onChange).toHaveBeenLastCalledWith(null);
+      expect(host.addEventListener).toHaveBeenCalledWith(
+        "scroll",
+        expect.any(Function),
+        true,
+      );
+
+      // The panel grows to full screen: the viewport stays, the frame's box
+      // now runs under Safari's bar.
+      bottom = 952;
+      resized!();
+      expect(onChange).toHaveBeenLastCalledWith(645);
+
+      stop();
+      expect(disconnect).toHaveBeenCalled();
+    });
   });
 });

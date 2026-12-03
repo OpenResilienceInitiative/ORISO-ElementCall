@@ -452,13 +452,11 @@ const RemoteUserMediaTile: FC<RemoteUserMediaTileProps> = ({
 
   const VolumeIcon = locallyMuted ? VolumeOffIcon : VolumeOnIcon;
   /*
-   * #209: under the Einzelgespräch's circle the counsellor can mute the
-   * other person, or turn them down — for themselves. That is what Element
-   * Call can do without the server; muting somebody for everybody would be
-   * moderation the platform does not have. Nobody else gets the `⋮` there:
-   * it had nothing else that worked.
+   * #209: under the Einzelgespräch's circle anybody can mute the other
+   * person, or turn them down — for themselves. That is what Element Call can
+   * do without the server; muting somebody for everybody would be moderation
+   * the platform does not have, so the `⋮` holds only these.
    */
-  const { viewerCounsellor = false } = useOrisoStage();
   const listening = (
     <>
       <ToggleMenuItem
@@ -491,7 +489,7 @@ const RemoteUserMediaTile: FC<RemoteUserMediaTileProps> = ({
       locallyMuted={locallyMuted}
       mirror={false}
       menuStart={listening}
-      menuInCircle={viewerCounsellor ? listening : null}
+      menuInCircle={listening}
       {...props}
     />
   );

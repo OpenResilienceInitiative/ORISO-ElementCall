@@ -141,13 +141,25 @@ export function followVisibleFrame(
   viewport?.addEventListener("resize", schedule);
   viewport?.addEventListener("scroll", schedule);
   host.addEventListener("resize", schedule);
+  // The host moves the frame without the viewport changing: a panel that
+  // grows from half to full screen, a dock, a scroller inside the page. A
+  // scroll anywhere in the host (captured) and the frame's own box changing
+  // size both measure again.
+  host.addEventListener("scroll", schedule, true);
+  const Observer = (host as Window & { ResizeObserver?: typeof ResizeObserver })
+    .ResizeObserver;
+  const boxes = Observer ? new Observer(schedule) : null;
+  boxes?.observe(frame);
+  if (frame.parentElement) boxes?.observe(frame.parentElement);
   win.addEventListener("resize", schedule);
   win.document.addEventListener("focusout", schedule);
   return (): void => {
     if (scheduled !== 0) win.cancelAnimationFrame(scheduled);
+    boxes?.disconnect();
     viewport?.removeEventListener("resize", schedule);
     viewport?.removeEventListener("scroll", schedule);
     host.removeEventListener("resize", schedule);
+    host.removeEventListener("scroll", schedule, true);
     win.removeEventListener("resize", schedule);
     win.document.removeEventListener("focusout", schedule);
     root.style.removeProperty(VISIBLE_HEIGHT_PROPERTY);
