@@ -41,6 +41,12 @@ export interface SFUConfigOptions {
  * (`LocalTransport`), once to connect (`Connection`). The second caller now
  * shares the first one's request instead of making its own (ORISO-ElementCall
  * #188). Short, so a later rejoin always gets a freshly issued token.
+ *
+ * Upstream fixed the same double request differently (`24b6a632`, "Let the
+ * publishing Connection authenticate itself", v0.28.1): it drops the check
+ * and sends the membership before the gateway has said yes. ORISO's gateway
+ * refuses advice seekers until a counsellor is in the call, so that port was
+ * considered and rejected; do not re-port it at the next upstream sync.
  */
 export const SFU_CONFIG_SHARE_MS = 10_000;
 
