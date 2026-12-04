@@ -122,6 +122,29 @@ describe("ORISO call mode", () => {
     expect(screen.getByTestId("oriso-initials")).toHaveTextContent("F");
   });
 
+  it("takes my name out of my own small circle, keeping it for screen readers", () => {
+    render(
+      <OrisoStageContext value={{ ...stage, rectangular: true }}>
+        <MediaView {...base} orisoIdentity={identity} orisoOwn />
+      </OrisoStageContext>,
+    );
+    const tile = screen.getByTestId("videoTile");
+    expect(tile).toHaveAttribute("data-oriso-round", "true");
+    expect(tile).toHaveAttribute("data-oriso-own-circle", "true");
+    expect(screen.getByTestId("name_tag")).toBeInTheDocument();
+  });
+
+  it("keeps the other person's name on their picture", () => {
+    render(
+      <OrisoStageContext value={{ ...stage, rectangular: true }}>
+        <MediaView {...base} orisoIdentity={identity} />
+      </OrisoStageContext>,
+    );
+    expect(screen.getByTestId("videoTile")).not.toHaveAttribute(
+      "data-oriso-own-circle",
+    );
+  });
+
   it("rings whoever speaks on a rectangular tile, which has no halo", () => {
     const tile = (speaking: boolean): React.ReactNode => (
       <OrisoStageContext value={{ ...stage, rectangular: true }}>

@@ -113,6 +113,7 @@ import {
 } from "../oriso/speakerBand";
 import { useStageScrolled } from "../oriso/useStageScrolled";
 import { OrisoNotes } from "../oriso/OrisoNotes";
+import { videoNotesWidth } from "../oriso/videoNotesWidth";
 import { OrisoHeader } from "../oriso/OrisoHeader";
 import { useOrisoWindow } from "../oriso/useOrisoWindow";
 import { useOrisoInviteAvailable } from "../oriso/useOrisoInviteAvailable";
@@ -206,7 +207,6 @@ const NOTES_COMPACT_MAX_WIDTH = 400;
 const MOBILE_MAX_WIDTH = 550;
 // What the docked card takes from the stage: 352px plus 16px either side.
 const NOTES_DOCK_INSET = 352 + 2 * 16;
-const VIDEO_NOTES_WIDTH = 312;
 const VIDEO_NOTES_GAP = 16;
 // The card in the view ends just above the control bar; this keeps 12px of
 // air between it and whatever the stage draws above it.
@@ -710,8 +710,9 @@ export const InCallView: FC<InCallViewProps> = ({
       ? 20
       : 12
     : 0;
+  const videoNotesDockWidth = videoNotesWidth(bounds.width);
   const dockInset = orisoVideoOneOnOne
-    ? VIDEO_NOTES_WIDTH + VIDEO_NOTES_GAP
+    ? videoNotesDockWidth + VIDEO_NOTES_GAP
     : NOTES_DOCK_INSET;
   const notesWidth = notesShown && notesDocked ? dockInset : 0;
   // A phone: the notes are a full-screen sheet over the call, so the stage
@@ -1721,7 +1722,7 @@ export const InCallView: FC<InCallViewProps> = ({
                         "--oriso-footer-h": `${footerBounds.height}px`,
                         ...(orisoVideoOneOnOne && {
                           "--oriso-stage-gutter": `${videoStageGutter}px`,
-                          "--oriso-video-notes-width": `${VIDEO_NOTES_WIDTH}px`,
+                          "--oriso-video-notes-width": `${videoNotesDockWidth}px`,
                           "--oriso-video-notes-inset": `${dockInset}px`,
                         }),
                       } as CSSProperties)

@@ -296,6 +296,22 @@ unconditionally select the container so we can use cqmin units */
   max-inline-size: 100%;
 }
 
+/* My own picture as the small circle (D1): in a circle of 80 to 170px the
+   name capsule sat across my face, on a phone wrapping to two lines over
+   most of it. It is me — the name stays in the page for screen readers and
+   leaves the picture. */
+.media.oriso[data-oriso-own-circle="true"] .nameTag {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 @container mediaView (height < 150px) {
   .media.oriso[data-oriso-rectangular="true"] > .bg {
     padding-block-end: var(--cpd-space-5x);

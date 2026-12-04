@@ -51,6 +51,10 @@ Please see LICENSE in the repository root for full details.
  *   ?waited=<s>                   with ?alone=1, how long I have waited already
  *                                 ("seit 2:05" in the waiting line); with
  *                                 ?call=video my own picture is the stage
+ *   ?remoteCamera=phone|laptop    with ?call=video, the other person's camera
+ *                                 is on: an upright phone (9:16), shown whole
+ *                                 in the landscape stage, or a laptop (16:9),
+ *                                 which fills it (`videoFit.ts`)
  *   ?mobile=1                     the phone's full screen (S9, 5d): compact
  *                                 header with ⋮, short bar; on the video stage
  *                                 my own picture is a circle at the bottom left
@@ -64,6 +68,8 @@ import {
   useState,
 } from "react";
 import useMeasure from "react-use-measure";
+import { Track } from "livekit-client";
+import { type TrackReference } from "@livekit/components-core";
 import { createRoot } from "react-dom/client";
 import { BehaviorSubject } from "rxjs";
 import { animated } from "@react-spring/web";
@@ -89,6 +95,7 @@ import {
   type OneOnOneLayout,
 } from "../src/state/layout-types";
 import { MediaView } from "../src/tile/MediaView";
+import { videoNotesWidth } from "../src/oriso/videoNotesWidth";
 import { EncryptionStatus } from "../src/state/MediaViewModel";
 import {
   OrisoShapeStore,
@@ -162,6 +169,7 @@ const invite = params.get("invite") === "1";
 const names = params.get("names");
 const noArtwork = params.get("artwork") === "none";
 const mobile = params.get("mobile") === "1";
+const remoteCamera = params.get("remoteCamera");
 const startsAlone = params.get("alone") === "1";
 const arriveAfter = params.get("arrive");
 // #210: how long I have been waiting alone already, in seconds.
@@ -278,6 +286,88 @@ const aloneModel = {
   setVisibleTiles: () => {},
 } as unknown as GridLayout;
 
+/*
+ * The other person's camera, for `?remoteCamera=`: a painted picture, upright
+ * like a phone held in the hand or wide like a laptop's, so the stage can be
+ * seen with a real picture shape. Same minimal track reference as
+ * `pointer.tsx`.
+ */
+function cameraStream(width: number, height: number): MediaStream {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+  const paint = (): void => {
+    ctx.fillStyle = "#c9c2b8";
+    ctx.fillRect(0, 0, width, height);
+    const unit = Math.min(width, height);
+    const cx = width / 2;
+    const cy = height * 0.42;
+    ctx.fillStyle = "#3d5a73";
+    ctx.beginPath();
+    ctx.ellipse(cx, height, unit * 0.45, unit * 0.38, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#d9a27e";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, unit * 0.17, unit * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#2d2c28";
+    ctx.font = `600 ${Math.round(unit * 0.05)}px Inter, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText(`Kamera ${width}×${height}`, cx, height * 0.08);
+    requestAnimationFrame(paint);
+  };
+  requestAnimationFrame(paint);
+  return canvas.captureStream(15);
+}
+
+function cameraRef(width: number, height: number): TrackReference {
+  const stream = cameraStream(width, height);
+  const source = Track.Source.Camera;
+  const track = {
+    kind: "video",
+    source,
+    attach(el: HTMLMediaElement): HTMLMediaElement {
+      el.srcObject = stream;
+      void el.play().catch(() => {});
+      return el;
+    },
+    detach(el: HTMLMediaElement): HTMLMediaElement {
+      el.srcObject = null;
+      return el;
+    },
+  };
+  const publication = {
+    trackSid: "TR_camera",
+    source,
+    kind: "video",
+    isMuted: false,
+    isSubscribed: true,
+    track,
+    dimensions: { width, height },
+  };
+  const participant = {
+    sid: "PA_remote",
+    identity: "remote",
+    isLocal: false,
+    on(): unknown {
+      return participant;
+    },
+    off(): unknown {
+      return participant;
+    },
+    getTrackPublication: (): unknown => publication,
+  };
+  return { participant, publication, source } as unknown as TrackReference;
+}
+
+const remoteCameraRef =
+  videoStage && remoteCamera === "phone"
+    ? cameraRef(720, 1280)
+    : videoStage && remoteCamera === "laptop"
+      ? cameraRef(1280, 720)
+      : undefined;
+
 function Tile({
   ref,
   className,
@@ -297,11 +387,11 @@ function Tile({
       style={style}
       targetWidth={targetWidth}
       targetHeight={targetHeight}
-      video={undefined}
+      video={tile.id === "remote" ? remoteCameraRef : undefined}
       videoFit="cover"
       mirror={false}
       userId={`@${tile.id}:oriso.test`}
-      videoEnabled={false}
+      videoEnabled={tile.id === "remote" && remoteCameraRef !== undefined}
       unencryptedWarning={false}
       encryptionStatus={EncryptionStatus.Okay}
       nameTagLeadingIcon={
@@ -631,7 +721,11 @@ function Call(): React.ReactNode {
   // card's width, or the in-view card's height plus 12px of air.
   const width =
     window.innerWidth -
-    (docked ? (videoStage ? 312 + 16 : 352 + 32) : 0) -
+    (docked
+      ? videoStage
+        ? videoNotesWidth(window.innerWidth) + 16
+        : 352 + 32
+      : 0) -
     (videoStage ? 2 * (mobile ? 12 : 20) : 0);
   const height =
     viewHeight -
@@ -706,8 +800,8 @@ function Call(): React.ReactNode {
               "--oriso-footer-h": `${FOOTER_BLOCK}px`,
               ...(videoStage && {
                 "--oriso-stage-gutter": `${gutter}px`,
-                "--oriso-video-notes-width": "312px",
-                "--oriso-video-notes-inset": `${312 + 16}px`,
+                "--oriso-video-notes-width": `${videoNotesWidth(window.innerWidth)}px`,
+                "--oriso-video-notes-inset": `${videoNotesWidth(window.innerWidth) + 16}px`,
               }),
             } as CSSProperties
           }
