@@ -172,7 +172,7 @@ Please see LICENSE in the repository root for full details.
 }
 
 .windowButton:focus-visible {
-  outline: 2px solid var(--oriso-primary, #a5000a);
+  outline: 2px solid var(--cpd-color-border-focused, #a5000a);
   outline-offset: 2px;
 }
 
@@ -274,4 +274,21 @@ Please see LICENSE in the repository root for full details.
 
 [data-oriso-follow-host] .header[data-compact] .title {
   font-size: calc(1.25rem * var(--font-scale, 1));
+}
+
+/* At 320 px the compact title read "Einzelgespr…" (call audit, #2618): a
+   narrow phone gets the smaller title size, and a longer title may take
+   two lines (broken between words, hyphenated in German) before it ends. */
+@media (max-width: 360px) {
+  .header[data-compact] .title,
+  [data-oriso-follow-host] .header[data-compact] .title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    font-size: calc(1.0625rem * var(--font-scale, 1));
+  }
 }

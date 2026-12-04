@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-/* The Kreis's middle, 2a: a pale disc with the sound and the speaker. */
+/* The Kreis's middle, 2a: a disc with the sound and the speaker. */
 .centre {
   position: absolute;
   box-sizing: border-box;
@@ -17,9 +17,15 @@ Please see LICENSE in the repository root for full details.
   /* In px: a percentage would resolve against the stage, not the disc. */
   padding: 16px;
   border-radius: 50%;
-  background: rgb(255 255 255 / 78%);
+  /* The scheme's canvas, slightly see-through: pale in light, dark in a
+     dark call, with the inks made for it. */
+  background: color-mix(
+    in srgb,
+    var(--cpd-color-bg-canvas-default) 88%,
+    transparent
+  );
   box-shadow: 0 8px 28px rgb(0 0 0 / 8%);
-  color: rgb(45 44 40);
+  color: var(--cpd-color-text-primary);
   text-align: center;
   pointer-events: none;
 }
@@ -61,5 +67,5 @@ Please see LICENSE in the repository root for full details.
 
 .status {
   font-size: 12px;
-  color: rgb(110 108 112);
+  color: var(--cpd-color-text-secondary);
 }

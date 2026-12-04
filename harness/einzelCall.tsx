@@ -39,6 +39,11 @@ Please see LICENSE in the repository root for full details.
  *   ?names=login|bare             the homeserver holds the login name; with
  *                                 "bare" nobody published a name either
  *   ?artwork=none                 the animal drawings never arrive
+ *   ?scheme=light|dark            the person's own scheme, as the host sends
+ *                                 it (`theme=`): every ORISO call follows it
+ *                                 (ORISO-Frontend#1134). Left out, the page
+ *                                 keeps its older fixed look
+ *   ?contrast=medium|high         the person's contrast level with ?scheme
  *   ?mobile=1                     the phone's full screen (S9, 5d): compact
  *                                 header with ⋮, short bar; on the video stage
  *                                 my own picture is a circle at the bottom left
@@ -92,6 +97,10 @@ import { WaveBand } from "../src/oriso/WaveBand";
 import { formatCallDuration } from "../src/oriso/useCallDuration";
 import { OrisoStageContext } from "../src/oriso/useOrisoIdentities";
 import { makeOneOnOneLayout } from "../src/grid/OneOnOneLayout";
+import {
+  followsHostAppearance,
+  orisoHeaderTone,
+} from "../src/oriso/hostAppearance";
 import styles from "../src/room/InCallView.module.css";
 import de from "../locales/de/app.json";
 import en from "../locales/en/app.json";
@@ -100,6 +109,7 @@ import "../src/index.css";
 // the app; imported again here unlayered it would outrank the brand tag.
 import { getUrlParams } from "../src/UrlParams";
 import { applyBrandTheme } from "../src/oriso/theme/applyBrandTheme";
+import { type LegibilityReport, legibility } from "../src/oriso/legibleText";
 
 // German, as the call runs for ORISO's people; English where a key is missing.
 void i18n.use(initReactI18next).init({
@@ -121,6 +131,11 @@ const params = new URLSearchParams(window.location.search);
 // the brand tag. The built call loads its CSS as <link>s in <head> first.
 const brand = getUrlParams();
 window.addEventListener("load", () => applyBrandTheme(brand));
+// The rendered legibility check (src/oriso/legibility.rendered.test.ts)
+// measures the page through this.
+(
+  window as unknown as { orisoLegibility: () => LegibilityReport }
+).orisoLegibility = (): LegibilityReport => legibility(document.body);
 const speaking = params.get("speaking") ?? "first";
 const muted = params.get("muted");
 const waiting = params.get("waiting");
@@ -135,6 +150,35 @@ const invite = params.get("invite") === "1";
 const names = params.get("names");
 const noArtwork = params.get("artwork") === "none";
 const mobile = params.get("mobile") === "1";
+
+/*
+ * ORISO-Frontend#1134: with `?scheme=` the page follows the person's scheme
+ * and contrast as every ORISO call does — the same helpers as InCallView.
+ */
+const hostScheme: "light" | "dark" | null =
+  params.get("scheme") === "dark"
+    ? "dark"
+    : params.get("scheme") === "light"
+      ? "light"
+      : null;
+const hostContrast = params.get("contrast");
+const hostContrastLevel: "standard" | "medium" | "high" =
+  hostContrast === "medium" || hostContrast === "high"
+    ? hostContrast
+    : "standard";
+const followsHost = followsHostAppearance(hostScheme !== null);
+const themeClass = (fallback: string): string =>
+  hostScheme === null
+    ? fallback
+    : `cpd-theme-${hostScheme}${hostContrast === "high" ? "-hc" : ""}`;
+// As useTheme does in the call: the scheme class on the body, so the
+// canvas behind the stage is the scheme's too.
+if (hostScheme !== null) document.body.classList.add(themeClass(""));
+if (
+  hostScheme !== null &&
+  (hostContrast === "medium" || hostContrast === "high")
+)
+  document.body.dataset.orisoContrastLevel = hostContrast;
 /** `?shareFailed=system|blocked|failed`: the notice a failed share shows. */
 const shareFailed = params.get("shareFailed");
 /** `?hand=first|second`: that person's hand is up, raised 1:40 ago. */
@@ -445,7 +489,13 @@ function Header(): React.ReactNode {
       className={styles.header}
       logo={brand.orisoLogo}
       compact={mobile}
-      tone={videoStage ? "dark" : "light"}
+      tone={
+        hostScheme === null
+          ? videoStage
+            ? "dark"
+            : "light"
+          : orisoHeaderTone(followsHost, hostScheme, videoStage)
+      }
       title={title}
       encrypted
       meta={
@@ -489,7 +539,7 @@ function Header(): React.ReactNode {
         mobile ? undefined : (
           <WaveBand
             variant="header"
-            tone={video ? "dark" : "light"}
+            tone={hostScheme ?? (video ? "dark" : "light")}
             speaker={speaker}
           />
         )
@@ -596,6 +646,8 @@ function Call(): React.ReactNode {
             layout={notesLayout}
             compact={notesLayout === "sheet" && compact}
             startedAt={startedAt}
+            // As InCallView: following the person, the paper takes their contrast.
+            personalContrast={followsHost ? hostContrastLevel : undefined}
             style={
               {
                 "--oriso-notes-top": `${HEADER_BLOCK + (videoStage && docked ? 0 : 16)}px`,
@@ -624,8 +676,10 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <TooltipProvider>
       <div
-        className="cpd-theme-dark"
-        data-oriso-follow-host={video || undefined}
+        className={themeClass("cpd-theme-dark")}
+        data-oriso-follow-host={
+          (hostScheme === null ? video : followsHost) || undefined
+        }
         style={{ height: "100vh" }}
       >
         <Call />

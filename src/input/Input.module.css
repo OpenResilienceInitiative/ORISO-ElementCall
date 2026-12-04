@@ -175,6 +175,9 @@ Please see LICENSE in the repository root for full details.
 
 .checkbox svg {
   display: none;
+  /* The tick is a stroke; its colour carries the same ink so anything
+     reading currentColor sees what is painted. */
+  color: var(--stopgap-color-on-solid-accent);
 }
 
 .checkbox svg * {

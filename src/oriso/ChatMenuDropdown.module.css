@@ -36,7 +36,8 @@ Please see LICENSE in the repository root for full details.
   margin: 0;
   font-size: 12px;
   line-height: 17px;
-  color: var(--m3-secondary-container, #646d78);
+  /* A role the notes card maps to the scheme (EC#199 review). */
+  color: var(--m3-on-surface-variant, #444748);
 }
 
 .chatMenuDropdown__title {
@@ -97,18 +98,21 @@ Please see LICENSE in the repository root for full details.
 .chatMenuDropdown__item:hover .chatMenuDropdown__itemIcon,
 .chatMenuDropdown__item:focus-visible .chatMenuDropdown__itemIcon,
 .chatMenuDropdown__item--active .chatMenuDropdown__itemIcon {
-  color: var(--m3-primary, #a5000a);
+  /* The brand as text and icon: its legible ink, not the fill (FE#2618). */
+  color: var(--cpd-color-text-action-accent, #a5000a);
 }
 
 .chatMenuDropdown__item:hover .chatMenuDropdown__itemDescription,
 .chatMenuDropdown__item:focus-visible .chatMenuDropdown__itemDescription,
 .chatMenuDropdown__item--active .chatMenuDropdown__itemDescription {
-  color: var(--m3-on-primary-fixed, #410001);
+  /* The notes card maps no on-primary-fixed; an unmapped role kept its
+     light maroon on the dark menu (EC#199 review). */
+  color: var(--m3-on-surface, #1a1c1e);
 }
 
 /* Colour alone is not the only signal that a keyboard has landed here. */
 .chatMenuDropdown__item:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--m3-primary, #a5000a);
+  box-shadow: inset 0 0 0 2px var(--cpd-color-border-focused, #a5000a);
 }
 
 .chatMenuDropdown__itemIcon {

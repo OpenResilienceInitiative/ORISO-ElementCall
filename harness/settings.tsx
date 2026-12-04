@@ -9,6 +9,9 @@ Please see LICENSE in the repository root for full details.
  * Visual proof for the call settings dialog (#110), opened as the ⋮ menu
  * opens it. `?oriso=0` shows Element Call's own dialog for the comparison,
  * `?tab=video` the camera tab, `?tab=preferences` "Namen & Symbole" (#2233). A touch device gets the bottom sheet.
+ * `?scheme=light|dark` and `?contrast=medium|high` give the person's own
+ * appearance as the call does (#1134), the Träger colour comes from the hash
+ * (`#?orisoPrimary=f9a825`), and `window.orisoLegibility()` measures it.
  */
 
 import { StrictMode } from "react";
@@ -21,6 +24,11 @@ import { initReactI18next } from "react-i18next";
 import type { MatrixClient } from "matrix-js-sdk";
 
 import { SettingsModal } from "../src/settings/SettingsModal";
+import { Config } from "../src/config/Config";
+import { CallAppearanceContext } from "../src/useTheme";
+import { getUrlParams } from "../src/UrlParams";
+import { applyBrandTheme } from "../src/oriso/theme/applyBrandTheme";
+import { type LegibilityReport, legibility } from "../src/oriso/legibleText";
 import { MediaDevicesContext } from "../src/MediaDevicesContext";
 import { ProcessorProvider } from "../src/livekit/TrackProcessorContext";
 import type { MediaDevices } from "../src/state/MediaDevices";
@@ -39,12 +47,32 @@ void i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
+// The dialog reads the config (e.g. the feedback tab's rageshake check).
+Config.initDefault();
+
 const params = new URLSearchParams(window.location.search);
 const oriso = params.get("oriso") !== "0";
 const tab =
   (["video", "preferences"] as const).find(
     (name) => name === params.get("tab"),
   ) ?? "audio";
+const scheme = params.get("scheme") === "light" ? "light" : "dark";
+const contrastParam = params.get("contrast");
+const contrast =
+  contrastParam === "medium" || contrastParam === "high"
+    ? contrastParam
+    : "standard";
+// As useTheme does in the call: the scheme class on the body.
+document.body.classList.add(
+  `cpd-theme-${scheme}${contrast === "high" ? "-hc" : ""}`,
+);
+if (contrast !== "standard")
+  document.body.dataset.orisoContrastLevel = contrast;
+const brand = getUrlParams();
+window.addEventListener("load", () => applyBrandTheme(brand));
+(
+  window as unknown as { orisoLegibility: () => LegibilityReport }
+).orisoLegibility = (): LegibilityReport => legibility(document.body);
 
 const device = (names: [string, string][]): MediaDevices["audioInput"] =>
   ({
@@ -85,20 +113,22 @@ createRoot(document.getElementById("root")!).render(
         oriso ? "/room/#?widgetId=w&orisoDesign=true" : "/room/#?widgetId=w",
       ]}
     >
-      <div className="cpd-theme-dark" style={{ height: "100vh" }}>
-        <MediaDevicesContext value={devices}>
-          <ProcessorProvider>
-            <TooltipProvider>
-              <SettingsModal
-                open
-                onDismiss={(): void => {}}
-                tab={tab}
-                onTabChange={(): void => {}}
-                client={client}
-              />
-            </TooltipProvider>
-          </ProcessorProvider>
-        </MediaDevicesContext>
+      <div style={{ height: "100vh" }}>
+        <CallAppearanceContext value={{ scheme, contrast }}>
+          <MediaDevicesContext value={devices}>
+            <ProcessorProvider>
+              <TooltipProvider>
+                <SettingsModal
+                  open
+                  onDismiss={(): void => {}}
+                  tab={tab}
+                  onTabChange={(): void => {}}
+                  client={client}
+                />
+              </TooltipProvider>
+            </ProcessorProvider>
+          </MediaDevicesContext>
+        </CallAppearanceContext>
       </div>
     </MemoryRouter>
   </StrictMode>,

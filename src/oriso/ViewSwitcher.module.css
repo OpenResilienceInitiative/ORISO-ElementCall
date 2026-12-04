@@ -86,7 +86,7 @@ Please see LICENSE in the repository root for full details.
 
 .light .view[aria-checked="true"] {
   background: var(--oriso-primary, #a5000a);
-  color: #fff;
+  color: var(--oriso-on-primary, #fff);
 }
 
 [data-oriso-follow-host] .rail.light {

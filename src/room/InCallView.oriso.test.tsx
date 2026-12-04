@@ -549,7 +549,12 @@ describe("the call, in the ORISO design", () => {
    * chip and the call's duration — over the atmosphere.
    */
   it("gives the audio 1:1 a header with title, encryption and duration", async () => {
-    createInCallView({ callIntent: "audio", published: {}, encrypted: true });
+    createInCallView({
+      callIntent: "audio",
+      published: {},
+      encrypted: true,
+      scheme: "light",
+    });
     await screen.findByTestId("einzelgespraech");
     const header = screen.getByTestId("oriso-header");
     expect(header.dataset.tone).toBe("light");
@@ -855,18 +860,56 @@ describe("the call, in the ORISO design", () => {
     },
   );
 
-  it("keeps the view rail and the atmosphere for a person waiting alone (#2233 D2)", async () => {
-    /*
-     * Alone, the stage is a group arrangement, not the Einzelgespräch. Without
-     * the rail, a stored spotlight held the person there until somebody came.
-     */
+  /*
+   * Frank, 1 Dec 2026 (the gap left by #2233): fewer than three people get
+   * the 1:1's interface, the person waiting alone for the other one too. A
+   * supervision call showed the Hain to the first person in it.
+   */
+  it.each(["group", "single", undefined] as const)(
+    "gives a person waiting alone the 1:1's interface, no rail and no atmosphere (type %s)",
+    async (callType) => {
+      // A group view stored from an earlier call does not bring the rail back.
+      localStorage.setItem("oriso-call-view", "hain");
+      localStorage.setItem("oriso-call-view-group", "hain");
+      createInCallView({ solo: true, callType });
+      const header = await screen.findByTestId("oriso-header");
+      expect(within(header).queryByTestId("view-switcher")).toBeNull();
+      expect(
+        within(header).queryByTestId("oriso-atmosphere-button"),
+      ).toBeNull();
+      localStorage.removeItem("oriso-call-view");
+      localStorage.removeItem("oriso-call-view-group");
+    },
+  );
+
+  it("leaves a stored spotlight for a person waiting alone, with no rail to leave it by", async () => {
+    localStorage.setItem("oriso-call-view", "spotlight");
     createInCallView({ solo: true });
-    const header = await screen.findByTestId("oriso-header");
-    expect(screen.queryByTestId("einzelgespraech")).toBeNull();
-    expect(within(header).getByTestId("view-switcher")).toBeInTheDocument();
+    await screen.findByTestId("oriso-header");
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("oriso-grove") ??
+          screen.queryByTestId("einzelgespraech"),
+      ).not.toBeNull(),
+    );
+    localStorage.removeItem("oriso-call-view");
+  });
+
+  it("gives the group's rail back when the third person is there", async () => {
+    localStorage.setItem("oriso-call-view-group", "hain");
+    createInCallView({ crowd: true, callType: "group" });
+    const rail = await openViewRail();
     expect(
-      within(header).getByTestId("oriso-atmosphere-button"),
+      rail
+        .querySelector('[role="radio"][aria-checked="true"]')
+        ?.getAttribute("data-view"),
+    ).toBe("hain");
+    expect(
+      within(screen.getByTestId("oriso-header")).getByTestId(
+        "oriso-atmosphere-button",
+      ),
     ).toBeInTheDocument();
+    localStorage.removeItem("oriso-call-view-group");
   });
 
   it("takes focus along the rail when the arrows move the selection", async () => {
@@ -967,7 +1010,10 @@ describe("the call, in the ORISO design", () => {
 
   it("keeps the chosen atmosphere for the person, carrier's motif by default", async () => {
     localStorage.removeItem("oriso-call-atmosphere");
-    const { container, unmount } = createInCallView({ crowd: true });
+    const { container, unmount } = createInCallView({
+      crowd: true,
+      scheme: "light",
+    });
     await screen.findByTestId("oriso-header");
     const pond = (): string | null =>
       container.querySelector("oriso-pond")?.getAttribute("palette") ?? null;
@@ -987,7 +1033,7 @@ describe("the call, in the ORISO design", () => {
     unmount();
 
     // The next call starts in it.
-    const again = createInCallView({ crowd: true });
+    const again = createInCallView({ crowd: true, scheme: "light" });
     await screen.findByTestId("oriso-header");
     expect(
       again.container.querySelector("oriso-pond")?.getAttribute("palette"),
@@ -1479,7 +1525,9 @@ describe("guest settings only when guests are part of the call (#170)", () => {
     createInCallView({ callIntent: "audio", invite: true });
     const fab = screen.getByRole("button", { name: "Guests, 1 waiting" });
     expect(screen.queryByTestId("oriso-waiting-badge")).not.toBeInTheDocument();
-    expect(fab.closest(".cpd-theme-light")).not.toBeNull();
+    // It follows the person's scheme like the rest of the call (#1134): no
+    // light island of its own in a dark call.
+    expect(fab.closest(".cpd-theme-light")).toBeNull();
     fireEvent.click(fab);
     expect(
       within(screen.getByTestId("oriso-guest-panel")).getByRole("switch", {
@@ -1515,5 +1563,42 @@ describe("guest settings only when guests are part of the call (#170)", () => {
     hostGuests.waiting = 1;
     createInCallView({ callIntent: "audio" });
     expect(screen.queryByTestId("oriso-guest-fab")).toBeNull();
+  });
+});
+
+/*
+ * ORISO-Frontend#1134 (Frank, 30 Nov): a 1:1 opened dark while a bigger group
+ * call was light. The person's scheme is one input for every call: the 1:1
+ * and the group, audio and video, take it the same way.
+ */
+describe("one appearance for every call (ORISO-Frontend#1134)", () => {
+  it.each([
+    ["the audio 1:1", { callIntent: "audio" as const, published: {} }],
+    ["the video 1:1", { callIntent: "video" as const }],
+    ["the group call", { crowd: true }],
+  ])("draws %s in the person's dark scheme", async (_, options) => {
+    localStorage.removeItem("oriso-call-atmosphere");
+    const { container } = createInCallView({ ...options, scheme: "dark" });
+    const header = await screen.findByTestId("oriso-header");
+    expect(header.dataset.tone).toBe("dark");
+    expect(container.querySelector("[data-oriso-follow-host]")).not.toBeNull();
+  });
+
+  it.each([
+    ["the audio 1:1", { callIntent: "audio" as const, published: {} }],
+    ["the group call", { crowd: true }],
+  ])("draws %s in the person's light scheme", async (_, options) => {
+    createInCallView({ ...options, scheme: "light" });
+    const header = await screen.findByTestId("oriso-header");
+    expect(header.dataset.tone).toBe("light");
+  });
+
+  it("gives a dark group call the carrier's dark counterpart", async () => {
+    localStorage.removeItem("oriso-call-atmosphere");
+    const { container } = createInCallView({ crowd: true, scheme: "dark" });
+    await screen.findByTestId("oriso-header");
+    expect(container.querySelector("oriso-pond")?.getAttribute("palette")).toBe(
+      "nacht",
+    );
   });
 });

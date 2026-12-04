@@ -42,6 +42,7 @@ import { useSubmitRageshake } from "./submit-rageshake";
 import { useUrlParams } from "../UrlParams";
 import { useBehavior } from "../useBehavior";
 import { CallAppearanceContext } from "../useTheme";
+import { followsHostAppearance as followsHostAppearanceFor } from "../oriso/hostAppearance";
 
 /*
  * Hidden by requirement. Constants rather than a literal `false &&`, so the
@@ -130,11 +131,9 @@ export const SettingsModal: FC<Props> = ({
   // a single device. These are called "headset" or "speaker" (or similar) but contain both input and output.
   // On EC, we decided that it is less confusing for the user if they see those options in the output section
   // rather than the input section.
-  const { controlledAudioDevices, orisoDesign, orisoCallType, callIntent } =
-    useUrlParams();
-  const { contrast } = useContext(CallAppearanceContext);
-  const followsHostAppearance =
-    orisoDesign && orisoCallType === "single" && callIntent === "video";
+  const { controlledAudioDevices, orisoDesign } = useUrlParams();
+  const { scheme, contrast } = useContext(CallAppearanceContext);
+  const followsHostAppearance = followsHostAppearanceFor(orisoDesign);
   const contrastLevel =
     followsHostAppearance && contrast !== "standard" ? contrast : undefined;
   // If we are on iOS we will show a button to open the native audio device picker.
@@ -258,11 +257,15 @@ export const SettingsModal: FC<Props> = ({
       title={t("common.settings")}
       className={classNames(
         styles.settingsModal,
-        // The ORISO look (#110): light tokens under the dark call, and a plain
-        // class the tab bar's and the device list's ORISO rules hang on.
+        // The ORISO look (#110), and a plain class the tab bar's and the
+        // device list's ORISO rules hang on. Following the person's
+        // appearance (#1134) the dialog takes their scheme and contrast: a
+        // dark call gets a dark dialog, not a light panel.
         orisoDesign && [
           styles.oriso,
-          contrastLevel === "high" ? "cpd-theme-light-hc" : "cpd-theme-light",
+          followsHostAppearance
+            ? `cpd-theme-${scheme}${contrast === "high" ? "-hc" : ""}`
+            : "cpd-theme-light",
           "oriso-settings",
         ],
       )}

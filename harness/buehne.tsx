@@ -17,8 +17,10 @@ Please see LICENSE in the repository root for full details.
  * there is no video track to put into them.
  *
  *   ?n=<count>                    people on the stage (default 9); under three
- *                                 it is a 1:1 whatever the type (#2233, D7),
- *                                 so the page hands over to einzelCall.html
+ *                                 it is a 1:1 whatever the type (#2233, D7):
+ *                                 two hand over to einzelCall.html, one is
+ *                                 the person waiting alone, under the 1:1's
+ *                                 rules (no view rail, no atmosphere)
  *   ?view=kreis|hain|felder|kacheln   the arrangement (default from the plan)
  *   ?call=audio|video             the call intent (default audio)
  *   ?type=group|single            `orisoCallType` (default group)
@@ -35,6 +37,11 @@ Please see LICENSE in the repository root for full details.
  *   ?invite=1|error               guests are part of the call: the guest
  *                                 button (#170) with the link; the fake
  *                                 host answers with a link, or with an error
+ *   ?scheme=light|dark            the person's own scheme, as the host sends
+ *                                 it (`theme=`): every ORISO call follows it
+ *                                 (ORISO-Frontend#1134). Left out, the page
+ *                                 keeps its older fixed look
+ *   ?contrast=medium|high         the person's contrast level with ?scheme
  *   ?mobile=1                     the phone's full screen (S9, 5b): compact
  *                                 header with ⋮, wave band, short bar;
  *                                 ?notes=1 then opens the bottom sheet
@@ -102,12 +109,24 @@ import {
   OrisoViewContext,
   type OrisoView,
 } from "../src/oriso/useOrisoView";
-import { arrangementFor, stagePlan } from "../src/oriso/stageViews";
+import {
+  arrangementFor,
+  isGroupPlan,
+  stagePlan,
+} from "../src/oriso/stageViews";
+import {
+  followsHostAppearance,
+  orisoHeaderTone,
+} from "../src/oriso/hostAppearance";
 import styles from "../src/room/InCallView.module.css";
 import de from "../locales/de/app.json";
 import en from "../locales/en/app.json";
 import "../src/index.css";
-import "../src/oriso-theme.css";
+// oriso-theme.css comes with index.css, inside layer(compound.custom) as in
+// the app; imported again here unlayered it would outrank the brand tag.
+import { getUrlParams } from "../src/UrlParams";
+import { applyBrandTheme } from "../src/oriso/theme/applyBrandTheme";
+import { type LegibilityReport, legibility } from "../src/oriso/legibleText";
 
 void i18n.use(initReactI18next).init({
   lng: new URLSearchParams(window.location.search).get("lang") ?? "de",
@@ -120,6 +139,16 @@ void i18n.use(initReactI18next).init({
 });
 
 const params = new URLSearchParams(window.location.search);
+// As main.tsx and einzelCall do: the Träger's colours from the call address
+// (`#?orisoPrimary=f9a825`), applied on load so the dev server's later CSS
+// injections cannot land after the brand tag.
+const brand = getUrlParams();
+window.addEventListener("load", () => applyBrandTheme(brand));
+// The rendered legibility check (src/oriso/legibility.rendered.test.ts)
+// measures the page through this.
+(
+  window as unknown as { orisoLegibility: () => LegibilityReport }
+).orisoLegibility = (): LegibilityReport => legibility(document.body);
 const indices = (name: string): Set<number> =>
   new Set(
     (params.get(name) ?? "")
@@ -139,6 +168,35 @@ const notesShown = params.get("notes") === "1";
 const nameStyle = readNameStyle(params.get("names"));
 const invite = params.get("invite");
 const mobile = params.get("mobile") === "1";
+
+/*
+ * ORISO-Frontend#1134: with `?scheme=` the page follows the person's scheme
+ * and contrast as every ORISO call does — the same helpers as InCallView.
+ */
+const hostScheme: "light" | "dark" | null =
+  params.get("scheme") === "dark"
+    ? "dark"
+    : params.get("scheme") === "light"
+      ? "light"
+      : null;
+const hostContrast = params.get("contrast");
+const hostContrastLevel: "standard" | "medium" | "high" =
+  hostContrast === "medium" || hostContrast === "high"
+    ? hostContrast
+    : "standard";
+const followsHost = followsHostAppearance(hostScheme !== null);
+const themeClass = (fallback: string): string =>
+  hostScheme === null
+    ? fallback
+    : `cpd-theme-${hostScheme}${hostContrast === "high" ? "-hc" : ""}`;
+// As useTheme does in the call: the scheme class on the body, so the
+// canvas behind the stage is the scheme's too.
+if (hostScheme !== null) document.body.classList.add(themeClass(""));
+if (
+  hostScheme !== null &&
+  (hostContrast === "medium" || hostContrast === "high")
+)
+  document.body.dataset.orisoContrastLevel = hostContrast;
 
 /** The host's side of `org.oriso.call.invite_link`, faked. */
 const fakeInvite = async (): Promise<InviteLinkReply> =>
@@ -426,7 +484,7 @@ const Tile: FC<TileProps<{ id: string }, HTMLDivElement>> = ({
 
 function Stage(): React.ReactNode {
   const shapes = useMemo(() => new OrisoShapeStore(), []);
-  const plan = stagePlan({ alone: false, callType, intent });
+  const plan = stagePlan({ people: count, callType, intent });
   const requested = params.get("view") as StageView | null;
   const [view, setView] = useState<StageView>(
     requested !== null && plan.offer.includes(requested)
@@ -434,10 +492,17 @@ function Stage(): React.ReactNode {
       : plan.fallback,
   );
   const orisoView: OrisoView = arrangementFor(view, plan);
+  // The rail and the atmosphere come with a group plan only, as in InCallView.
+  const group = isGroupPlan(plan);
   const [choice, setChoice] = useState<AtmosphereChoice>(
     readAtmosphereChoice(params.get("atmosphere")),
   );
-  const atmosphere = resolveAtmosphere(choice, "fluss");
+  const atmosphere = resolveAtmosphere(
+    choice,
+    "fluss",
+    followsHost ? (hostScheme ?? undefined) : undefined,
+  );
+  const tone = orisoHeaderTone(followsHost, hostScheme ?? "light", false);
   const [atmosphereOpen, setAtmosphereOpen] = useState(open === "atmosphere");
   const [notesOpen, setNotesOpen] = useState(notesShown);
   const pins = useMemo(
@@ -515,17 +580,18 @@ function Stage(): React.ReactNode {
               onScroll={onStageScroll}
               data-stage-scrolled={stageScrolled ? "true" : undefined}
               data-oriso="true"
+              data-oriso-follow-host={followsHost || undefined}
               data-notes-docked={notesOpen && !mobile ? "true" : undefined}
               data-oriso-names={intent === "video" ? "popout" : nameStyle}
             >
               <div className={styles.orisoBackdrop} aria-hidden="true">
-                <Atmosphere palette={atmosphere} />
+                {group && <Atmosphere palette={atmosphere} />}
               </div>
               {mobile ? (
                 <div className={styles.orisoMobileHeader}>
                   <OrisoHeader
                     compact
-                    tone="light"
+                    tone={tone}
                     title="Suchtberatung · Gruppe"
                     encrypted
                     meta={
@@ -545,23 +611,29 @@ function Stage(): React.ReactNode {
                           sharingScreen={false}
                           onOpenSoundSettings={() => {}}
                           onOpenSettings={() => {}}
-                          views={{
-                            offer: plan.offer,
-                            active: view,
-                            onChange: setView,
-                          }}
+                          views={
+                            group
+                              ? {
+                                  offer: plan.offer,
+                                  active: view,
+                                  onChange: setView,
+                                }
+                              : undefined
+                          }
                           onToggleWindow={(): void => {}}
                           fullscreen
                         />
                       </>
                     }
                   />
-                  {band === "phone" && <WaveBand speaker={speaker} />}
+                  {band === "phone" && (
+                    <WaveBand tone={tone} speaker={speaker} />
+                  )}
                 </div>
               ) : (
                 <OrisoHeader
                   className={styles.header}
-                  tone="light"
+                  tone={tone}
                   title="Gruppengespräch"
                   encrypted
                   meta={<span>{count} Teilnehmende</span>}
@@ -569,24 +641,32 @@ function Stage(): React.ReactNode {
                   fullscreen={false}
                   speaker={
                     band === "header" ? (
-                      <WaveBand variant="header" speaker={speaker} />
+                      <WaveBand
+                        variant="header"
+                        tone={tone}
+                        speaker={speaker}
+                      />
                     ) : undefined
                   }
                   actions={
                     <>
-                      <AtmospherePicker
-                        choice={choice}
-                        current={atmosphere}
-                        onChoose={setChoice}
-                        open={atmosphereOpen}
-                        onOpenChange={setAtmosphereOpen}
-                      />
-                      <ViewSwitcher
-                        tone="light"
-                        active={view}
-                        offer={plan.offer}
-                        onChange={setView}
-                      />
+                      {group && (
+                        <>
+                          <AtmospherePicker
+                            choice={choice}
+                            current={atmosphere}
+                            onChoose={setChoice}
+                            open={atmosphereOpen}
+                            onOpenChange={setAtmosphereOpen}
+                          />
+                          <ViewSwitcher
+                            tone={tone}
+                            active={view}
+                            offer={plan.offer}
+                            onChange={setView}
+                          />
+                        </>
+                      )}
                     </>
                   }
                 />
@@ -637,6 +717,8 @@ function Stage(): React.ReactNode {
                 layout={mobile ? "sheet" : "docked"}
                 compact={mobile && window.innerWidth <= 400}
                 startedAt={startedAt}
+                // As InCallView: following the person, the paper takes their contrast.
+                personalContrast={followsHost ? hostContrastLevel : undefined}
                 style={
                   {
                     "--oriso-notes-top": `${HEADER + 16}px`,
@@ -705,7 +787,7 @@ void animated;
  * stage of a group starts with the third. This page has no camera picture,
  * so a video call of two is the split circle (D5).
  */
-const oneOnOne = count < 3;
+const oneOnOne = count === 2;
 if (oneOnOne) {
   const to = new URLSearchParams({ header: "1" });
   if (intent === "video") {
@@ -727,7 +809,10 @@ if (!oneOnOne)
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <TooltipProvider>
-        <div className="cpd-theme-light" style={{ height: "100vh" }}>
+        <div
+          className={themeClass("cpd-theme-light")}
+          style={{ height: "100vh" }}
+        >
           <Stage />
         </div>
       </TooltipProvider>

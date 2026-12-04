@@ -37,17 +37,30 @@ Please see LICENSE in the repository root for full details.
 /* The ORISO look (#110). The design has no dialog of its own, so these are
    the call menu's values (1c): light surface, 28px corners, the primary ring,
    Inter. Compound reads its colours from these tokens. */
+/* A checked box is filled with the action accent (the light brand accent in
+   dark); its tick takes the canvas, the opposite end of the scheme. Compound's
+   dark stopgap used the text colour: a pale tick on pale pink (1.3:1). The
+   attribute selector outranks the theme class on the same element. */
+.oriso[class*="cpd-theme-"],
+.oriso {
+  --stopgap-color-on-solid-accent: var(--cpd-color-bg-canvas-default);
+}
+
 .oriso {
   --oriso-ink: var(--cpd-color-text-primary);
 
-  color-scheme: light;
   color: var(--oriso-ink);
   font-family: Inter, sans-serif;
 }
 
-/* Retain the approved standard surface and markup in the unmodified mode.
-   Medium and high take their paint from the generated light Compound roles. */
-.oriso:not([data-oriso-contrast-level]) {
+/* Outside the person's appearance the dialog keeps its fixed light look:
+   the approved standard surface. Following the person (every ORISO call)
+   it takes the scheme's generated Compound roles, light or dark. */
+.oriso:not([data-oriso-personal-settings]) {
+  color-scheme: light;
+}
+
+.oriso:not([data-oriso-personal-settings], [data-oriso-contrast-level]) {
   --oriso-ink: rgb(45 44 40);
   --cpd-color-bg-canvas-default: rgb(250 249 249);
   --cpd-color-text-primary: var(--oriso-ink);
@@ -57,7 +70,7 @@ Please see LICENSE in the repository root for full details.
   --cpd-color-bg-action-primary-pressed: var(--oriso-primary-hover, #820006);
   --cpd-color-bg-accent-rest: var(--oriso-primary, #a5000a);
   --cpd-color-bg-accent-hovered: var(--oriso-primary-hover, #820006);
-  --cpd-color-border-focused: var(--oriso-primary, #a5000a);
+  --cpd-color-border-focused: var(--cpd-color-text-action-accent, #a5000a);
 }
 
 .oriso[data-oriso-personal-settings]:not([data-oriso-contrast-level]) {
@@ -67,6 +80,9 @@ Please see LICENSE in the repository root for full details.
 
 .oriso[data-oriso-contrast-level] {
   --oriso-settings-ring: var(--cpd-color-border-focused);
+}
+
+.oriso:is([data-oriso-contrast-level], [data-oriso-personal-settings]) {
   --oriso-settings-selected-fill: var(--cpd-color-bg-subtle-primary);
 }
 
@@ -91,7 +107,7 @@ Please see LICENSE in the repository root for full details.
 .oriso:not([data-vaul-drawer]) {
   padding: 0;
   border-radius: 28px;
-  outline: 2px solid var(--oriso-primary, #a5000a);
+  outline: 2px solid var(--cpd-color-border-focused, #a5000a);
   outline-offset: -2px;
   box-shadow: 0 14px 32px rgb(0 0 0 / 20%);
 }

@@ -35,8 +35,9 @@
   padding-inline: 16px;
   box-sizing: border-box;
   border-radius: 12px;
-  background: #fff;
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+  /* The scheme's own canvas and edge: dark tiles in a dark dialog. */
+  background: var(--cpd-color-bg-canvas-default);
+  box-shadow: inset 0 0 0 1px var(--cpd-color-border-interactive-secondary);
 }
 
 :global(.oriso-settings) .options > :has(input:checked) {
