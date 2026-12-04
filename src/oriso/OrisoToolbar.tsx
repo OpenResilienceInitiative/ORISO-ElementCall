@@ -40,6 +40,7 @@ import {
   VolumeOnSolidIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 
+import { focusOnOpen, trackInputModality } from "./inputModality";
 import styles from "./OrisoToolbar.module.css";
 import { type InviteLinkReply } from "./inviteLink";
 import {
@@ -389,11 +390,15 @@ export function useMenuPopover(
       document.removeEventListener("pointerdown", onPointerDown);
   }, [open, setOpen, triggerRef, panelRef]);
 
+  // Before any menu opens: how it was opened decides the ring (#209).
+  useEffect(() => trackInputModality(), []);
+
   useEffect(() => {
-    if (open)
-      panelRef.current
-        ?.querySelector<HTMLElement>("[data-popover-title], button")
-        ?.focus();
+    if (!open) return;
+    const target = panelRef.current?.querySelector<HTMLElement>(
+      "[data-popover-title], button",
+    );
+    if (target) focusOnOpen(target);
   }, [open, panelRef]);
 }
 

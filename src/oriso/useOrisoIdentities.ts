@@ -385,6 +385,11 @@ export interface OrisoStage {
    */
   round?: boolean;
   /**
+   * My own picture is the stage, not a circle in its corner: waiting alone
+   * with my camera on (#210).
+   */
+  ownFull?: boolean;
+  /**
    * Who the HOST says is a counsellor (`org.oriso.call.counsellors`), or
    * null until it has said. The only source a "Beratung" label is shown
    * from; see `shownRole`.

@@ -111,8 +111,23 @@ export function shareFor(speaking: Speaking): number {
  * and it is continuous through the midpoint so turn-taking never flicks.
  */
 export function seamFor(share: number): number {
+  /*
+   * Past the speaking range the seam only ever is while the circle splits
+   * (#210): the second person arrives and their half grows in from the edge.
+   * There the bow fades out toward the edge instead of growing on — straight
+   * on, at a share of 0 it bowed three quarters of the circle into nothing.
+   */
+  if (share > MAX_SHARE) return (MAX_BOW * (1 - share)) / (1 - MAX_SHARE);
+  if (share < 1 - MAX_SHARE) return (-MAX_BOW * share) / (1 - MAX_SHARE);
   return ((share - EVEN_SHARE) / (MAX_SHARE - EVEN_SHARE)) * MAX_BOW;
 }
+
+/**
+ * The first person's share while only the second is in the call (#210): the
+ * circle is theirs, whole and without a seam. When the other one arrives the
+ * share sweeps from here to the even split — the circle splits.
+ */
+export const ALONE_SHARE = 0;
 
 /**
  * The microphone on the seam, section 2b: nine short bars in a white capsule.

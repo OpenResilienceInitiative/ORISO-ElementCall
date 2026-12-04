@@ -88,7 +88,7 @@ import { makeSpotlightExpandedLayout } from "../grid/SpotlightExpandedLayout";
 import { makeSpotlightLandscapeLayout } from "../grid/SpotlightLandscapeLayout";
 import { makeSpotlightPortraitLayout } from "../grid/SpotlightPortraitLayout";
 import { makeOrisoGroveLayout } from "../grid/OrisoGroveLayout";
-import { makeEinzelgespraechLayout } from "../grid/EinzelgespraechLayout";
+import { makeEinzelgespraechLayouts } from "../grid/EinzelgespraechLayout";
 import { type StageView, ViewSwitcher } from "../oriso/ViewSwitcher";
 import { KachelnPager } from "../oriso/KachelnPager";
 import { AtmospherePicker } from "../oriso/AtmospherePicker";
@@ -105,7 +105,7 @@ import {
   OrisoMobileMenu,
   OrisoToolbar,
 } from "../oriso/OrisoToolbar";
-import { WaveBand } from "../oriso/WaveBand";
+import { LiveWaveBand } from "../oriso/WaveBand";
 import {
   kreisNamesSpeakerBeside,
   PIP_BAND_BLOCK,
@@ -113,14 +113,25 @@ import {
 } from "../oriso/speakerBand";
 import { useStageScrolled } from "../oriso/useStageScrolled";
 import { OrisoNotes } from "../oriso/OrisoNotes";
+import { videoNotesWidth } from "../oriso/videoNotesWidth";
 import { OrisoHeader } from "../oriso/OrisoHeader";
 import { useOrisoWindow } from "../oriso/useOrisoWindow";
 import { useOrisoInviteAvailable } from "../oriso/useOrisoInviteAvailable";
+import {
+  type HostSharePlace,
+  useOrisoHostShare,
+  useOrisoHostSharePlace,
+} from "../oriso/useOrisoHostShare";
+import { useOrisoMediaState } from "../oriso/useOrisoMediaState";
 import { useOrisoCounsellors } from "../oriso/useOrisoCounsellors";
 import { OrisoGuestFab } from "../oriso/OrisoGuestFab";
 import { useOrisoGuestsInPlay } from "../oriso/useOrisoGuestsInPlay";
 import { type InviteLinkReply, inviteLinkRequester } from "../oriso/inviteLink";
-import { useCallDuration } from "../oriso/useCallDuration";
+import { CallDuration } from "../oriso/CallDuration";
+import {
+  conversationStartOf,
+  OrisoWaitingContext,
+} from "../oriso/waitingAlone";
 import { useOrisoKnock } from "../oriso/useOrisoKnock";
 import {
   OrisoStageContext,
@@ -196,7 +207,6 @@ const NOTES_COMPACT_MAX_WIDTH = 400;
 const MOBILE_MAX_WIDTH = 550;
 // What the docked card takes from the stage: 352px plus 16px either side.
 const NOTES_DOCK_INSET = 352 + 2 * 16;
-const VIDEO_NOTES_WIDTH = 312;
 const VIDEO_NOTES_GAP = 16;
 // The card in the view ends just above the control bar; this keeps 12px of
 // air between it and whatever the stage draws above it.
@@ -563,14 +573,41 @@ export const InCallView: FC<InCallViewProps> = ({
   const orisoVideoCall = orisoEnabled && callIntent === "video";
   const alone = useBehavior(vm.orisoOneOnOne$);
   /*
+   * #210: the person waiting for the other one. Their stage is the
+   * Einzelgespräch's circle, whole, with the waiting line under it — not the
+   * grove with one blob, which is what grid mode gives a grid of one. With
+   * their own camera on in a video call it is the classic video stage
+   * instead, their own picture over the whole stage; camera off, the circle
+   * with their animal large (Frank, 3 Dec).
+   */
+  const waitingAlone = useBehavior(vm.orisoWaitingAlone$);
+  const orisoAloneStage =
+    orisoDesign &&
+    waitingAlone &&
+    layout.type === "grid" &&
+    layout.grid.length === 1 &&
+    layout.spotlight === undefined;
+  const orisoAloneVideo =
+    orisoAloneStage && videoEnabled && callIntent !== "audio";
+  // Since when I am waiting: from the moment I am alone, again after the
+  // other person left.
+  const [waitingSince, setWaitingSince] = useState<number | null>(null);
+  useEffect(() => {
+    setWaitingSince(waitingAlone ? Date.now() : null);
+  }, [waitingAlone]);
+  /*
    * #2233 (D1/D5): the cameras decide what two people see, not the call's
    * intent — the split circle while both are off, the video stage with the
    * other person large once one is on. An audio call has no camera.
    */
   const cameraOn = useBehavior(vm.orisoCameraOn$);
+  // ORISO-Frontend#2793: the host sizes its floating panel by this.
+  const pictureShown = useBehavior(vm.orisoPictureShown$);
+  useOrisoMediaState(orisoEnabled, pictureShown);
   const orisoCameraOneOnOne = orisoEnabled && cameraOn && !orisoAudioOnly;
+  // The video stage: two people with a camera on, or me alone with mine.
   const orisoVideoOneOnOne =
-    orisoCameraOneOnOne && layout.type === "one-on-one";
+    (orisoCameraOneOnOne && layout.type === "one-on-one") || orisoAloneVideo;
   const { scheme: callScheme, contrast } = useContext(CallAppearanceContext);
   // Every ORISO call follows the person's scheme and contrast — 1:1, Kreis
   // and group, audio and video (ORISO-Frontend#1134, Frank 30 Nov).
@@ -619,16 +656,37 @@ export const InCallView: FC<InCallViewProps> = ({
   // The call's duration in the header of a 1:1 over the atmosphere (2b).
   const orisoMobile =
     orisoEnabled && bounds.width > 0 && bounds.width <= MOBILE_MAX_WIDTH;
-  // 2b on a desktop; on a phone the video 1:1 shows it too (5d).
-  const callDuration = useCallDuration(
-    rtcSession,
-    orisoEnabled &&
-      showControls &&
-      (!orisoVideoOneOnOne || orisoMobile) &&
-      !orisoGroup,
+  /*
+   * The host's share button: right of the ⋮ in a compact header, else top
+   * left. The host says whether it draws one; this tells it where, so the
+   * button and the header's free place agree whatever the width (#211
+   * review). A host that never says draws it top left whenever the call
+   * offers its link.
+   */
+  const hostShareShown = useOrisoHostShare();
+  const hostSharePlace: HostSharePlace = orisoMobile ? "header" : "corner";
+  useOrisoHostSharePlace(
+    orisoEnabled && hostShareShown === true,
+    hostSharePlace,
   );
-  // The wave band names whoever speaks (5b).
-  const orisoSpeaker = useBehavior(vm.orisoSpeaker$);
+  const hostShare =
+    hostShareShown === null
+      ? orisoInviteRequest !== null
+        ? "corner"
+        : null
+      : hostShareShown
+        ? hostSharePlace
+        : null;
+  // 2b on a desktop; on a phone the video 1:1 shows it too (5d).
+  // It ticks in its own component (`CallDuration`), not here: a timer in
+  // this view re-rendered the whole call every second (#208).
+  const callDuration =
+    orisoEnabled &&
+    showControls &&
+    (!orisoVideoOneOnOne || orisoMobile) &&
+    !orisoGroup;
+  // The wave band names whoever speaks (5b). It subscribes itself
+  // (`LiveWaveBand`): read here, every turn re-rendered the whole call (#208).
 
   /*
    * Where the notepad opens (#112), as in the design: beside the stage of a
@@ -652,12 +710,17 @@ export const InCallView: FC<InCallViewProps> = ({
       ? 20
       : 12
     : 0;
+  const videoNotesDockWidth = videoNotesWidth(bounds.width);
   const dockInset = orisoVideoOneOnOne
-    ? VIDEO_NOTES_WIDTH + VIDEO_NOTES_GAP
+    ? videoNotesDockWidth + VIDEO_NOTES_GAP
     : NOTES_DOCK_INSET;
   const notesWidth = notesShown && notesDocked ? dockInset : 0;
+  // A phone: the notes are a full-screen sheet over the call, so the stage
+  // keeps its size underneath (Frank, 3 Dec: a card between circle and bar
+  // left no room to write).
+  const notesFull = orisoMobile && !notesDocked;
   const notesHeight =
-    notesShown && !notesDocked && notesBounds.height > 0
+    notesShown && !notesDocked && !notesFull && notesBounds.height > 0
       ? notesBounds.height + NOTES_SHEET_CLEARANCE
       : 0;
 
@@ -746,6 +809,8 @@ export const InCallView: FC<InCallViewProps> = ({
       rectangular: rectangularStage(layout.type, orisoVideoOneOnOne),
       // A 1:1 beside a shared screen: both people as circles (#2233).
       round: roundStage(layout.type, alone),
+      // #210: alone with my camera on, my picture is the stage.
+      ownFull: orisoAloneVideo,
       pointer: sharePointer.context,
     }),
     [
@@ -758,6 +823,7 @@ export const InCallView: FC<InCallViewProps> = ({
       sharePointer.context,
       layout.type,
       alone,
+      orisoAloneVideo,
     ],
   );
   const orisoShapes = useInitial(() => new OrisoShapeStore());
@@ -953,6 +1019,51 @@ export const InCallView: FC<InCallViewProps> = ({
     }));
   }, [participantUserIds, matrixRoom]);
 
+  /*
+   * #210: the header counts the conversation, not the wait before it — from
+   * the moment the second person is there. Once begun it stays, and so does
+   * its start: the timer is mounted only while shown, and once the other
+   * person left the memberships no longer say when they came.
+   */
+  const [conversationSince, setConversationSince] = useState<number | null>(
+    null,
+  );
+  const conversationBegun = conversationSince !== null;
+  /*
+   * #210: the circle splitting is what tells a sighted person that the other
+   * one arrived. A screen reader is told in words.
+   */
+  const [otherArrived, setOtherArrived] = useState(false);
+  const wasWaitingAlone = useRef(waitingAlone);
+  // People as the view model counts them: two for the 1:1, three and more
+  // for a group.
+  const twoOrMore = alone || orisoGroup;
+  useEffect(() => {
+    if (waitingAlone || !twoOrMore) {
+      if (waitingAlone) wasWaitingAlone.current = true;
+      return;
+    }
+    const start = conversationStartOf(rtcSession.memberships) ?? Date.now();
+    setConversationSince((known) =>
+      known === null || start < known ? start : known,
+    );
+    if (wasWaitingAlone.current) setOtherArrived(true);
+    wasWaitingAlone.current = false;
+  }, [waitingAlone, twoOrMore, rtcSession]);
+  useEffect(() => {
+    if (!otherArrived) return;
+    const timer = setTimeout(() => setOtherArrived(false), 5000);
+    return (): void => clearTimeout(timer);
+  }, [otherArrived]);
+  const orisoWaiting = useMemo(
+    () => ({
+      video: orisoAloneVideo,
+      since: waitingSince,
+      inviteRequest: orisoInviteRequest,
+    }),
+    [orisoAloneVideo, waitingSince, orisoInviteRequest],
+  );
+
   // The header and its overflow menu display the same room or topic title.
   const orisoTitle = orisoEnabled
     ? stageTitleText(
@@ -1015,6 +1126,7 @@ export const InCallView: FC<InCallViewProps> = ({
     mobile: orisoMobile,
     view: stageView,
     kreisNamesSpeaker: kreisNamesSpeakerBeside(gridBounds, kreisSpotlight),
+    alone: waitingAlone,
   });
   // The Kacheln and the Felder scroll under the phone's header.
   const [stageScrolled, onStageScroll] = useStageScrolled();
@@ -1043,37 +1155,36 @@ export const InCallView: FC<InCallViewProps> = ({
           !(mediaError instanceof LocalMediaEncryptionError)
         }
         meta={
-          callDuration !== null ? (
-            <span
-              role="timer"
-              aria-label={t("oriso.call_duration", { duration: callDuration })}
-              data-testid="oriso-call-duration"
-            >
-              {callDuration}
-            </span>
-          ) : (
-            // 5b: "verschlüsselt · 6 Teilnehmende" on a phone. People, not
-            // devices, as the ⋮'s "Teilnehmende" counts them (#2233 review).
-            orisoMobile && (
-              <span data-testid="oriso-header-participants">
-                {t("oriso.participants_count", {
-                  count: callParticipants.length,
-                })}
-              </span>
-            )
-          )
+          callDuration
+            ? // Nothing while I wait for the other person: the waiting line
+              // says how long (#210).
+              conversationBegun && (
+                <CallDuration
+                  rtcSession={rtcSession}
+                  conversation
+                  since={conversationSince}
+                />
+              )
+            : // 5b: "verschlüsselt · 6 Teilnehmende" on a phone. People, not
+              // devices, as the ⋮'s "Teilnehmende" counts them (#2233 review).
+              orisoMobile && (
+                <span data-testid="oriso-header-participants">
+                  {t("oriso.participants_count", {
+                    count: callParticipants.length,
+                  })}
+                </span>
+              )
         }
         onWindow={orisoWindow.send}
-        // `orisoInvite`: the host draws its share button top left (#2233).
-        hostShare={orisoInviteRequest !== null}
+        hostShare={hostShare}
         fullscreen={orisoWindow.fullscreen}
         onTouchEnd={onHeaderTouchEnd}
         speaker={
           speakerBand === "header" ? (
-            <WaveBand
+            <LiveWaveBand
               variant="header"
               tone={headerTone}
-              speaker={orisoSpeaker}
+              speaker$={vm.orisoSpeaker$}
             />
           ) : undefined
         }
@@ -1149,14 +1260,10 @@ export const InCallView: FC<InCallViewProps> = ({
       />
     );
     header = orisoMobile ? (
-      // A phone: the header and the wave band under it are measured
-      // together, so the stage starts below both. In every view, the 1:1
-      // included (R27).
+      // A phone: the header is measured here, so the stage starts below it.
+      // No wave band under it any more (Frank, 3 Dec; `speakerBandPlace`).
       <div ref={headerRef} className={styles.orisoMobileHeader}>
         {orisoHeader}
-        {speakerBand === "phone" && (
-          <WaveBand tone={headerTone} speaker={orisoSpeaker} />
-        )}
       </div>
     ) : (
       orisoHeader
@@ -1308,6 +1415,9 @@ export const InCallView: FC<InCallViewProps> = ({
       spotlightAlignment$,
       pipAlignment$,
     };
+    // Made together, so the pair knows when the person waiting alone was
+    // just on screen and splits the circle rather than appearing split.
+    const einzelgespraech = makeEinzelgespraechLayouts(inputs);
     return {
       // Two entries swap for ORISO's; the other three are upstream's
       // unchanged, because a screen share and an expanded speaker are the
@@ -1320,8 +1430,11 @@ export const InCallView: FC<InCallViewProps> = ({
       "spotlight-expanded": makeSpotlightExpandedLayout(inputs),
       "one-on-one":
         orisoEnabled && !orisoCameraOneOnOne
-          ? makeEinzelgespraechLayout(inputs)
+          ? einzelgespraech.pair
           : makeOneOnOneLayout({ ...inputs, fillStage: orisoEnabled }),
+      // Not a layout type: the stage of the person waiting alone (#210),
+      // drawn for a grid of one.
+      "oriso-alone": einzelgespraech.alone,
     };
   }, [
     gridBoundsObservable$,
@@ -1340,7 +1453,9 @@ export const InCallView: FC<InCallViewProps> = ({
       const band = speakerBand === "pip" ? PIP_BAND_BLOCK : 0;
       return (
         <>
-          {band > 0 && <WaveBand variant="pip" speaker={orisoSpeaker} />}
+          {band > 0 && (
+            <LiveWaveBand variant="pip" speaker$={vm.orisoSpeaker$} />
+          )}
           <SpotlightTile
             className={classNames(styles.tile, styles.maximised)}
             vm={layout.spotlight}
@@ -1356,7 +1471,9 @@ export const InCallView: FC<InCallViewProps> = ({
       );
     }
 
-    const layers = layouts[layout.type] as CallLayoutOutputs<Layout>;
+    const layers = (
+      orisoAloneStage ? layouts["oriso-alone"] : layouts[layout.type]
+    ) as CallLayoutOutputs<Layout>;
     const fixedGrid = (
       <Grid
         key="fixed"
@@ -1475,7 +1592,7 @@ export const InCallView: FC<InCallViewProps> = ({
       ref={notesRef}
       open={notesOpen}
       onClose={closeNotes}
-      layout={notesDocked ? "docked" : "sheet"}
+      layout={notesDocked ? "docked" : notesFull ? "full" : "sheet"}
       compact={!notesDocked && notesCompact}
       personalContrast={followsHostAppearance ? contrast : undefined}
       style={
@@ -1582,107 +1699,116 @@ export const InCallView: FC<InCallViewProps> = ({
       <OrisoShapesContext value={orisoShapes}>
         <OrisoViewContext value={orisoView}>
           <OrisoPinsContext value={orisoPins}>
-            <div
-              className={styles.inRoom}
-              ref={containerRef}
-              onTouchStart={onTouchStart}
-              onTouchEnd={onTouchEnd}
-              onTouchCancel={onTouchCancel}
-              onPointerMove={onPointerMove}
-              onPointerOut={onPointerOut}
-              onScroll={orisoEnabled ? onStageScroll : undefined}
-              data-stage-scrolled={
-                orisoEnabled && stageScrolled ? "true" : undefined
-              }
-              data-oriso={orisoEnabled ? "true" : undefined}
-              data-oriso-follow-host={followsHostAppearance || undefined}
-              data-oriso-video-stage={orisoVideoOneOnOne ? "true" : undefined}
-              style={
-                orisoEnabled
-                  ? ({
-                      "--oriso-header-h": `${headerBounds.height}px`,
-                      "--oriso-footer-h": `${footerBounds.height}px`,
-                      ...(orisoVideoOneOnOne && {
-                        "--oriso-stage-gutter": `${videoStageGutter}px`,
-                        "--oriso-video-notes-width": `${VIDEO_NOTES_WIDTH}px`,
-                        "--oriso-video-notes-inset": `${dockInset}px`,
-                      }),
-                    } as CSSProperties)
-                  : undefined
-              }
-              data-notes-docked={notesShown && notesDocked ? "true" : undefined}
-              // Names over video are always capsules (S7): a video call offers
-              // no "dezent".
-              data-oriso-names={
-                orisoEnabled
-                  ? orisoVideoCall
-                    ? "popout"
-                    : nameStyle
-                  : undefined
-              }
-            >
-              {/* The living backdrop. Behind everything, announced to
+            <OrisoWaitingContext value={orisoWaiting}>
+              <div
+                className={styles.inRoom}
+                ref={containerRef}
+                onTouchStart={onTouchStart}
+                onTouchEnd={onTouchEnd}
+                onTouchCancel={onTouchCancel}
+                onPointerMove={onPointerMove}
+                onPointerOut={onPointerOut}
+                onScroll={orisoEnabled ? onStageScroll : undefined}
+                data-stage-scrolled={
+                  orisoEnabled && stageScrolled ? "true" : undefined
+                }
+                data-oriso={orisoEnabled ? "true" : undefined}
+                data-oriso-follow-host={followsHostAppearance || undefined}
+                data-oriso-video-stage={orisoVideoOneOnOne ? "true" : undefined}
+                style={
+                  orisoEnabled
+                    ? ({
+                        "--oriso-header-h": `${headerBounds.height}px`,
+                        "--oriso-footer-h": `${footerBounds.height}px`,
+                        ...(orisoVideoOneOnOne && {
+                          "--oriso-stage-gutter": `${videoStageGutter}px`,
+                          "--oriso-video-notes-width": `${videoNotesDockWidth}px`,
+                          "--oriso-video-notes-inset": `${dockInset}px`,
+                        }),
+                      } as CSSProperties)
+                    : undefined
+                }
+                data-notes-docked={
+                  notesShown && notesDocked ? "true" : undefined
+                }
+                // Names over video are always capsules (S7): a video call offers
+                // no "dezent".
+                data-oriso-names={
+                  orisoEnabled
+                    ? orisoVideoCall
+                      ? "popout"
+                      : nameStyle
+                    : undefined
+                }
+              >
+                {/* The living backdrop. Behind everything, announced to
                 nobody: it carries no information, and reading it out would be
                 noise between a counsellor and what they need. The preset is
                 the person's own choice, the carrier's motif by default. */}
-              {atmosphereShown && (
-                <div className={styles.orisoBackdrop} aria-hidden="true">
-                  <Atmosphere palette={atmosphere} />
-                </div>
-              )}
-              {header}
-              {mediaError !== null && (
-                <div className={styles.mediaError} role="alert">
-                  <div>
-                    <Text as="h2" size="sm" weight="semibold">
-                      {mediaError.localisedTitle}
-                    </Text>
-                    {mediaError.localisedMessage && (
-                      <Text size="sm">{mediaError.localisedMessage}</Text>
-                    )}
+                {atmosphereShown && (
+                  <div className={styles.orisoBackdrop} aria-hidden="true">
+                    <Atmosphere palette={atmosphere} />
                   </div>
-                  <Button kind="secondary" size="sm" onClick={vm.retryMedia}>
-                    {t("action.try_again")}
-                  </Button>
-                </div>
-              )}
-              {audioParticipants.map(({ livekitRoom, url, participants }) => (
-                <LivekitRoomAudioRenderer
-                  key={url}
-                  url={url}
-                  livekitRoom={livekitRoom}
-                  validIdentities={participants}
-                  muted={muteAllAudio}
-                />
-              ))}
-              {renderContent()}
-              <CallEventAudioRenderer vm={vm} muted={muteAllAudio} />
-              <ReactionsAudioRenderer vm={vm} muted={muteAllAudio} />
-              {reconnectingToast}
-              {orisoEnabled && shareFailureToast}
-              <InitialDeviceNotice />
-              {earpieceOverlay}
-              <ReactionsOverlay vm={vm} />
-              {waitingOverlay}
-              {footer}
-              {notes}
-              {guestFab}
-              {!isPopupMode && (
-                <>
-                  <RageshakeRequestModal {...rageshakeRequestModalProps} />
-                  <SettingsModal
-                    client={client}
-                    roomId={matrixRoom.roomId}
-                    open={settingsModalOpen}
-                    onDismiss={closeSettings}
-                    tab={settingsTab}
-                    onTabChange={setSettingsTab}
-                    // TODO expose correct data to setttings modal
-                    livekitRooms={[]}
+                )}
+                {header}
+                {mediaError !== null && (
+                  <div className={styles.mediaError} role="alert">
+                    <div>
+                      <Text as="h2" size="sm" weight="semibold">
+                        {mediaError.localisedTitle}
+                      </Text>
+                      {mediaError.localisedMessage && (
+                        <Text size="sm">{mediaError.localisedMessage}</Text>
+                      )}
+                    </div>
+                    <Button kind="secondary" size="sm" onClick={vm.retryMedia}>
+                      {t("action.try_again")}
+                    </Button>
+                  </div>
+                )}
+                {audioParticipants.map(({ livekitRoom, url, participants }) => (
+                  <LivekitRoomAudioRenderer
+                    key={url}
+                    url={url}
+                    livekitRoom={livekitRoom}
+                    validIdentities={participants}
+                    muted={muteAllAudio}
                   />
-                </>
-              )}
-            </div>
+                ))}
+                {renderContent()}
+                <CallEventAudioRenderer vm={vm} muted={muteAllAudio} />
+                <ReactionsAudioRenderer vm={vm} muted={muteAllAudio} />
+                {reconnectingToast}
+                {orisoEnabled && shareFailureToast}
+                <InitialDeviceNotice />
+                {earpieceOverlay}
+                <ReactionsOverlay vm={vm} />
+                {waitingOverlay}
+                {footer}
+                {notes}
+                {guestFab}
+                {!isPopupMode && (
+                  <>
+                    <RageshakeRequestModal {...rageshakeRequestModalProps} />
+                    <SettingsModal
+                      client={client}
+                      roomId={matrixRoom.roomId}
+                      open={settingsModalOpen}
+                      onDismiss={closeSettings}
+                      tab={settingsTab}
+                      onTabChange={setSettingsTab}
+                      // TODO expose correct data to setttings modal
+                      livekitRooms={[]}
+                    />
+                  </>
+                )}
+                {orisoEnabled && (
+                  <div className={styles.visuallyHidden} role="status">
+                    {otherArrived ? t("oriso.other_arrived") : ""}
+                  </div>
+                )}
+              </div>
+            </OrisoWaitingContext>
           </OrisoPinsContext>
         </OrisoViewContext>
       </OrisoShapesContext>

@@ -1,0 +1,158 @@
+/*
+Copyright 2026 Open Resilience Initiative
+
+SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE in the repository root for full details.
+*/
+
+/*
+ * The line of the person waiting alone (#210): the seam capsule's white and
+ * ring, whatever the scheme, so it reads as the seam's microphone that has
+ * not found its seam yet.
+ */
+.waiting {
+  position: relative;
+  display: flex;
+  /* The link's card, when it opens, stands above the line. */
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 8px;
+  max-inline-size: calc(100vw - 32px);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  min-block-size: 36px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 22px;
+  background: rgb(252 249 249 / 94%);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 6%);
+  color: rgb(45 44 40);
+  font:
+    400 14px / 18px Inter,
+    sans-serif;
+}
+
+/* Without a button the pill's end is as round as its start. */
+.line:not(:has(.invite)) {
+  padding-inline-end: 18px;
+}
+
+.bars {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  block-size: 22px;
+}
+
+/* The seam's bars stood across a vertical seam; here they stand upright. */
+.bar {
+  flex: none;
+  inline-size: 3px;
+  border-radius: 2px;
+  background: var(--oriso-primary, #a5000a);
+  transform: scaleY(0.3);
+  transform-origin: center;
+}
+
+.waiting[data-active="true"] .bar {
+  animation: oriso-waiting-bar 0.62s ease-in-out infinite;
+}
+
+@keyframes oriso-waiting-bar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* The microphone is off: said in the line itself, in the alarm colour. */
+.muted {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 26px;
+  block-size: 26px;
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    var(--oriso-primary, #a5000a) 10%,
+    transparent
+  );
+  color: var(--oriso-primary-text, #a5000a);
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.since {
+  color: rgb(92 90 84);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.invite {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 32px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 16px;
+  background: var(--oriso-primary, #a5000a);
+  color: var(--oriso-on-primary, #fff);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.invite:focus-visible {
+  outline: 2px solid var(--oriso-primary-text, #a5000a);
+  outline-offset: 2px;
+}
+
+/* "Link zum Gespräch" once asked for: the same card as the guest panel's. */
+.inviteBody {
+  position: absolute;
+  inset-block-end: calc(100% + 8px);
+  box-sizing: border-box;
+  inline-size: min(360px, 100%);
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgb(252 249 249);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 6%);
+  color: rgb(45 44 40);
+}
+
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .waiting[data-active="true"] .bar {
+    animation: none;
+    transform: scaleY(0.7);
+  }
+}

@@ -296,6 +296,52 @@ unconditionally select the container so we can use cqmin units */
   max-inline-size: 100%;
 }
 
+/*
+ * My own picture as the small circle (D1): in a circle of 80 to 170px the
+ * name sat across my face, on a phone wrapping to two lines over most of it.
+ * It is me, so the name's TEXT leaves the picture and stays in the page for
+ * screen readers (visually hidden, not `display: none`).
+ *
+ * Only the text. The capsule also carries my raised hand with its time, my
+ * muted microphone and the unencrypted warning, and on an ORISO form the
+ * corner's hand badge is not drawn — hiding the capsule took all three off
+ * my own tile.
+ */
+.media.oriso[data-oriso-own-circle="true"] .nameTag {
+  position: relative;
+}
+
+.media.oriso[data-oriso-own-circle="true"] .nameTag > .name {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  min-inline-size: 0;
+  min-block-size: 0;
+  max-inline-size: none;
+  padding: 0;
+  margin: -1px;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* No name beside it: the hand's time needs no divider. */
+.media.oriso[data-oriso-own-circle="true"] .orisoHand {
+  padding-inline-end: 0;
+  border-inline-end: 0;
+}
+
+/* Nothing to say (no hand, microphone on, no warning): no empty capsule. */
+.media.oriso[data-oriso-own-circle="true"]
+  .nameTag:not(:has(.orisoHand, svg[data-muted="true"], .errorIcon)) {
+  min-block-size: 0;
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
+  pointer-events: none;
+}
+
 @container mediaView (height < 150px) {
   .media.oriso[data-oriso-rectangular="true"] > .bg {
     padding-block-end: var(--cpd-space-5x);
@@ -304,6 +350,16 @@ unconditionally select the container so we can use cqmin units */
 
 .media.oriso[data-video-fit="contain"] video {
   object-fit: contain;
+}
+
+/* An upright phone shown whole on the video stage (`videoFit.ts`): the bars
+   beside it are the tile's video backdrop. Never in a round form, whose
+   colour is the person's own. */
+.media.oriso[data-oriso-rectangular="true"]:not(
+    [data-oriso-round="true"]
+  )[data-video-fit="contain"]
+  video {
+  background-color: var(--video-tile-background);
 }
 
 /*
@@ -578,6 +634,22 @@ unconditionally select the container so we can use cqmin units */
   inset-inline-start: 50%;
   inline-size: max(50%, min(200px, 50vw - 16px));
   flex-direction: row-reverse;
+}
+
+/* The whole circle, alone (#210): the name centred under it. */
+.media.oriso[data-oriso-side="center"] > .fg {
+  inset-inline: 0;
+  inline-size: auto;
+  justify-content: center;
+}
+
+.media.oriso[data-oriso-side="center"] .orisoLabel {
+  align-items: center;
+  text-align: center;
+}
+
+.media.oriso[data-oriso-side="center"] .nameTag > .orisoLabel > .name {
+  justify-content: center;
 }
 
 .media.oriso[data-oriso-half="true"] .nameTag,

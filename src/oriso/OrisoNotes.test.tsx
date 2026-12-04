@@ -28,7 +28,7 @@ const props = (
   ...overrides,
 });
 
-const field = (): HTMLInputElement =>
+const field = (): HTMLTextAreaElement =>
   screen.getByPlaceholderText("Write a note…");
 
 const type = (text: string): void => {
@@ -37,7 +37,7 @@ const type = (text: string): void => {
 
 const write = (text: string): void => {
   type(text);
-  fireEvent.keyDown(field(), { key: "Enter" });
+  fireEvent.keyDown(field(), { key: "Enter", shiftKey: true });
 };
 
 /**
@@ -168,7 +168,7 @@ describe("the Schmierzettel's card (#112)", () => {
 });
 
 describe("writing and sending", () => {
-  it("sends as the last type on Enter: Question at first", () => {
+  it("sends as the last type on Shift+Enter: Question at first", () => {
     render(<OrisoNotes {...props()} />);
     write("Since when?");
     const [card] = cards();
@@ -247,10 +247,10 @@ describe("writing and sending", () => {
   it("never saves an empty note: not by a type, Enter or spaces (#172)", () => {
     render(<OrisoNotes {...props()} />);
     fireEvent.click(typeButton("Task"));
-    fireEvent.keyDown(field(), { key: "Enter" });
+    fireEvent.keyDown(field(), { key: "Enter", shiftKey: true });
     type("   ");
     fireEvent.click(typeButton("Question"));
-    fireEvent.keyDown(field(), { key: "Enter" });
+    fireEvent.keyDown(field(), { key: "Enter", shiftKey: true });
     expect(cards()).toHaveLength(0);
     // Spaces count as empty: the click chose, it did not send.
     expect(typeButton("Question")).toHaveAccessibleName("Choose Question");
@@ -270,10 +270,14 @@ describe("writing and sending", () => {
     render(<OrisoNotes {...props()} />);
     type("いつから");
     // Enter that confirms a Japanese or Chinese candidate is not a submit.
-    fireEvent.keyDown(field(), { key: "Enter", isComposing: true });
+    fireEvent.keyDown(field(), {
+      key: "Enter",
+      shiftKey: true,
+      isComposing: true,
+    });
     expect(cards()).toHaveLength(0);
     expect(field().value).toBe("いつから");
-    fireEvent.keyDown(field(), { key: "Enter" });
+    fireEvent.keyDown(field(), { key: "Enter", shiftKey: true });
     within(cards()[0]).getByText("いつから");
   });
 });
@@ -666,5 +670,16 @@ describe("accessibility", () => {
     }
     // The field is empty again after sending: the row chooses, not sends.
     screen.getByRole("group", { name: "Note type" });
+  });
+
+  it("makes a new line on a plain Enter and saves on Shift+Enter", () => {
+    render(<OrisoNotes {...props()} />);
+    type("Seit wann?");
+    const plain = fireEvent.keyDown(field(), { key: "Enter" });
+    // Not prevented: the browser writes the new line.
+    expect(plain).toBe(true);
+    expect(cards()).toHaveLength(0);
+    fireEvent.keyDown(field(), { key: "Enter", shiftKey: true });
+    expect(cards()).toHaveLength(1);
   });
 });

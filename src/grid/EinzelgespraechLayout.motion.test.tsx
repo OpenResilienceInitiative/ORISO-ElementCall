@@ -78,13 +78,18 @@ interface Seat {
     media$: BehaviorSubject<{
       id: string;
       speaking$: BehaviorSubject<boolean>;
+      audioEnabled$: BehaviorSubject<boolean>;
     }>;
   };
 }
 
 const seat = (id: string): Seat => {
   const speaking$ = new BehaviorSubject(false);
-  const media$ = new BehaviorSubject({ id, speaking$ });
+  const media$ = new BehaviorSubject({
+    id,
+    speaking$,
+    audioEnabled$: new BehaviorSubject(true),
+  });
   return { speaking$, tile: { id, media$ } };
 };
 

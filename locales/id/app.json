@@ -133,6 +133,12 @@
   "microphone_off": "Mikrofon dimatikan",
   "microphone_on": "Mikrofon dinyalakan",
   "mute_microphone_button_label": "Matikan mikrofon",
+  "oriso": {
+    "other_arrived": "Orang lain sudah hadir.",
+    "waiting_alone": "Menunggu orang lain …",
+    "waiting_muted": "Mikrofon mati",
+    "waiting_since": "selama {{duration}}"
+  },
   "participant_count_other": "{{count, number}}",
   "qr_code": "Kode QR",
   "rageshake_button_error_caption": "Kirim ulang catatan",
