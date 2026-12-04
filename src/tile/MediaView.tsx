@@ -31,6 +31,7 @@ import { useOrisoStage } from "../oriso/useOrisoIdentities";
 import { type OrisoIdentity } from "../oriso/identity";
 import { splitName, type TileShape } from "../oriso/shape";
 import { HALO_ROOM_MAX_SHARE, shapelessFaceSide } from "../oriso/halo";
+import { useReadableVideoFit } from "../oriso/useReadableVideoFit";
 
 interface Props extends ComponentProps<typeof animated.div> {
   className?: string;
@@ -192,6 +193,17 @@ export const MediaView: FC<Props> = ({
 
   const hasVideo = video?.publication !== undefined;
 
+  // An upright phone on the ORISO video stage is shown whole rather than
+  // cropped to a forehead (`useReadableVideoFit`). Round forms (my circle,
+  // the Einzelgespräch's halves) are a shape of the design and keep
+  // cropping; upstream's tile keeps the fit it was asked for.
+  const { fit: shownVideoFit, onVideoSize } = useReadableVideoFit({
+    requested: videoFit,
+    enabled: orisoRectangular === true && !orisoRound,
+    tile: { width: targetWidth, height: targetHeight },
+    track: video?.publication,
+  });
+
   /*
    * Which half of a shared box this tile actually owns.
    *
@@ -339,10 +351,14 @@ export const MediaView: FC<Props> = ({
       }
       ref={ref}
       data-testid="videoTile"
-      data-video-fit={videoFit}
+      data-video-fit={shownVideoFit}
       data-oriso={orisoIdentity === undefined ? undefined : "true"}
       data-oriso-rectangular={orisoRectangular ? "true" : undefined}
       data-oriso-round={orisoRound ? "true" : undefined}
+      // My own picture as the small circle: my name would cover my face, so
+      // its text is kept for screen readers only; the raised hand, the muted
+      // microphone and the warning stay on the circle (MediaView.module.css).
+      data-oriso-own-circle={orisoRound && orisoOwn ? "true" : undefined}
       data-oriso-speaking={orisoSpeaking ? "true" : undefined}
       data-oriso-half={orisoFocusShift === undefined ? undefined : "true"}
       data-oriso-side={orisoHalfSide}
@@ -411,11 +427,13 @@ export const MediaView: FC<Props> = ({
                 trackRef={video!}
                 tabIndex={-1}
                 disablePictureInPicture
+                onLoadedMetadata={onVideoSize}
+                onResize={onVideoSize}
                 data-testid="video"
               />
             ) : undefined
           }
-          videoFit={videoFit}
+          videoFit={shownVideoFit}
         />
       )}
       {overlay}
