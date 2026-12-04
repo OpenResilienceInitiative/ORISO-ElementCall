@@ -416,6 +416,21 @@ Please see LICENSE in the repository root for full details.
   border-radius: 36px;
 }
 
+/* Thumb-sized (Frank, 4 Dec, on an iPhone: the hand was hard to hit). The
+   phone rule above shrinks the buttons to 40px for five of them beside the
+   hang-up; this bar holds four, so each keeps 48px, 52px from centre to
+   centre. With the hang-up that is 284px and still fits 320px. */
+.toolbar[data-compact] .button {
+  inline-size: 48px;
+  block-size: 48px;
+}
+
+.toolbar[data-compact] .fill {
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 20px;
+}
+
 .toolbar[data-compact] .hangup {
   min-inline-size: 56px;
   inline-size: 56px;
