@@ -178,8 +178,10 @@ async function getLiveKitJWT(
   // asked again within CALL_START_RETRY_DELAY_MS, then refused for good. The
   // first new ask goes out as soon as the counsellor may be in (their
   // membership appeared), not after a fixed wait; if that is still too
-  // early, one last ask goes out when the time is up.
-  const deadline = Date.now() + CALL_START_RETRY_DELAY_MS;
+  // early, one last ask goes out when the time is up. The time starts at the
+  // first refusal, so a slow gateway never turns that refusal into a final
+  // one without asking again.
+  let deadline: number | undefined;
   for (let attempt = 0; ; attempt++) {
     const res = await postSfuGet(
       client,
@@ -194,6 +196,7 @@ async function getLiveKitJWT(
       res.status === 403 &&
       (await startRefusalReason(res)) === CALL_START_REQUIRES_COUNSELLOR
     ) {
+      deadline ??= Date.now() + CALL_START_RETRY_DELAY_MS;
       const remaining = deadline - Date.now();
       if (attempt >= 2 || remaining <= 0) {
         throw new CallStartRequiresCounsellorError(

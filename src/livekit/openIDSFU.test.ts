@@ -178,6 +178,29 @@ describe("only counsellors start calls (Frank, 17 Nov 2026)", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("still asks again when the first refusal itself took two seconds", async () => {
+    vi.useFakeTimers();
+    const fetch = vi
+      .fn()
+      .mockImplementationOnce(
+        async () =>
+          new Promise((resolve) => setTimeout(() => resolve(refusal()), 2_500)),
+      )
+      .mockResolvedValueOnce(granted());
+    vi.stubGlobal("fetch", fetch);
+
+    const config = getSFUConfigWithOpenID(client, service, room);
+    await vi.advanceTimersByTimeAsync(2_500);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    await expect(config).resolves.toEqual({
+      url: "wss://call.example/livekit/sfu",
+      jwt: "jwt",
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("asks a last time when the counsellor's arrival was still too early", async () => {
     vi.useFakeTimers();
     const fetch = vi
