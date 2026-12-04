@@ -18,6 +18,7 @@ import {
   Status as RTCSessionStatus,
   type LivekitTransport,
   type MatrixRTCSession,
+  type RTCCallIntent,
 } from "matrix-js-sdk/lib/matrixrtc";
 import {
   BehaviorSubject,
@@ -841,6 +842,12 @@ export function observeSharingScreen$(p: Participant): Observable<boolean> {
 interface EnterRTCSessionOptions {
   encryptMedia: boolean;
   matrixRTCMode: MatrixRTCMode;
+  /**
+   * Audio or video, as the camera is when joining. Sent in the first
+   * membership event, so it need not be sent again at once to correct the
+   * URL's guess (ORISO-ElementCall #188).
+   */
+  callIntent?: RTCCallIntent;
 }
 
 /**
@@ -859,7 +866,11 @@ interface EnterRTCSessionOptions {
 export function enterRTCSession(
   rtcSession: MatrixRTCSession,
   transport: LivekitTransport,
-  { encryptMedia, matrixRTCMode }: EnterRTCSessionOptions,
+  {
+    encryptMedia,
+    matrixRTCMode,
+    callIntent: currentCallIntent,
+  }: EnterRTCSessionOptions,
 ): void {
   PosthogAnalytics.instance.eventCallEnded.cacheStartCall(new Date());
   PosthogAnalytics.instance.eventCallStarted.track(rtcSession.room.roomId);
@@ -871,7 +882,9 @@ export function enterRTCSession(
   const { features, matrix_rtc_session: matrixRtcSessionConfig } = Config.get();
   const useDeviceSessionMemberEvents =
     features?.feature_use_device_session_member_events;
-  const { sendNotificationType: notificationType, callIntent } = getUrlParams();
+  const { sendNotificationType: notificationType, callIntent: urlCallIntent } =
+    getUrlParams();
+  const callIntent = currentCallIntent ?? urlCallIntent;
   const multiSFU = matrixRTCMode !== MatrixRTCMode.Legacy;
   // Multi-sfu does not need a preferred foci list. just the focus that is actually used.
   // TODO where/how do we track errors originating from the ongoing rtcSession?

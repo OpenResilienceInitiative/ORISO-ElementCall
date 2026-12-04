@@ -305,15 +305,11 @@ describe("Publisher", () => {
       new Error("testError"),
     );
 
-    // does not try other conenction after the first one failed
+    // Microphone and camera are published together (#188), so both were
+    // tried, and the failure is still reported.
     expect(
       connection.livekitRoom.localParticipant.publishTrack,
-    ).toHaveBeenCalledTimes(1);
-
-    // does not try other conenction after the first one failed
-    expect(
-      connection.livekitRoom.localParticipant.publishTrack,
-    ).toHaveBeenCalledTimes(1);
+    ).toHaveBeenCalledTimes(2);
 
     // success case
     (
@@ -324,7 +320,7 @@ describe("Publisher", () => {
 
     expect(
       connection.livekitRoom.localParticipant.publishTrack,
-    ).toHaveBeenCalledTimes(3);
+    ).toHaveBeenCalledTimes(4);
   });
 
   it("joins with microphone and camera both off: a muted microphone, no camera (#116)", async () => {

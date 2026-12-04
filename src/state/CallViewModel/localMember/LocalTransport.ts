@@ -16,10 +16,14 @@ import { type MatrixClient } from "matrix-js-sdk";
 import {
   combineLatest,
   distinctUntilChanged,
+  filter,
   first,
+  firstValueFrom,
   from,
   map,
+  of,
   switchMap,
+  timeout,
 } from "rxjs";
 import { logger as rootLogger } from "matrix-js-sdk/lib/logger";
 import { AutoDiscovery } from "matrix-js-sdk/lib/autodiscovery";
@@ -89,7 +93,9 @@ export const createLocalTransport$ = ({
    */
   const preferredTransport$: Behavior<LivekitTransport | null> = scope.behavior(
     customLivekitUrl.value$.pipe(
-      switchMap((customUrl) => from(makeTransport(client, roomId, customUrl))),
+      switchMap((customUrl) =>
+        from(makeTransport(client, roomId, customUrl, memberships$)),
+      ),
     ),
     null,
   );
@@ -126,6 +132,7 @@ async function makeTransport(
   client: Pick<MatrixClient, "getDomain"> & OpenIDClientParts,
   roomId: string,
   urlFromDevSettings: string | null,
+  memberships$: Behavior<Epoch<CallMembership[]>>,
 ): Promise<LivekitTransport> {
   let transport: LivekitTransport | undefined;
   logger.trace("Searching for a preferred transport");
@@ -146,7 +153,22 @@ async function makeTransport(
     transport = transportFromStorage;
   }
 
-  // WELL_KNOWN: Prioritize the .well-known/matrix/client, if available, over the configured SFU
+  // CONFIG: ORISO deploys config.json with the SFU, so when it names one
+  // there is nothing to discover. Asking .well-known/matrix/client first
+  // cost every join a round trip before the token request (on ORISO Dev it
+  // even answers with the Frontend's HTML page).
+  const urlFromConf = Config.get().livekit?.livekit_service_url;
+  if (urlFromConf && transport === undefined) {
+    const transportFromConf: LivekitTransport = {
+      type: "livekit",
+      livekit_service_url: urlFromConf,
+      livekit_alias: livekitAlias,
+    };
+    logger.info("Using LiveKit transport from config: ", transportFromConf);
+    transport = transportFromConf;
+  }
+
+  // WELL_KNOWN: only when neither dev tools nor config.json name an SFU.
   const domain = client.getDomain();
   if (domain && transport === undefined) {
     // we use AutoDiscovery instead of relying on the MatrixClient having already
@@ -164,24 +186,34 @@ async function makeTransport(
     }
   }
 
-  // CONFIG: Least prioritized; Load from config file
-  const urlFromConf = Config.get().livekit?.livekit_service_url;
-  if (urlFromConf && transport === undefined) {
-    const transportFromConf: LivekitTransport = {
-      type: "livekit",
-      livekit_service_url: urlFromConf,
-      livekit_alias: livekitAlias,
-    };
-    logger.info("Using LiveKit transport from config: ", transportFromConf);
-    transport = transportFromConf;
-  }
-
   if (!transport) throw new MatrixRTCTransportMissingError(domain ?? ""); // this will call the jwt/sfu/get endpoint to pre create the livekit room.
+
+  // Ask again as soon as somebody new is in the call (the counsellor's
+  // own token request has then succeeded, or they could not have sent their
+  // membership), instead of after a fixed wait.
+  const othersAtStart = new Set(
+    memberships$.value.value.map((m) => m.deviceId),
+  );
+  const waitForCounsellor = async (maxWaitMs: number): Promise<void> =>
+    firstValueFrom(
+      memberships$.pipe(
+        filter(({ value }) =>
+          value.some(
+            (m) =>
+              m.deviceId !== client.getDeviceId() &&
+              !othersAtStart.has(m.deviceId),
+          ),
+        ),
+        map(() => undefined),
+        timeout({ first: maxWaitMs, with: () => of(undefined) }),
+      ),
+    );
 
   await getSFUConfigWithOpenID(
     client,
     transport.livekit_service_url,
     transport.livekit_alias,
+    { waitForCounsellor },
   );
 
   return transport;

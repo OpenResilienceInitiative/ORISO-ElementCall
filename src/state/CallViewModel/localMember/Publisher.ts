@@ -251,20 +251,30 @@ export class Publisher {
     this.logger.debug("startPublishing called");
     const lkRoom = this.connection.livekitRoom;
 
-    for (const track of this.tracks$.value) {
-      if (!this.canPublishMedia) return [];
-      this.logger.info("publish ", this.tracks$.value.length, "tracks");
-      await lkRoom.localParticipant
-        .publishTrack(track)
-        .catch((error: unknown) => {
-          this.logger.error("Failed to publish track", error);
-          throw error;
-        });
-      if (this.retired) {
-        await lkRoom.localParticipant.unpublishTrack(track);
-        return [];
-      }
-      this.logger.info("published track ", track.kind, track.id);
+    const tracks = this.tracks$.value;
+    if (!this.canPublishMedia) return [];
+    this.logger.info("publish ", tracks.length, "tracks");
+    // Microphone and camera are published together rather than one after the
+    // other, so the camera does not wait for the microphone's negotiation
+    // (ORISO-ElementCall #188).
+    await Promise.all(
+      tracks.map(async (track) =>
+        lkRoom.localParticipant.publishTrack(track).then(
+          () => this.logger.info("published track ", track.kind, track.id),
+          (error: unknown) => {
+            this.logger.error("Failed to publish track", error);
+            throw error;
+          },
+        ),
+      ),
+    );
+    if (this.retired) {
+      await Promise.all(
+        tracks.map(async (track) =>
+          lkRoom.localParticipant.unpublishTrack(track),
+        ),
+      );
+      return [];
     }
     if (!this.canPublishMedia) return [];
     this._publishing$.next(true);

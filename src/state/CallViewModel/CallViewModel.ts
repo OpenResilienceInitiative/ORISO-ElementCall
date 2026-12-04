@@ -607,11 +607,10 @@ export function createCallViewModel$(
     ownMembershipPresent$: localRtcMembership$.pipe(map(Boolean)),
     requiresMediaEncryption: encryption !== undefined,
     joinMatrixRTC: (transport: LivekitTransport) => {
-      return enterRTCSession(
-        matrixRTCSession,
-        transport,
-        connectOptions$.value,
-      );
+      return enterRTCSession(matrixRTCSession, transport, {
+        ...connectOptions$.value,
+        callIntent: muteStates.video.enabled$.value ? "video" : "audio",
+      });
     },
     createPublisherFactory: (connection: Connection) => {
       return new Publisher(
