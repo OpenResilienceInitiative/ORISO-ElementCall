@@ -83,6 +83,12 @@
   "microphone_off": "麦克风关闭",
   "microphone_on": "麦克风开启",
   "mute_microphone_button_label": "静音麦克风",
+  "oriso": {
+    "other_arrived": "对方已加入。",
+    "waiting_alone": "正在等待对方…",
+    "waiting_muted": "麦克风已关闭",
+    "waiting_since": "已等待 {{duration}}"
+  },
   "participant_count_other": "{{count, number}}",
   "rageshake_button_error_caption": "重传日志",
   "rageshake_request_modal": {

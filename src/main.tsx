@@ -27,6 +27,7 @@ import { AppViewModel } from "./state/AppViewModel";
 import { globalScope } from "./state/ObservableScope";
 import { getUrlParams } from "./UrlParams";
 import { applyBrandTheme } from "./oriso/theme/applyBrandTheme";
+import { followVisibleFrame } from "./oriso/visibleFrame";
 
 window.setLKLogLevel = setLKLogLevel;
 
@@ -45,6 +46,10 @@ logger.info(`Element Call ${import.meta.env.VITE_APP_VERSION || "dev"}`);
 // the body stays hidden (`no-theme`) until the theme hook runs, so the shipped
 // default palette is never on screen first.
 applyBrandTheme(getUrlParams());
+
+// #208: in ORISO's frame on an iPhone the bottom of the call sat under
+// Safari's bar, mute and hang-up with it. Fit the call to what is visible.
+if (getUrlParams().orisoDesign) followVisibleFrame(window);
 
 const root = createRoot(document.getElementById("root")!);
 

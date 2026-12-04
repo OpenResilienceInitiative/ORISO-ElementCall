@@ -126,3 +126,37 @@ Please see LICENSE in the repository root for full details.
     transform: scaleX(0.6);
   }
 }
+
+/*
+ * Waiting alone (#210): the line under the circle (`WaitingLine`) stands
+ * below the name, which stands 12px under the circle; the layout keeps the
+ * room for both (`ALONE_ROOM`).
+ */
+.waitingSeat {
+  /* The layer lets the pointer through to the tiles; the line has a button. */
+  pointer-events: auto;
+  position: absolute;
+  inset-block-start: calc(100% + 60px);
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  z-index: var(--oriso-z-names, 6);
+}
+
+/* My own picture over the whole stage, waiting alone in a video call. */
+.videoLayer {
+  position: relative;
+  block-size: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.videoSeat {
+  /* The layer lets the pointer through to the tiles; the line has a button. */
+  pointer-events: auto;
+  position: absolute;
+  /* Inside the picture, clear of its rounded foot and the name capsule. */
+  inset-block-end: calc(var(--oriso-stage-gutter, 0px) + 72px);
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  z-index: var(--oriso-z-names, 6);
+}

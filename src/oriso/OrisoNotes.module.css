@@ -137,6 +137,39 @@ Please see LICENSE in the repository root for full details.
   padding: 14px 12px 12px;
 }
 
+/*
+ * A phone: the whole screen, over the header and the bar, coming up from
+ * the bottom like a menu. Closed with its ✕ or Escape.
+ */
+.full {
+  position: absolute;
+  inset: 0;
+  z-index: var(--oriso-z-notes-full, 40);
+  max-block-size: none;
+  padding: max(16px, env(safe-area-inset-top)) 16px
+    max(16px, env(safe-area-inset-bottom));
+  border-radius: 0;
+  animation: oriso-full 0.24s cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes oriso-full {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion) {
+  .full {
+    animation: none;
+  }
+}
+
 /* Title and copy on one centre line. */
 .head {
   display: flex;
@@ -434,6 +467,8 @@ Please see LICENSE in the repository root for full details.
 
 .text {
   margin: 0;
+  /* A note may have several lines (Enter in the field). */
+  white-space: pre-wrap;
   font:
     400
       calc(15px * var(--oriso-notes-scale))/calc(
@@ -509,15 +544,21 @@ Please see LICENSE in the repository root for full details.
 
 .inputRow {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
-  block-size: 48px;
+  min-block-size: 48px;
 }
 
+/* Grows with its lines up to six, then scrolls (Enter is a new line). */
 .input {
   flex: 1;
   min-inline-size: 0;
-  padding: 0;
+  box-sizing: content-box;
+  min-block-size: calc(24px * var(--oriso-notes-scale));
+  max-block-size: calc(6 * 24px * var(--oriso-notes-scale));
+  field-sizing: content;
+  resize: none;
+  padding: 12px 0;
   border: 0;
   outline: 0;
   background: transparent;
@@ -694,4 +735,14 @@ Please see LICENSE in the repository root for full details.
   .send:hover {
     background: var(--m3-primary-hover);
   }
+}
+
+/* Said to a screen reader only: how the field saves. */
+.visuallyHidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

@@ -104,10 +104,27 @@ export function notesAsMarkdown(
   return NOTE_KINDS.flatMap((kind) => {
     const rows = notes.filter((n) => n.kind === kind);
     if (rows.length === 0) return [];
+    /*
+     * A note of several lines stays one list item: the lines after the
+     * first are indented under it. Such a line that Markdown would read as
+     * something of its own — a list item (also indented), a heading — is
+     * escaped (`\- …`, `\## …`), or reading it back would split the note or
+     * end its section. Struck through line by line: Markdown does not carry
+     * `~~` over a line break. An empty line would end the item: left out.
+     */
+    const item = (text: string, struck: boolean): string =>
+      text
+        .split("\n")
+        .filter((line, i) => i === 0 || line.trim() !== "")
+        .map((line, i) => {
+          const escaped = i > 0 ? escapeContinuation(line) : line;
+          return struck && escaped ? `~~${escaped}~~` : escaped;
+        })
+        .join("\n  ");
     const lines = rows.map((n) =>
       kind === "aufgabe"
-        ? `- [${n.done ? "x" : " "}] ${n.text}`
-        : `- ${n.done ? `~~${n.text}~~` : n.text}`,
+        ? `- [${n.done ? "x" : " "}] ${item(n.text, false)}`
+        : `- ${item(n.text, n.done)}`,
     );
     return [`## ${headings[kind]}\n${lines.join("\n")}`];
   }).join("\n\n");
@@ -139,6 +156,20 @@ const HEADING = /^\s*#{1,6}\s*(.+?)\s*$/;
 const BULLET = /^\s*(?:[-*+]|\d+[.)])\s+(.*\S)\s*$/;
 const CHECKBOX = /^\[( |x|X)\](?:\s+(.*\S))?$/;
 const STRUCK = /^~~(.+)~~$/;
+/**
+ * A further line of a note that Markdown would read as something of its own:
+ * a list item (indented or not), a heading — or one that starts with the
+ * escape itself, so reading back undoes exactly what writing did.
+ */
+const NEEDS_ESCAPE = /^(\s*)((?:[-*+]|\d+[.)])(?:\s|$)|#|\\)/;
+/** A further line as written by `escapeContinuation`. */
+const ESCAPED = /^\\(?=(?:[-*+]|\d+[.)])(?:\s|$)|#|\\)/;
+
+function escapeContinuation(line: string): string {
+  return line.replace(NEEDS_ESCAPE, "$1\\$2");
+}
+/** An indented line under a list item: a further line of that item. */
+const CONTINUATION = /^\s{2,}(\S.*?)\s*$/;
 
 /**
  * Reads a pasted Markdown list. A heading decides the type of what follows;
@@ -153,10 +184,13 @@ export function parseMarkdown(
   NOTE_KINDS.forEach((k) => known.set(headings[k].trim().toLowerCase(), k));
   let kind: NoteKind = "notiz";
   let underHeading = false;
+  // The line before was a note, or a further line of it.
+  let continuing = false;
   const out: ParsedEntry[] = [];
   text.split(/\r?\n/).forEach((line) => {
     const heading = HEADING.exec(line);
     if (heading) {
+      continuing = false;
       const found = known.get(heading[1].toLowerCase());
       if (found) {
         kind = found;
@@ -165,7 +199,24 @@ export function parseMarkdown(
       return;
     }
     const bullet = BULLET.exec(line);
-    if (!bullet) return;
+    if (!bullet) {
+      // An indented line right under a note continues it: our own export
+      // writes a note of several lines that way. Not after a blank line, a
+      // heading or other text: that is something else, indented.
+      const more = CONTINUATION.exec(line);
+      if (!continuing || !more) {
+        continuing = false;
+        return;
+      }
+      const last = out[out.length - 1];
+      let text = more[1];
+      const struck = STRUCK.exec(text);
+      if (struck && last.done) text = struck[1];
+      text = text.trimStart().replace(ESCAPED, "");
+      last.text += `\n${text}`;
+      return;
+    }
+    continuing = false;
     let body = bullet[1];
     let done = false;
     let boxed = false;
@@ -186,6 +237,7 @@ export function parseMarkdown(
       text: body,
       done,
     });
+    continuing = true;
   });
   return out;
 }

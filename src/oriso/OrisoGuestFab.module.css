@@ -22,7 +22,8 @@ Please see LICENSE in the repository root for full details.
   max-block-size: max(
     0px,
     calc(
-      100dvh - var(--oriso-header-h, 72px) - var(--oriso-footer-h, 96px) - 32px
+      var(--oriso-visible-h, 100dvh) - var(--oriso-header-h, 72px) -
+        var(--oriso-footer-h, 96px) - 32px
     )
   );
   font-family: Inter, sans-serif;

@@ -158,7 +158,12 @@ export const MediaView: FC<Props> = ({
   const { t } = useTranslation();
   const [handRaiseTimerVisible] = useSetting(showHandRaisedTimer);
 
-  const { audioOnly, rectangular, round = false } = useOrisoStage();
+  const {
+    audioOnly,
+    rectangular,
+    round = false,
+    ownFull = false,
+  } = useOrisoStage();
   /*
    * S6: on an ORISO form the raised hand is a status in the name's capsule,
    * with how long it has been up ("1:40"), rather than upstream's badge in
@@ -175,7 +180,9 @@ export const MediaView: FC<Props> = ({
     cameraEnabled && !(orisoIdentity !== undefined && audioOnly);
   // Mine always; everybody's in a 1:1 beside a shared screen (#2233). A
   // share is never round.
-  const orisoRound = orisoRectangular && !orisoShare && (orisoOwn || round);
+  // Not while I wait alone with my camera on: then my picture IS the stage.
+  const orisoRound =
+    orisoRectangular && !orisoShare && ((orisoOwn && !ownFull) || round);
   const orisoShape = orisoRectangular
     ? orisoRound
       ? OWN_CIRCLE_SHAPE
@@ -221,7 +228,10 @@ export const MediaView: FC<Props> = ({
       ? undefined
       : orisoShape.focusX < 0.5
         ? "start"
-        : "end";
+        : orisoShape.focusX > 0.5
+          ? "end"
+          : // The whole circle: the person waiting alone (#210).
+            "center";
 
   /*
    * How big the form is, and where its chrome goes.
@@ -483,7 +493,13 @@ export const MediaView: FC<Props> = ({
                 data-testid="oriso_status"
               >
                 {nameTagLeadingIcon}
-                {orisoSpeaking ? t("oriso.speaking") : t("oriso.listening")}
+                {/* Alone, "speaks" and "listens" say nothing (#210): the
+                    line keeps only the microphone, when it is off. */}
+                {orisoHalfSide === "center"
+                  ? null
+                  : orisoSpeaking
+                    ? t("oriso.speaking")
+                    : t("oriso.listening")}
               </span>
             </span>
           )}

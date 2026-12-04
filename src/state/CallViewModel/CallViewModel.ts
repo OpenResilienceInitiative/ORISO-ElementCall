@@ -148,7 +148,7 @@ import {
   stagePlan,
 } from "../../oriso/stageViews.ts";
 import { cameraOnInOneOnOne$ } from "../../oriso/oneOnOneCamera.ts";
-import { oneOnOnePeople } from "../../oriso/oneOnOnePeople.ts";
+import { oneOnOnePeople, waitingAlone } from "../../oriso/oneOnOnePeople.ts";
 
 const logger = rootLogger.getChild("[CallViewModel]");
 //TODO
@@ -394,6 +394,17 @@ export interface CallViewModel {
    * whatever mode is on. See the comment where it is built.
    */
   orisoOneOnOne$: Behavior<boolean>;
+  /**
+   * Whether I am the only person in the call, waiting for the other one
+   * (#210). People, not tiles: a shared screen is nobody.
+   */
+  orisoWaitingAlone$: Behavior<boolean>;
+  /**
+   * Whether anybody shows a picture: an unmuted camera, the own one
+   * included, or a shared screen (ORISO-Frontend#2793). The host keeps an
+   * audio call's floating panel a compact strip until this turns true.
+   */
+  orisoPictureShown$: Behavior<boolean>;
   /**
    * Whether either camera is on in a 1:1 (#2233, D1/D5): the split circle
    * while both are off, the video stage once one is on.
@@ -1346,6 +1357,23 @@ export function createCallViewModel$(
     ),
     distinctUntilChanged(),
   );
+  const orisoPictureShown$ = scope.behavior(
+    mediaItems$.pipe(
+      switchMap((mediaItems) => {
+        if (mediaItems.some((m) => m instanceof ScreenShare)) return of(true);
+        const people = mediaItems.filter(
+          (m): m is UserMedia => m instanceof UserMedia,
+        );
+        if (people.length === 0) return of(false);
+        return combineLatest(
+          people.map((m) => m.vm.videoEnabled$),
+          (...cameras: boolean[]) => cameras.some(Boolean),
+        );
+      }),
+      distinctUntilChanged(),
+    ),
+    false,
+  );
   const orisoCameraOn$ = scope.behavior(
     orisoOneOnOneStage$.pipe(
       map((stage) => stage?.pair ?? null),
@@ -1825,7 +1853,21 @@ export function createCallViewModel$(
      * mode is the share beside the two of them (`orisoOneOnOneStage$`).
      */
     orisoOneOnOne$: orisoOneOnOne$,
+    orisoWaitingAlone$: scope.behavior(
+      mediaItems$.pipe(
+        map((mediaItems) =>
+          waitingAlone(
+            mediaItems
+              .filter((m): m is UserMedia => m instanceof UserMedia)
+              .map((m) => m.vm),
+          ),
+        ),
+        distinctUntilChanged(),
+      ),
+      false,
+    ),
     orisoCameraOn$: orisoCameraOn$,
+    orisoPictureShown$: orisoPictureShown$,
     orisoPlan$: scope.behavior(
       orisoPeople$.pipe(
         map((people) =>
