@@ -121,6 +121,25 @@ describe("useTheme", () => {
     },
   );
 
+  test("keeps the root's colour scheme with the call and drops the loading colour (B2)", () => {
+    document.documentElement.style.colorScheme = "dark";
+    document.documentElement.style.backgroundColor = "#131314";
+    (getUrlParams as Mock).mockReturnValue({ theme: "light" });
+    renderHook(() => useTheme());
+    expect(document.documentElement.style.colorScheme).toBe("light");
+    expect(document.documentElement.style.backgroundColor).toBe("");
+
+    act(() => {
+      widget!.lazyActions.emit(
+        WidgetApiToWidgetAction.ThemeChange,
+        new CustomEvent(WidgetApiToWidgetAction.ThemeChange, {
+          detail: { data: { name: "dark" } },
+        }),
+      );
+    });
+    expect(document.documentElement.style.colorScheme).toBe("dark");
+  });
+
   test("changes a live widget's appearance and keeps the last valid scale", () => {
     const previous =
       document.documentElement.style.getPropertyValue("--font-scale");

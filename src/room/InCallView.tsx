@@ -1311,15 +1311,25 @@ export const InCallView: FC<InCallViewProps> = ({
 
   // The reconnecting toast cannot be dismissed
   const onDismissReconnectingToast = useCallback(() => {}, []);
+  /*
+   * The scrim exists from the first reconnect on, not before (B2). Mounted
+   * `closed`, it ran its fade-out (`Overlay.module.css`): a full-screen
+   * scrim at full strength fading over 130 ms on every call start, a grey
+   * flash over a light call the moment the call view appeared.
+   */
+  const [scrimMounted, setScrimMounted] = useState(reconnecting);
+  if (reconnecting && !scrimMounted) setScrimMounted(true);
   // We need to use a non-modal toast to avoid trapping focus within the toast.
   // However, a non-modal toast will not render any background overlay on its
   // own, so we must render one manually.
   const reconnectingToast = (
     <>
-      <div
-        className={classNames(overlayStyles.bg, overlayStyles.animate)}
-        data-state={reconnecting ? "open" : "closed"}
-      />
+      {scrimMounted && (
+        <div
+          className={classNames(overlayStyles.bg, overlayStyles.animate)}
+          data-state={reconnecting ? "open" : "closed"}
+        />
+      )}
       <Toast
         onDismiss={onDismissReconnectingToast}
         open={reconnecting}

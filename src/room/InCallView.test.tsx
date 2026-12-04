@@ -28,6 +28,7 @@ import { TooltipProvider } from "@vector-im/compound-web";
 import { RoomContext, useLocalParticipant } from "@livekit/components-react";
 
 import { InCallView } from "./InCallView";
+import overlayStyles from "../Overlay.module.css";
 import {
   mockLivekitRoom,
   mockLocalParticipant,
@@ -111,6 +112,7 @@ beforeEach(() => {
 
 function createInCallView(
   mediaError: ElementCallError | null = null,
+  reconnecting = false,
 ): RenderResult & {
   rtcSession: MockRTCSession;
   retryMedia: ReturnType<typeof vi.fn>;
@@ -161,6 +163,7 @@ function createInCallView(
   const retryMedia = vi.fn();
   Object.assign(vm, {
     mediaError$: new BehaviorSubject(mediaError),
+    reconnecting$: new BehaviorSubject(reconnecting),
     retryMedia,
   });
 
@@ -213,6 +216,20 @@ describe("InCallView", () => {
     it("renders", () => {
       const { container } = createInCallView();
       expect(container).toMatchSnapshot();
+    });
+
+    // B2: mounted "closed", the scrim ran its fade-out on every call start.
+    it("has no reconnecting scrim before the first reconnect", () => {
+      const { container } = createInCallView();
+      expect(container.querySelector(`.${overlayStyles.bg}`)).toBeNull();
+    });
+
+    it("shows the reconnecting scrim while reconnecting", () => {
+      const { container } = createInCallView(null, true);
+      expect(container.querySelector(`.${overlayStyles.bg}`)).toHaveAttribute(
+        "data-state",
+        "open",
+      );
     });
 
     it("shows the actionable in-call encryption error and uses the existing Retry action", () => {
