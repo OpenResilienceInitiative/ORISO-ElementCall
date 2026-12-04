@@ -37,8 +37,12 @@ Please see LICENSE in the repository root for full details.
   justify-content: center;
   gap: var(--cpd-space-4x);
   padding: var(--cpd-space-3x) var(--cpd-space-4x);
-  color: var(--cpd-color-text-critical-primary);
-  background: var(--cpd-color-bg-critical-subtle);
+  /* The error colour with its own text colour. The critical text on the
+     "subtle" critical background was magenta on magenta in the ORISO theme
+     (#b1005e on #de0077, contrast 1.4): nobody could read why the camera
+     was blocked (Frank, 4 Dec, on an iPhone). */
+  color: var(--cpd-color-text-on-solid-primary);
+  background: var(--cpd-color-bg-critical-primary);
   text-align: start;
 }
 

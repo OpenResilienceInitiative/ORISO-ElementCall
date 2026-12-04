@@ -47,3 +47,27 @@ describe("the hang-up button", () => {
     expect(label).toMatch(/clip-path:\s*inset\(50%\)/);
   });
 });
+
+describe("the bar on a phone in full screen", () => {
+  it("keeps thumb-sized buttons although the phone rule shrinks them", () => {
+    // Frank, 4 Dec, on an iPhone: at 40px, 44px from centre to centre, the
+    // hand was hard to hit. Four buttons and the hang-up fit 320px at 48px.
+    const all = rules(toolbar);
+    const compact =
+      all.find(([s]) => s === ".toolbar[data-compact] .button")?.[1] ?? "";
+    expect(compact).toMatch(/inline-size:\s*48px/);
+    expect(compact).toMatch(/block-size:\s*48px/);
+    const bar =
+      all.find(([s]) => s === ".toolbar[data-compact] .bar")?.[1] ?? "";
+    const gap = Number(/gap:\s*(\d+)px/.exec(bar)?.[1]);
+    const [, right, , left] =
+      /padding:\s*(\d+)px (\d+)px (\d+)px (\d+)px/.exec(bar)?.map(Number) ?? [];
+    const hangup = Number(
+      /inline-size:\s*(\d+)px/.exec(
+        all.find(([s]) => s === ".toolbar[data-compact] .hangup")?.[1] ?? "",
+      )?.[1],
+    );
+    const width = left + 4 * 48 + 4 * gap + hangup + right;
+    expect(width).toBeLessThanOrEqual(320 - 2 * 16);
+  });
+});
