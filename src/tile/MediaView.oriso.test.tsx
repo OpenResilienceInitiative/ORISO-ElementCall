@@ -5,8 +5,9 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import {
   type TrackReference,
@@ -65,6 +66,35 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const otherTrack: TrackReference = {
+  ...placeholder,
+  publication: new LocalTrackPublication(
+    Track.Kind.Video,
+    new TrackInfo({ sid: "other", name: "other" }),
+  ),
+};
+
+/** The camera reports its picture's size, as a browser does. */
+function sendPicture(
+  width: number,
+  height: number,
+  event: "resize" | "loadedmetadata" = "resize",
+): void {
+  const video = screen.getByTestId("video") as HTMLVideoElement;
+  Object.defineProperty(video, "videoWidth", {
+    value: width,
+    configurable: true,
+  });
+  Object.defineProperty(video, "videoHeight", {
+    value: height,
+    configurable: true,
+  });
+  fireEvent(video, new Event(event));
+}
+
+const fitOf = (): string | null =>
+  screen.getByTestId("videoTile").getAttribute("data-video-fit");
+
 describe("without an identity, the tile is upstream's", () => {
   it("keeps the Matrix avatar and the plate behind it", () => {
     render(<MediaView {...base} />);
@@ -122,27 +152,207 @@ describe("ORISO call mode", () => {
     expect(screen.getByTestId("oriso-initials")).toHaveTextContent("F");
   });
 
-  it("takes my name out of my own small circle, keeping it for screen readers", () => {
-    render(
-      <OrisoStageContext value={{ ...stage, rectangular: true }}>
-        <MediaView {...base} orisoIdentity={identity} orisoOwn />
-      </OrisoStageContext>,
-    );
-    const tile = screen.getByTestId("videoTile");
-    expect(tile).toHaveAttribute("data-oriso-round", "true");
-    expect(tile).toHaveAttribute("data-oriso-own-circle", "true");
-    expect(screen.getByTestId("name_tag")).toBeInTheDocument();
+  describe("my own small circle", () => {
+    const mine = (
+      props: Partial<ComponentProps<typeof MediaView>> = {},
+    ): void => {
+      render(
+        <OrisoStageContext value={{ ...stage, rectangular: true }}>
+          <MediaView {...base} orisoIdentity={identity} orisoOwn {...props} />
+        </OrisoStageContext>,
+      );
+    };
+
+    it("is marked, and the other person's picture is not", () => {
+      mine();
+      const tile = screen.getByTestId("videoTile");
+      expect(tile).toHaveAttribute("data-oriso-round", "true");
+      expect(tile).toHaveAttribute("data-oriso-own-circle", "true");
+    });
+
+    it("keeps the other person's name on their picture", () => {
+      render(
+        <OrisoStageContext value={{ ...stage, rectangular: true }}>
+          <MediaView {...base} orisoIdentity={identity} />
+        </OrisoStageContext>,
+      );
+      expect(screen.getByTestId("videoTile")).not.toHaveAttribute(
+        "data-oriso-own-circle",
+      );
+    });
+
+    it("keeps my name for assistive technology, my raised hand and my muted microphone", () => {
+      mine({
+        raisedHandTime: new Date(Date.now() - 100_000),
+        nameTagLeadingIcon: (
+          <svg data-testid="mic" data-muted="true" aria-label="Muted" />
+        ),
+      });
+      // The name is in the accessibility tree: found by its text, neither
+      // `hidden` nor `aria-hidden` on it or above it.
+      const name = screen.getByTestId("name_tag");
+      expect(name).toHaveTextContent("ruhiger Fuchs 432");
+      expect(name.closest("[aria-hidden='true'], [hidden]")).toBeNull();
+      // The capsule's hand, with its time, and the microphone are drawn.
+      expect(screen.getByTestId("oriso-hand")).toHaveTextContent("1:40");
+      expect(
+        screen.getByRole("img", { name: "Hand raised for 1:40" }),
+      ).toBeInTheDocument();
+      expect(screen.getByTestId("mic")).toBeInTheDocument();
+    });
+
+    /*
+     * jsdom applies no stylesheet, so what hides what is asserted against the
+     * stylesheet itself (as `OrisoFace.rimCss.test.ts` does).
+     */
+    describe("in the stylesheet", () => {
+      const css = readFileSync("src/tile/MediaView.module.css", "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\s+/g, " ");
+      const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+        .map(([, selector, body]) => ({ selector: selector.trim(), body }))
+        .filter(({ selector }) =>
+          selector.includes('[data-oriso-own-circle="true"]'),
+        );
+      const hides = (body: string): boolean =>
+        /clip-path|display:\s*none|visibility:\s*hidden|(?:inline|block)-size:\s*1px/.test(
+          body,
+        );
+
+      it("hides the name's text only, and keeps it for screen readers", () => {
+        const hidden = rules.filter(({ body }) => hides(body));
+        expect(hidden.map(({ selector }) => selector)).toEqual([
+          '.media.oriso[data-oriso-own-circle="true"] .nameTag > .name',
+        ]);
+        const [{ body }] = hidden;
+        // Visually hidden: still rendered, so still read out.
+        expect(body).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+        expect(body).toMatch(/position:\s*absolute/);
+        expect(body).toMatch(/clip-path:\s*inset\(50%\)/);
+        expect(body).toMatch(/overflow:\s*hidden/);
+        // Really 1px: the capsule's name has minimum sizes of its own.
+        expect(body).toMatch(/[^-]inline-size:\s*1px/);
+        expect(body).toMatch(/[^-]block-size:\s*1px/);
+        expect(body).toMatch(/min-inline-size:\s*0/);
+        expect(body).toMatch(/min-block-size:\s*0/);
+      });
+
+      it("drops the capsule only when it has nothing left to show", () => {
+        const bare = rules.filter(({ body }) =>
+          /background:\s*none/.test(body),
+        );
+        expect(bare).toHaveLength(1);
+        expect(bare[0].selector).toContain(
+          ':not(:has(.orisoHand, svg[data-muted="true"], .errorIcon))',
+        );
+      });
+    });
   });
 
-  it("keeps the other person's name on their picture", () => {
-    render(
+  describe("an upright smartphone camera on the video stage", () => {
+    const stageTile = (
+      props: Partial<ComponentProps<typeof MediaView>> = {},
+    ): React.ReactNode => (
       <OrisoStageContext value={{ ...stage, rectangular: true }}>
-        <MediaView {...base} orisoIdentity={identity} />
-      </OrisoStageContext>,
+        <MediaView
+          {...base}
+          orisoIdentity={identity}
+          targetWidth={1600}
+          targetHeight={900}
+          {...props}
+        />
+      </OrisoStageContext>
     );
-    expect(screen.getByTestId("videoTile")).not.toHaveAttribute(
-      "data-oriso-own-circle",
-    );
+
+    it("is shown whole instead of cropped to a forehead", () => {
+      render(stageTile());
+      expect(fitOf()).toBe("cover");
+      sendPicture(720, 1280);
+      expect(fitOf()).toBe("contain");
+      expect(screen.getByTestId("oriso-video")).toHaveAttribute(
+        "data-fit",
+        "contain",
+      );
+    });
+
+    it("is read from the first frame's metadata too", () => {
+      render(stageTile());
+      sendPicture(720, 1280, "loadedmetadata");
+      expect(fitOf()).toBe("contain");
+    });
+
+    it("follows a phone turned mid-call", () => {
+      render(stageTile());
+      sendPicture(720, 1280);
+      expect(fitOf()).toBe("contain");
+      sendPicture(1280, 720);
+      expect(fitOf()).toBe("cover");
+    });
+
+    it("leaves a laptop camera cropped, in a landscape tile and on a phone", () => {
+      const { rerender } = render(stageTile());
+      sendPicture(1280, 720);
+      expect(fitOf()).toBe("cover");
+      // The tall tile of a phone's screen: cropping keeps under a third of
+      // the laptop's picture, and it is cropped all the same.
+      rerender(stageTile({ targetWidth: 390, targetHeight: 700 }));
+      expect(fitOf()).toBe("cover");
+    });
+
+    it("stays cropped in my own circle", () => {
+      render(
+        stageTile({ orisoOwn: true, targetWidth: 300, targetHeight: 170 }),
+      );
+      expect(screen.getByTestId("videoTile")).toHaveAttribute(
+        "data-oriso-round",
+        "true",
+      );
+      sendPicture(720, 1280);
+      expect(fitOf()).toBe("cover");
+    });
+
+    it("stays cropped in a round form beside a shared screen", () => {
+      render(
+        <OrisoStageContext value={{ ...stage, rectangular: true, round: true }}>
+          <MediaView
+            {...base}
+            orisoIdentity={identity}
+            targetWidth={300}
+            targetHeight={170}
+          />
+        </OrisoStageContext>,
+      );
+      sendPicture(720, 1280);
+      expect(fitOf()).toBe("cover");
+    });
+
+    it("stays cropped in a form off the video stage", () => {
+      render(
+        <MediaView
+          {...base}
+          orisoIdentity={FOX}
+          targetWidth={1600}
+          targetHeight={900}
+        />,
+      );
+      sendPicture(720, 1280);
+      expect(fitOf()).toBe("cover");
+    });
+
+    it("forgets the shape when the track changes", () => {
+      const { rerender } = render(stageTile());
+      sendPicture(720, 1280);
+      expect(fitOf()).toBe("contain");
+      rerender(stageTile({ video: otherTrack }));
+      expect(fitOf()).toBe("cover");
+    });
+
+    it("leaves upstream's tile exactly as it was asked for", () => {
+      render(<MediaView {...base} targetWidth={1600} targetHeight={900} />);
+      sendPicture(720, 1280);
+      sendPicture(720, 1280, "loadedmetadata");
+      expect(fitOf()).toBe("cover");
+    });
   });
 
   it("rings whoever speaks on a rectangular tile, which has no halo", () => {

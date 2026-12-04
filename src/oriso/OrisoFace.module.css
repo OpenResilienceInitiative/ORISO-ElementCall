@@ -55,9 +55,6 @@ Please see LICENSE in the repository root for full details.
 
 .video[data-fit="contain"] video {
   object-fit: contain;
-  /* An upright phone shown whole in a landscape stage (`videoFit.ts`): the
-     bars beside it are the tile's video backdrop, not the form's colour. */
-  background-color: var(--video-tile-background);
 }
 
 /* The body of the form: a highlight from the upper left and a wash from the

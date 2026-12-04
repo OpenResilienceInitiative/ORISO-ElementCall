@@ -7,14 +7,7 @@ Please see LICENSE in the repository root for full details.
 
 import { type TrackReferenceOrPlaceholder } from "@livekit/components-core";
 import { animated } from "@react-spring/web";
-import {
-  type FC,
-  type ComponentProps,
-  type ReactNode,
-  type SyntheticEvent,
-  useCallback,
-  useState,
-} from "react";
+import { type FC, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import classNames from "classnames";
 import { VideoTrack } from "@livekit/components-react";
@@ -38,7 +31,7 @@ import { useOrisoStage } from "../oriso/useOrisoIdentities";
 import { type OrisoIdentity } from "../oriso/identity";
 import { splitName, type TileShape } from "../oriso/shape";
 import { HALO_ROOM_MAX_SHARE, shapelessFaceSide } from "../oriso/halo";
-import { readableVideoFit, type Size } from "../oriso/videoFit";
+import { useReadableVideoFit } from "../oriso/useReadableVideoFit";
 
 interface Props extends ComponentProps<typeof animated.div> {
   className?: string;
@@ -200,28 +193,16 @@ export const MediaView: FC<Props> = ({
 
   const hasVideo = video?.publication !== undefined;
 
-  /*
-   * An upright smartphone sends a tall picture. Cropped into a landscape
-   * stage it shows a forehead and a nose, so a picture whose shape is far
-   * from the tile's is shown whole instead (`readableVideoFit`). The size
-   * comes from the <video> itself and follows a phone turned mid-call.
-   * Round forms (my circle, the Einzelgespräch's halves) are a shape of the
-   * design and keep cropping.
-   */
-  const [videoSize, setVideoSize] = useState<Size | undefined>(undefined);
-  const onVideoSize = useCallback((event: SyntheticEvent<HTMLVideoElement>) => {
-    const { videoWidth: width, videoHeight: height } = event.currentTarget;
-    setVideoSize((was) =>
-      was?.width === width && was.height === height ? was : { width, height },
-    );
-  }, []);
-  const shownVideoFit =
-    orisoIdentity === undefined || (orisoRectangular && !orisoRound)
-      ? readableVideoFit(videoFit, videoSize, {
-          width: targetWidth,
-          height: targetHeight,
-        })
-      : videoFit;
+  // An upright phone on the ORISO video stage is shown whole rather than
+  // cropped to a forehead (`useReadableVideoFit`). Round forms (my circle,
+  // the Einzelgespräch's halves) are a shape of the design and keep
+  // cropping; upstream's tile keeps the fit it was asked for.
+  const { fit: shownVideoFit, onVideoSize } = useReadableVideoFit({
+    requested: videoFit,
+    enabled: orisoRectangular === true && !orisoRound,
+    tile: { width: targetWidth, height: targetHeight },
+    track: video?.publication,
+  });
 
   /*
    * Which half of a shared box this tile actually owns.
@@ -374,8 +355,9 @@ export const MediaView: FC<Props> = ({
       data-oriso={orisoIdentity === undefined ? undefined : "true"}
       data-oriso-rectangular={orisoRectangular ? "true" : undefined}
       data-oriso-round={orisoRound ? "true" : undefined}
-      // My own picture as the small circle: its name capsule would cover my
-      // face, so the name is kept for screen readers only (MediaView.module.css).
+      // My own picture as the small circle: my name would cover my face, so
+      // its text is kept for screen readers only; the raised hand, the muted
+      // microphone and the warning stay on the circle (MediaView.module.css).
       data-oriso-own-circle={orisoRound && orisoOwn ? "true" : undefined}
       data-oriso-speaking={orisoSpeaking ? "true" : undefined}
       data-oriso-half={orisoFocusShift === undefined ? undefined : "true"}
@@ -409,8 +391,6 @@ export const MediaView: FC<Props> = ({
               tabIndex={-1}
               disablePictureInPicture
               style={{ display: video && videoEnabled ? "block" : "none" }}
-              onLoadedMetadata={onVideoSize}
-              onResize={onVideoSize}
               data-testid="video"
             />
           )}

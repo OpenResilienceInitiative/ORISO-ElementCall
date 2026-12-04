@@ -6,7 +6,7 @@ Please see LICENSE in the repository root for full details.
 */
 
 import { describe, expect, it, test } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { axe } from "vitest-axe";
 import { TooltipProvider } from "@vector-im/compound-web";
 import {
@@ -72,51 +72,6 @@ describe("MediaView", () => {
         screen.getByRole("img", { name: "@alice:example.com" }),
       ).toBeVisible();
       expect(screen.queryByTestId("video")).toBe(null);
-    });
-  });
-
-  describe("an upright smartphone camera", () => {
-    function sendPicture(width: number, height: number): void {
-      const video = screen.getByTestId("video") as HTMLVideoElement;
-      Object.defineProperty(video, "videoWidth", { value: width });
-      Object.defineProperty(video, "videoHeight", { value: height });
-      fireEvent(video, new Event("resize"));
-    }
-
-    test("is shown whole in a landscape tile instead of cropped", () => {
-      render(
-        <MediaView
-          {...baseProps}
-          videoFit="cover"
-          targetWidth={1600}
-          targetHeight={900}
-        />,
-      );
-      expect(screen.getByTestId("videoTile")).toHaveAttribute(
-        "data-video-fit",
-        "cover",
-      );
-      sendPicture(720, 1280);
-      expect(screen.getByTestId("videoTile")).toHaveAttribute(
-        "data-video-fit",
-        "contain",
-      );
-    });
-
-    test("a laptop camera in the same tile stays cropped", () => {
-      render(
-        <MediaView
-          {...baseProps}
-          videoFit="cover"
-          targetWidth={1600}
-          targetHeight={900}
-        />,
-      );
-      sendPicture(1280, 720);
-      expect(screen.getByTestId("videoTile")).toHaveAttribute(
-        "data-video-fit",
-        "cover",
-      );
     });
   });
 

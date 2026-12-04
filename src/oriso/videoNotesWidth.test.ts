@@ -29,12 +29,12 @@ describe("videoNotesWidth", () => {
     expect(videoNotesWidth(2560)).toBe(VIDEO_NOTES_MAX_WIDTH);
   });
 
-  it("leaves the stage at least ~70% of the window", () => {
+  it("takes at most 28% of a desktop window, and under 44% of a narrow one", () => {
     for (const width of [720, 900, 1280, 1440, 1920]) {
       expect(videoNotesWidth(width) / width).toBeLessThanOrEqual(0.44);
     }
     for (const width of [1100, 1440, 1920]) {
-      expect(videoNotesWidth(width) / width).toBeLessThanOrEqual(0.3);
+      expect(videoNotesWidth(width) / width).toBeLessThanOrEqual(0.285);
     }
   });
 });
