@@ -1259,6 +1259,31 @@ describe("the call, in the ORISO design", () => {
     localStorage.removeItem("oriso-call-view-group");
   });
 
+  it("switches the view of a video Gesprächskreis of three, cameras on (live circle)", async () => {
+    localStorage.removeItem("oriso-call-view-circle");
+    const { container } = createInCallView({
+      crowd: true,
+      callIntent: "video",
+      callType: "circle",
+      cameraOn: true,
+    });
+    const rail = await openViewRail();
+    for (const view of ["felder", "kacheln", "hain", "kreis"]) {
+      fireEvent.click(rail.querySelector(`[data-view="${view}"]`)!);
+      expect(
+        rail
+          .querySelector('[role="radio"][aria-checked="true"]')
+          ?.getAttribute("data-view"),
+      ).toBe(view);
+      expect(
+        container.querySelector(
+          `[data-testid="oriso-grove"][data-view="${view}"]`,
+        ),
+      ).toBeTruthy();
+    }
+    localStorage.removeItem("oriso-call-view-circle");
+  });
+
   it("puts the Kacheln's pager with the head count above the bar (#2233)", async () => {
     localStorage.setItem("oriso-call-view-group", "kacheln");
     createInCallView({ crowd: true, callType: "group" });
