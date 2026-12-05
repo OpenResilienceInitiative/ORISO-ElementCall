@@ -148,7 +148,11 @@ import {
   stagePlan,
 } from "../../oriso/stageViews.ts";
 import { cameraOnInOneOnOne$ } from "../../oriso/oneOnOneCamera.ts";
-import { oneOnOnePeople, waitingAlone } from "../../oriso/oneOnOnePeople.ts";
+import {
+  oneOnOnePeople,
+  peopleCount,
+  waitingAlone,
+} from "../../oriso/oneOnOnePeople.ts";
 
 const logger = rootLogger.getChild("[CallViewModel]");
 //TODO
@@ -1352,8 +1356,13 @@ export function createCallViewModel$(
    * the other one included (Frank, 1 Dec 2026).
    */
   const orisoPeople$ = mediaItems$.pipe(
-    map(
-      (mediaItems) => mediaItems.filter((m) => m instanceof UserMedia).length,
+    map((mediaItems) =>
+      // People as the 1:1 counts them: my own second device is still me.
+      peopleCount(
+        mediaItems
+          .filter((m): m is UserMedia => m instanceof UserMedia)
+          .map((m) => m.vm),
+      ),
     ),
     distinctUntilChanged(),
   );
