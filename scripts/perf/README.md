@@ -52,6 +52,7 @@ node scripts/perf/page-bench.mjs --media a.html b.html
 | `--profile`                                 |                         | write a JS CPU profile of one extra window; top functions go into the JSON                                                                                                                                                                                                      |
 | `--screenshot`                              |                         | the CUT's screen after the windows                                                                                                                                                                                                                                              |
 | `--record`                                  |                         | a video of the CUT's screen for the whole run, into this directory (evidence only: recording costs CPU)                                                                                                                                                                         |
+| `--share`                                   | off                     | Peer 1 shares a synthetic 1280x720 slide; it reaches the CUT at a few fps, since screen-share encoding favours detail over motion                                                                                                                                               |
 
 ## What is measured (all for the CUT)
 

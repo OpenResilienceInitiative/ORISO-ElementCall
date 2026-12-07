@@ -63,6 +63,8 @@ const { values: o } = parseArgs({
     // A video of the CUT's screen for the whole run, into this directory.
     // Evidence only: recording costs CPU, so its numbers are not comparable.
     record: { type: "string" },
+    // Peer 1 shares a synthetic 1280x720 slide (contributed by B11).
+    share: { type: "boolean", default: false },
     filmstrip: { type: "string" },
     stack: { type: "boolean", default: false },
     label: { type: "string", default: "" },
@@ -224,6 +226,56 @@ async function newClient(browser, { cut, name }) {
       setInterval(hide, 500);
     }, CUT_NAME);
   }
+  if (!cut && name === "Peer 1" && o.share)
+    // A slide with growing bars and a moving cursor, so the encoder has
+    // work every frame.
+    await context.addInitScript(() => {
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const c = document.createElement("canvas");
+        c.width = 1280;
+        c.height = 720;
+        const x = c.getContext("2d");
+        let f = 0;
+        const rows = [
+          "Montag",
+          "Dienstag",
+          "Mittwoch",
+          "Donnerstag",
+          "Freitag",
+        ];
+        const colours = ["#62937A", "#E9C3C0", "#E2C46B", "#C8D7E6", "#5E8C6A"];
+        const paint = () => {
+          x.fillStyle = "#fbfaf8";
+          x.fillRect(0, 0, 1280, 720);
+          x.fillStyle = "#2f5d50";
+          x.fillRect(0, 0, 1280, 96);
+          x.fillStyle = "#fff";
+          x.font = "600 44px sans-serif";
+          x.fillText("Wochenplan", 56, 64);
+          x.font = "30px sans-serif";
+          rows.forEach((r, i) => {
+            x.fillStyle = "#2d2c28";
+            x.fillText(r, 72, 190 + i * 96);
+            x.fillStyle = colours[i];
+            x.fillRect(400, 160 + i * 96, 220 + ((i * 173 + f * 4) % 480), 44);
+          });
+          x.fillStyle = "#a5000a";
+          x.beginPath();
+          x.arc(
+            640 + 400 * Math.sin(f / 40),
+            420 + 180 * Math.cos(f / 55),
+            10,
+            0,
+            7,
+          );
+          x.fill();
+          f++;
+          requestAnimationFrame(paint);
+        };
+        paint();
+        return c.captureStream(30);
+      };
+    });
   const page = await context.newPage();
   page.on("pageerror", (e) => log(`${name} pageerror: ${e.message}`));
   if (process.env.PERF_DEBUG)
@@ -641,6 +693,14 @@ try {
   log(
     `in the call: ${live} remote videos live; pinned; warming up ${warmupSec}s`,
   );
+  if (o.share) {
+    await peers[0].page
+      .getByRole("button", { name: /share screen|bildschirm teilen/i })
+      .first()
+      .click({ timeout: 15_000 });
+    log("Peer 1 shares its screen");
+    await sleep(5000);
+  }
   await sleep(warmupSec * 1000);
 
   const cdp = await cut.context.newCDPSession(cut.page);
