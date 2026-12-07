@@ -494,9 +494,23 @@ function validity(k) {
       reasons.push(
         `only ${live}/${present - 1} remote videos at >=${minRx} fps`,
       );
-    const top = Math.max(0, ...k.webrtc.send.layers.map((l) => l.fps));
-    if (top < Number(o["cut-fps"]) * 0.8)
-      reasons.push(`own video sent at ${top} of ${o["cut-fps"]} fps`);
+    // The highest layer the SFU still asks for, against that layer's own
+    // frame rate: the app's 180p and 360p simulcast layers run at 20 fps, and
+    // views with small tiles (the Kreis) never ask for the 720p one.
+    const height = (l) => Number(l.size?.split("x")[1] ?? 0);
+    const sending = k.webrtc.send.layers.filter((l) => l.fps > 0);
+    const top = sending.reduce((a, l) => (height(l) > height(a) ? l : a), {
+      fps: 0,
+      size: null,
+    });
+    const want =
+      height(top) >= 540
+        ? Number(o["cut-fps"])
+        : Math.min(20, Number(o["cut-fps"]));
+    if (top.fps < want * 0.8)
+      reasons.push(
+        `own video sent at ${top.fps} of ${want} fps (${top.size ?? "no layer"})`,
+      );
   }
   return reasons;
 }
