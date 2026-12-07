@@ -137,9 +137,28 @@ export interface ConfigOptions {
   matrix_rtc_session?: {
     /**
      * How long (in milliseconds) to wait before rotating end-to-end media encryption keys
-     * when someone leaves a call.
+     * when someone leaves a call. Only the legacy room-event key transport reads it.
+     *
+     * With to-device keys (always used here) it is the fallback for
+     * `use_key_delay_ms`, which is what this setting was meant to control.
      */
     wait_for_key_rotation_ms?: number;
+
+    /**
+     * How long (in milliseconds) a new media key is distributed before this
+     * client starts encrypting with it. If a key takes longer than this to
+     * reach the others, they see frozen video from this client until it
+     * arrives. Defaults to `wait_for_key_rotation_ms`, then to the SDK's 1000.
+     */
+    use_key_delay_ms?: number;
+
+    /**
+     * How old (in milliseconds) the current media key may be and still be
+     * shared with somebody who joins, instead of rotating everybody's key.
+     * Rotating on join costs to-device messages for every pair of members
+     * and a `use_key_delay_ms` wait. The SDK default is 10000.
+     */
+    key_rotation_grace_period_ms?: number;
 
     /**
      * The duration (in milliseconds) after the most recent keep-alive (delayed leave event restart)

@@ -145,6 +145,52 @@ describe("LocalMembership", () => {
       );
     });
 
+    it("passes the media key timings the to-device key manager reads", () => {
+      const session = (): MatrixRTCSession =>
+        vi.mocked({
+          room: { roomId: "roomId", client: {} },
+          memberships: [],
+          getFocusInUse: vi.fn(),
+          joinRoomSession: vi.fn(),
+        }) as unknown as MatrixRTCSession;
+      const transport = {
+        livekit_alias: "roomId",
+        livekit_service_url: "http://my-well-known-service-url.com",
+        type: "livekit" as const,
+      };
+      const options = { encryptMedia: true, matrixRTCMode: MATRIX_RTC_MODE };
+
+      // The existing setting alone: it must reach useKeyDelay, which is the
+      // one RTCEncryptionManager reads (makeKeyDelay is ignored there).
+      mockConfig({ matrix_rtc_session: { wait_for_key_rotation_ms: 3000 } });
+      const legacyOnly = session();
+      enterRTCSession(legacyOnly, transport, options);
+      expect(legacyOnly.joinRoomSession).toHaveBeenLastCalledWith(
+        expect.anything(),
+        undefined,
+        expect.objectContaining({ makeKeyDelay: 3000, useKeyDelay: 3000 }),
+      );
+
+      // Explicit settings win.
+      mockConfig({
+        matrix_rtc_session: {
+          wait_for_key_rotation_ms: 3000,
+          use_key_delay_ms: 2500,
+          key_rotation_grace_period_ms: 60000,
+        },
+      });
+      const explicit = session();
+      enterRTCSession(explicit, transport, options);
+      expect(explicit.joinRoomSession).toHaveBeenLastCalledWith(
+        expect.anything(),
+        undefined,
+        expect.objectContaining({
+          useKeyDelay: 2500,
+          keyRotationGracePeriodMs: 60000,
+        }),
+      );
+    });
+
     it("It should not fail with configuration error if homeserver config has livekit url but not fallback", () => {
       mockConfig({});
       vi.spyOn(AutoDiscovery, "getRawClientConfig").mockResolvedValue({
