@@ -60,6 +60,9 @@ const { values: o } = parseArgs({
     "backend-cpus": { type: "string" },
     profile: { type: "string" },
     screenshot: { type: "string" },
+    // A video of the CUT's screen for the whole run, into this directory.
+    // Evidence only: recording costs CPU, so its numbers are not comparable.
+    record: { type: "string" },
     filmstrip: { type: "string" },
     stack: { type: "boolean", default: false },
     label: { type: "string", default: "" },
@@ -161,6 +164,14 @@ async function newClient(browser, { cut, name }) {
     reducedMotion: cut ? "no-preference" : "reduce",
     permissions: ["camera", "microphone", "clipboard-read", "clipboard-write"],
     ignoreHTTPSErrors: true,
+    ...(cut && o.record
+      ? {
+          recordVideo: {
+            dir: o.record,
+            size: { width: Number(o.width), height: Number(o.height) },
+          },
+        }
+      : {}),
   });
   if (cut) {
     await context.addInitScript((names) => {

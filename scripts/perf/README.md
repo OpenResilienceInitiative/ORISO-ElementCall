@@ -51,6 +51,7 @@ node scripts/perf/page-bench.mjs --media a.html b.html
 | `--late-joins`                              | `0`                     | the call runs one person short; after the windows a fresh person (new device, new keys) joins N times and leaves again. From their click on "Join": seconds until the CUT shows their first decrypted frame, and until they show the CUT's (`lateJoins`, not part of the score) |
 | `--profile`                                 |                         | write a JS CPU profile of one extra window; top functions go into the JSON                                                                                                                                                                                                      |
 | `--screenshot`                              |                         | the CUT's screen after the windows                                                                                                                                                                                                                                              |
+| `--record`                                  |                         | a video of the CUT's screen for the whole run, into this directory (evidence only: recording costs CPU)                                                                                                                                                                         |
 
 ## What is measured (all for the CUT)
 
