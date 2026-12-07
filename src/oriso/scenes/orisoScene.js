@@ -754,6 +754,7 @@ class OrisoScene extends HTMLElement {
     this.po && this.po.disconnect();
     document.removeEventListener("visibilitychange", this.onVis);
     REDUCED && REDUCED.removeEventListener("change", this.onMotion);
+    clearTimeout(this.resizeTimer);
     this.stopClock();
   }
 
@@ -790,17 +791,22 @@ class OrisoScene extends HTMLElement {
   }
 
   inputs() {
-    const forced = this.getAttribute("lod");
-    const int = this.getAttribute("intensity");
+    // 0-3, or null for anything else (absent, "auto", not a number).
+    const level = (name) => {
+      const v = this.getAttribute(name);
+      const n = v === null || v === "" ? NaN : Number(v);
+      return Number.isFinite(n)
+        ? Math.max(0, Math.min(3, Math.round(n)))
+        : null;
+    };
+    const forced = level("lod");
+    const int = level("intensity");
     return {
-      forced:
-        forced !== null && forced !== "auto"
-          ? Math.max(0, Math.min(3, Number(forced)))
-          : null,
+      forced,
       people: Number(this.getAttribute("people") || 0),
       layout: this.getAttribute("layout") || "kreis",
       device: this.getAttribute("device") || "desktop",
-      intensity: int === null ? 3 : Math.max(0, Math.min(3, Number(int))),
+      intensity: int === null ? 3 : int,
       cores: navigator.hardwareConcurrency || 8,
       softwareGpu: drawsWithoutGpu() || this.hasAttribute("no-gpu"),
       stepCap: this.stepCap,
@@ -822,6 +828,9 @@ class OrisoScene extends HTMLElement {
 
   // Paint the still parts once for this size.
   build() {
+    // A resize that lands just before the stage goes away must not start a
+    // clock on a detached element.
+    if (!this.isConnected) return;
     const t0 = performance.now();
     const r = this.getBoundingClientRect();
     const w = Math.max(1, Math.round(r.width)),
@@ -1042,7 +1051,7 @@ class OrisoScene extends HTMLElement {
       };
     });
     const key = poses
-      .map((p) => `${p.x},${p.y},${p.o},${p.r},${p.s}`)
+      .map((p) => `${p.x},${p.y},${p.o},${p.r},${p.s},${p.sx}`)
       .join(";");
     if (key === F.key) return false;
     F.key = key;

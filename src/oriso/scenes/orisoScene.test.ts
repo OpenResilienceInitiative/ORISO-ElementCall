@@ -117,6 +117,12 @@ describe("how lively the backdrop may be", () => {
     expect(el.lod).toBe(1);
   });
 
+  it("treats a level that is not a number as no setting", () => {
+    expect(levelFor({ people: "2", layout: "kreis", lod: "x" })).toBe(3);
+    expect(levelFor({ people: "2", layout: "kreis", intensity: "x" })).toBe(3);
+    expect(levelFor({ people: "2", layout: "kreis", lod: "0" })).toBe(0);
+  });
+
   it("says why it chose its level", () => {
     const el = make({ people: "5", layout: "kacheln" });
     let reasons: string[] = [];
