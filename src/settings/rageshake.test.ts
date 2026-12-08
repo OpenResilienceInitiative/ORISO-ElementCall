@@ -32,3 +32,17 @@ it("Logger should not crash if JSON.stringify fails", async () => {
     ),
   ).not.toThrow();
 });
+
+it("Logger should record unhandled promise rejections", async () => {
+  await initRageshake();
+
+  window.dispatchEvent(
+    Object.assign(new Event("unhandledrejection"), {
+      reason: new Error("nobody caught me"),
+    }),
+  );
+
+  expect(global.mx_rage_logger.peekLogs()).toContain(
+    "Unhandled promise rejection: Error: nobody caught me",
+  );
+});
