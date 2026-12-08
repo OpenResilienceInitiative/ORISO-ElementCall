@@ -10,7 +10,7 @@ Please see LICENSE in the repository root for full details.
  * 408a38a7: "When starting muted, have to click twice to unmute in call").
  *
  * The real mute state and the real publisher, on a local participant that
- * does what LiveKit 2.16.1's `setTrackEnabled` does: an existing publication
+ * does what LiveKit's `setTrackEnabled` does (2.16.1 to 2.26.2): an existing publication
  * is unmuted, a missing one is created and published, and
  * `isMicrophoneEnabled` / `isCameraEnabled` read the publication.
  */
