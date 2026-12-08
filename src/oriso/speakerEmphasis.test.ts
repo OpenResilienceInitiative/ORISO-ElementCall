@@ -200,6 +200,59 @@ describe("stepEmphasis", () => {
   });
 });
 
+describe("stepEmphasis, holding before settling", () => {
+  const HOLD: EmphasisParams = { ...P, decayMs: 6000, settleMs: 1000 };
+
+  it("keeps a recent speaker's size, then settles in settleMs", () => {
+    const [held, settled] = playAt(say("a", 0, 3000), ABC, [8300, 8500], HOLD);
+    // The run ends at 3.4 s (3 s plus the gap); held for 6 - 1 = 5 s.
+    expect(held.people.get("a")).toMatchObject({ level: 1, scale: 1.3 });
+    expect(settled.people.get("a")).toMatchObject({
+      level: HOLD.afterglow,
+      durationMs: HOLD.settleMs,
+    });
+  });
+
+  it("asks to be woken when the hold is over", () => {
+    const frames = replayEmphasis(say("a", 0, 3000), ABC, HOLD);
+    expect(frames.map((f) => f.at)).toContain(3400 + 5000);
+  });
+
+  it("does not hold somebody a third speaker pushes out", () => {
+    const events = [
+      ...say("a", 0, 3000),
+      ...say("b", 3500, 7000),
+      ...say("c", 8000, 12000),
+    ];
+    const [f] = playAt(events, ABC, [9100], HOLD);
+    expect(f.people.get("a")).toMatchObject({
+      level: 0,
+      durationMs: HOLD.releaseMs,
+    });
+  });
+
+  it("stops holding when the speaker speaks again", () => {
+    const events = [...say("a", 0, 3000), ...say("a", 5000, 8000)];
+    const [f] = playAt(events, ABC, [9000], HOLD);
+    expect(f.people.get("a")?.level).toBe(1);
+  });
+
+  it("animates far less of the time than a slow glide", () => {
+    const ids = scriptIds(4);
+    const events = conversationScript(4, 5 * 60_000);
+    const busy = (params: EmphasisParams): number => {
+      let sum = 0;
+      for (const { frame } of replayEmphasis(events, ids, params))
+        for (const e of frame.people.values())
+          if (e.level > 0 && e.durationMs === params.decayMs) sum++;
+      return sum;
+    };
+    // With a hold, nothing ever runs for the whole decay.
+    expect(busy(HOLD)).toBe(0);
+    expect(busy({ ...HOLD, settleMs: HOLD.decayMs })).toBeGreaterThan(0);
+  });
+});
+
 describe("a scripted group conversation (B15 KPI)", () => {
   for (const count of [4, 6]) {
     it(`re-lays out far less often with ${count} people`, () => {

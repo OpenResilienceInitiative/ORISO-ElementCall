@@ -44,6 +44,17 @@ export interface EmphasisParams {
   /** How long a recent speaker takes to settle back, in ms. */
   decayMs: number;
   /**
+   * How much of `decayMs` is actual shrinking, in ms; the rest is holding
+   * still. Equal to `decayMs`: one slow glide. Shorter: the form keeps its
+   * size, then settles in `settleMs`.
+   *
+   * Without a GPU the compositor draws every frame of a running `scale`
+   * transition on the CPU. With a six-second glide a remembered speaker was
+   * shrinking most of the time, which cost about 12 % of a core in the B6
+   * rig (B15); holding costs nothing, and looks much the same.
+   */
+  settleMs: number;
+  /**
    * How many people the stage remembers, the one speaking included. With 2,
    * a third speaker pushes out whoever spoke two turns ago.
    */
@@ -72,6 +83,7 @@ export const EMPHASIS_DEFAULTS: EmphasisParams = {
   growDelayMs: 1000,
   growFactor: 1.3,
   decayMs: 6000,
+  settleMs: 6000,
   memoryDepth: 2,
   afterglow: 0.4,
   gapMs: 400,
@@ -113,6 +125,8 @@ interface Person {
   /** The level last handed out, to tell growing from shrinking. */
   level: number;
   durationMs: number;
+  /** Since when a smaller size is wanted but held, null when none is. */
+  shrinkSince: number | null;
 }
 
 export interface EmphasisState {
@@ -209,27 +223,42 @@ export function stepEmphasis(
       silentSince,
       level: before?.level ?? 0,
       durationMs: before?.durationMs ?? params.growMs,
+      shrinkSince: before?.shrinkSince ?? null,
     });
   }
+  const hold = Math.max(0, params.decayMs - params.settleMs);
+  const settle = Math.min(params.decayMs, params.settleMs);
 
   const out = new Map<string, Emphasis>();
   for (const [id, person] of people) {
     const rank = memory.indexOf(id);
-    const level =
+    const target =
       pinned.has(id) || holding.includes(id)
         ? 1
         : rank < 0
           ? 0
           : (params.afterglow * (depth - rank)) / depth;
-    const durationMs =
-      level > person.level
-        ? params.growMs
-        : level < person.level
-          ? level === 0 && evicted.has(id)
-            ? params.releaseMs
-            : params.decayMs
-          : person.durationMs;
-    people.set(id, { ...person, level, durationMs });
+    let level = target;
+    let durationMs = person.durationMs;
+    let shrinkSince: number | null = null;
+    if (target > person.level) durationMs = params.growMs;
+    else if (target < person.level) {
+      if (evicted.has(id)) {
+        // Pushed out of the memory by a new speaker: no holding on.
+        durationMs = params.releaseMs;
+      } else {
+        // A recent speaker settling back: hold, then shrink.
+        shrinkSince = person.shrinkSince ?? now;
+        if (now - shrinkSince < hold) {
+          level = person.level;
+          wake(shrinkSince + hold);
+        } else {
+          shrinkSince = null;
+          durationMs = settle;
+        }
+      }
+    }
+    people.set(id, { ...person, level, durationMs, shrinkSince });
     out.set(id, {
       lit: person.runStart !== null,
       level,
