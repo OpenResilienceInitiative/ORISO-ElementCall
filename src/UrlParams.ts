@@ -744,7 +744,15 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     "intent:",
     intent,
     "\nproperties:",
-    redact(properties, "password", "posthogUserId"),
+    // The counselling topic and a person's display name are personal data
+    // and do not help debugging; rageshakes can leave the device.
+    redact(
+      properties,
+      "password",
+      "posthogUserId",
+      "orisoTopic",
+      "displayName",
+    ),
     "configuration:",
     configuration,
     "intentAndPlatformDerivedConfiguration:",
