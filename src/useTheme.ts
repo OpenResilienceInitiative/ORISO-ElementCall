@@ -87,7 +87,7 @@ export const useTheme = (): CallAppearance => {
       document.body.classList.add(themeString);
       previousTheme.current = themeString;
     }
-    // index.html named the first scheme for the canvas (B2); keep the root
+    // index.html named the first scheme for the canvas (#237); keep the root
     // with the call when the host switches it live. The body paints the
     // call's background from here on, so the loading colour goes.
     document.documentElement.style.colorScheme = scheme;

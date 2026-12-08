@@ -44,6 +44,10 @@ describe("useTheme", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    // The scheme and loading colour on the root (#237) must not leak into
+    // the next test.
+    document.documentElement.style.removeProperty("color-scheme");
+    document.documentElement.style.removeProperty("background-color");
   });
 
   describe.each([
@@ -121,7 +125,7 @@ describe("useTheme", () => {
     },
   );
 
-  test("keeps the root's colour scheme with the call and drops the loading colour (B2)", () => {
+  test("keeps the root's colour scheme with the call and drops the loading colour (#237)", () => {
     document.documentElement.style.colorScheme = "dark";
     document.documentElement.style.backgroundColor = "#131314";
     (getUrlParams as Mock).mockReturnValue({ theme: "light" });

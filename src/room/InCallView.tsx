@@ -1312,7 +1312,7 @@ export const InCallView: FC<InCallViewProps> = ({
   // The reconnecting toast cannot be dismissed
   const onDismissReconnectingToast = useCallback(() => {}, []);
   /*
-   * The scrim exists from the first reconnect on, not before (B2). Mounted
+   * The scrim exists from the first reconnect on, not before (#237). Mounted
    * `closed`, it ran its fade-out (`Overlay.module.css`): a full-screen
    * scrim at full strength fading over 130 ms on every call start, a grey
    * flash over a light call the moment the call view appeared.

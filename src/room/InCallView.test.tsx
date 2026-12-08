@@ -218,7 +218,7 @@ describe("InCallView", () => {
       expect(container).toMatchSnapshot();
     });
 
-    // B2: mounted "closed", the scrim ran its fade-out on every call start.
+    // #237: mounted "closed", the scrim ran its fade-out on every call start.
     it("has no reconnecting scrim before the first reconnect", () => {
       const { container } = createInCallView();
       expect(container.querySelector(`.${overlayStyles.bg}`)).toBeNull();

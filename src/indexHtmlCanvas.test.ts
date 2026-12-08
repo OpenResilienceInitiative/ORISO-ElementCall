@@ -11,7 +11,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 /*
- * B2: index.html paints the call's canvas before any stylesheet or script
+ * #237: index.html paints the call's canvas before any stylesheet or script
  * of the app has loaded, so a dark call no longer opens on a white page.
  * Its two colours are copies of `--cpd-color-bg-canvas-default`; this keeps
  * them equal to the theme, and runs the inline script as the page would.
