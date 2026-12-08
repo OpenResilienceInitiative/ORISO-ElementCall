@@ -86,18 +86,22 @@ function stripSensitiveFields(
   }
 
   // the url leaks a lot of private data like the call name or the user
-  // (room password / room ID can land in the hash/query). Strip down to
-  // scheme + host so we still get host-level insights (develop / main / sfu).
+  // (room password / room ID can land in the hash/query, and the room alias
+  // in the path, e.g. /room/<alias>). Strip down to scheme + host so we
+  // still get host-level insights (develop / main / sfu).
   for (const key of ["$current_url", "$initial_current_url"]) {
     if (typeof obj[key] === "string") {
       try {
         const url = new URL(obj[key]);
-        obj[key] = url.protocol + "//" + url.hostname + url.pathname;
+        obj[key] = url.protocol + "//" + url.hostname;
       } catch {
         obj[key] = null;
       }
     }
   }
+  // posthog also reports the path on its own, which carries the same alias.
+  delete obj["$pathname"];
+  delete obj["$initial_pathname"];
 
   // $session_entry_url carries the full untrimmed URL; $initial_person_info
   // bundles initial referrer + URL into a nested object that bypasses the

@@ -120,6 +120,26 @@ describe("PosthogAnalytics", () => {
       expect(out?.properties["$current_url"]).not.toContain("/x/y/z");
     });
 
+    it("keeps the room alias in the path out of PostHog", () => {
+      const out = santizeSensitiveData(
+        makeEvent({
+          $current_url: "https://call.example.com/room/counselling-room-42",
+          $pathname: "/room/counselling-room-42",
+          $set_once: {
+            $initial_current_url:
+              "https://call.example.com/room/counselling-room-42",
+            $initial_pathname: "/room/counselling-room-42",
+          },
+        }),
+        Anonymity.Pseudonymous,
+      );
+      expect(out?.properties["$current_url"]).toBe("https://call.example.com");
+      expect(out?.properties).not.toHaveProperty("$pathname");
+      const setOnce = out?.properties["$set_once"] as Record<string, unknown>;
+      expect(setOnce["$initial_current_url"]).toBe("https://call.example.com");
+      expect(setOnce).not.toHaveProperty("$initial_pathname");
+    });
+
     it("nulls referrer and device fields when anonymous", () => {
       const out = santizeSensitiveData(
         makeEvent({
@@ -237,7 +257,7 @@ describe("PosthogAnalytics", () => {
         },
         "anyEvent",
       );
-      expect(out["$current_url"]).toBe("https://call.example.com/x/y");
+      expect(out["$current_url"]).toBe("https://call.example.com");
       expect(out).not.toHaveProperty("$session_entry_url");
       expect(out).not.toHaveProperty("$initial_person_info");
     });
@@ -264,9 +284,7 @@ describe("PosthogAnalytics", () => {
       listener!(event);
 
       const setOnce = event.$set_once as Properties;
-      expect(setOnce["$initial_current_url"]).toBe(
-        "https://call.example.com/room/",
-      );
+      expect(setOnce["$initial_current_url"]).toBe("https://call.example.com");
       expect(setOnce).not.toHaveProperty("$initial_person_info");
     });
   });
