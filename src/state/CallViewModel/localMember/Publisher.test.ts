@@ -14,7 +14,12 @@ import {
   type Mock,
   vi,
 } from "vitest";
-import { ConnectionState as LivekitConenctionState } from "livekit-client";
+import {
+  ConnectionState as LivekitConenctionState,
+  type LocalTrackPublication,
+  type LocalVideoTrack,
+  ParticipantEvent,
+} from "livekit-client";
 import { type BehaviorSubject } from "rxjs";
 import { logger } from "matrix-js-sdk/lib/logger";
 
@@ -30,6 +35,7 @@ import { LocalMediaEncryptionError } from "../../../utils/errors";
 import { Publisher } from "./Publisher";
 import { type Connection } from "../remoteMembers/Connection";
 import { type MuteStates } from "../../MuteStates";
+import { cpuConstrained$ } from "../../cpuPressure";
 
 describe("Publisher", () => {
   let scope: ObservableScope;
@@ -58,6 +64,33 @@ describe("Publisher", () => {
   });
 
   afterEach(() => scope.end());
+
+  it("stills the backdrop for this call only once the encoder runs out of CPU", () => {
+    const localParticipant = mockLocalParticipant({});
+    connection = {
+      state$: constant(LivekitConenctionState.Connected),
+      livekitRoom: mockLivekitRoom({ localParticipant }),
+    } as unknown as Connection;
+    const call = new ObservableScope();
+    new Publisher(
+      call,
+      connection,
+      mockMediaDevices({}),
+      muteStates,
+      constant({ supported: false, processor: undefined }),
+      logger,
+    );
+    expect(cpuConstrained$.value).toBe(false);
+    localParticipant.emit(
+      ParticipantEvent.LocalTrackCpuConstrained,
+      {} as LocalVideoTrack,
+      {} as LocalTrackPublication,
+    );
+    expect(cpuConstrained$.value).toBe(true);
+    // The next call starts with a moving backdrop again.
+    call.end();
+    expect(cpuConstrained$.value).toBe(false);
+  });
 
   it("enables E2EE when the LiveKit room has E2EE configured", () => {
     const livekitRoom = mockLivekitRoom({

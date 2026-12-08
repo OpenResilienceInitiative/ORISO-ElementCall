@@ -8,7 +8,7 @@ Please see LICENSE in the repository root for full details.
 import * as React from "react";
 import { useObservableEagerState } from "observable-hooks";
 
-import { cpuConstrained$ } from "./scenes/cpuPressure";
+import { cpuConstrained$ } from "../state/cpuPressure";
 
 /*
  * `orisoScene.js` registers <oriso-scene> at module load, and registering a

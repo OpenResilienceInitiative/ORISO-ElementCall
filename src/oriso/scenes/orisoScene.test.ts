@@ -5,14 +5,91 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import "./orisoScene.js";
 
 /*
+ * The browser features the element reads when its module loads or when it is
+ * connected, as stand-ins the tests can drive: the reduced-motion query, a
+ * ResizeObserver and the long-task observer. Hoisted, so they are in place
+ * before the module is imported.
+ */
+const page = vi.hoisted(() => {
+  const motionListeners = new Set<() => void>();
+  const motion = {
+    matches: false,
+    addEventListener: (_: string, f: () => void): void => {
+      motionListeners.add(f);
+    },
+    removeEventListener: (_: string, f: () => void): void => {
+      motionListeners.delete(f);
+    },
+  };
+  globalThis.matchMedia = ((): unknown => motion) as typeof matchMedia;
+
+  const resizeCallbacks = new Set<() => void>();
+  globalThis.ResizeObserver = class {
+    private readonly cb: () => void;
+    public constructor(cb: () => void) {
+      this.cb = cb;
+    }
+    public observe(): void {
+      resizeCallbacks.add(this.cb);
+    }
+    public unobserve(): void {}
+    public disconnect(): void {
+      resizeCallbacks.delete(this.cb);
+    }
+  } as unknown as typeof ResizeObserver;
+
+  type Entries = { getEntries: () => object[] };
+  const longTaskCallbacks = new Set<(list: Entries) => void>();
+  globalThis.PerformanceObserver = class {
+    private readonly cb: (list: Entries) => void;
+    public constructor(cb: (list: Entries) => void) {
+      this.cb = cb;
+    }
+    public observe(): void {
+      longTaskCallbacks.add(this.cb);
+    }
+    public disconnect(): void {
+      longTaskCallbacks.delete(this.cb);
+    }
+  } as unknown as typeof PerformanceObserver;
+
+  return {
+    /** The person switches "reduce motion" on or off in their system. */
+    setReducedMotion(on: boolean): void {
+      motion.matches = on;
+      for (const f of motionListeners) f();
+    },
+    /** Every ResizeObserver reports, as on layout. */
+    resize(): void {
+      for (const f of resizeCallbacks) f();
+    },
+    /** The page reports this many long tasks. */
+    longTasks(n: number): void {
+      const list = { getEntries: (): object[] => Array.from({ length: n }) };
+      for (const f of longTaskCallbacks) f(list);
+    },
+  };
+});
+
+/*
  * The rule that decides how lively the backdrop may be. jsdom has no 2D
- * canvas, so nothing is painted here; the element still decides its level,
- * which is what is under test. WebGL answers as a hardware GPU unless a case
+ * canvas, so by default nothing is painted; the element still decides its
+ * level. The lifecycle tests below switch on a 2D stub (`painting`), so the
+ * scene is built, painted and runs its clock. WebGL answers as a hardware GPU unless a case
  * says otherwise with the `no-gpu` attribute.
  *
  * The test setup installs a second jsdom window over the first, and the
@@ -44,10 +121,28 @@ const hardwareGl = {
   getParameter: (): string => "ANGLE (Intel, Mesa Intel UHD Graphics)",
 };
 
+/**
+ * A 2D context that accepts every drawing call. Gradients are the only
+ * return values the scenes use, and the stub serves as its own gradient.
+ */
+function context2d(): CanvasRenderingContext2D {
+  const fields: Record<string | symbol, unknown> = {};
+  const ctx: CanvasRenderingContext2D = new Proxy(fields, {
+    get: (t, k): unknown => (k in t ? t[k] : (): unknown => ctx),
+    set: (t, k, v): boolean => {
+      t[k] = v;
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+  return ctx;
+}
+let painting = false;
+
 beforeAll(() => {
   for (const c of canvases)
     c.getContext = function (type: string) {
-      return type === "webgl" ? hardwareGl : null;
+      if (type === "webgl") return hardwareGl;
+      return type === "2d" && painting ? context2d() : null;
     } as typeof c.getContext;
 });
 afterAll(() => {
@@ -131,5 +226,129 @@ describe("how lively the backdrop may be", () => {
     });
     realm.body.append(el);
     expect(reasons.length).toBeGreaterThan(0);
+  });
+});
+
+/*
+ * What the element does over time: how often it builds, when its clock runs
+ * and what it leaves behind. Painted with the 2D stub, on fake timers and a
+ * fake animation frame, and with the stand-ins above.
+ */
+describe("a backdrop in a running call", () => {
+  type Stats = { builds?: number; ticks?: number; stepDowns?: string[] };
+  const stats = (): Stats =>
+    (globalThis as unknown as { __orisoScene: Stats }).__orisoScene;
+  let hidden = false;
+
+  beforeEach(() => {
+    painting = true;
+    vi.useFakeTimers({
+      toFake: [
+        "setTimeout",
+        "clearTimeout",
+        "requestAnimationFrame",
+        "cancelAnimationFrame",
+        "performance",
+      ],
+    });
+    hidden = false;
+    Object.defineProperty(document, "hidden", {
+      configurable: true,
+      get: () => hidden,
+    });
+  });
+  afterEach(() => {
+    realm.body.replaceChildren();
+    page.setReducedMotion(false);
+    vi.useRealTimers();
+    painting = false;
+    delete (document as { hidden?: boolean }).hidden;
+  });
+
+  const lively = { scene: "wald", tone: "light", people: "2", layout: "kreis" };
+  const mount = (): Scene => {
+    const el = make(lively);
+    realm.body.append(el);
+    page.resize();
+    return el;
+  };
+  const ticksOver = (ms: number): number => {
+    const before = stats().ticks ?? 0;
+    vi.advanceTimersByTime(ms);
+    return (stats().ticks ?? 0) - before;
+  };
+  const setHidden = (h: boolean): void => {
+    hidden = h;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+
+  it("builds once when it arrives with its attributes in place", () => {
+    const before = stats().builds ?? 0;
+    // Parsed markup: the element is upgraded with every attribute already
+    // set, which reports each of them before it is connected.
+    realm.body.innerHTML =
+      '<oriso-scene scene="wald" tone="light" people="2" layout="kreis" device="desktop"></oriso-scene>';
+    page.resize(); // the observer's first report: the size is unchanged
+    vi.advanceTimersByTime(500);
+    expect((stats().builds ?? 0) - before).toBe(1);
+  });
+
+  it("builds again when its size really changes", () => {
+    const el = mount();
+    const before = stats().builds ?? 0;
+    vi.spyOn(el, "getBoundingClientRect").mockReturnValue({
+      width: 800,
+      height: 600,
+    } as DOMRect);
+    page.resize();
+    vi.advanceTimersByTime(500);
+    expect((stats().builds ?? 0) - before).toBe(1);
+  });
+
+  it("stops its clock while the tab is hidden", () => {
+    mount();
+    expect(ticksOver(1000)).toBeGreaterThan(5);
+    setHidden(true);
+    expect(ticksOver(5000)).toBe(0);
+    setHidden(false);
+    expect(ticksOver(1000)).toBeGreaterThan(5);
+  });
+
+  it("leaves no frame or timer behind when it goes away", () => {
+    const el = mount();
+    vi.advanceTimersByTime(1000);
+    el.remove();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(ticksOver(5000)).toBe(0);
+  });
+
+  it("steps down when long tasks pile up after joining", () => {
+    const el = mount();
+    expect(el.lod).toBe(3);
+    // Joining blocks the page whatever the backdrop does: not counted.
+    page.longTasks(3);
+    expect(el.lod).toBe(3);
+    vi.advanceTimersByTime(21_000);
+    page.longTasks(3);
+    expect(el.lod).toBe(2);
+    expect(stats().stepDowns?.at(-1)).toMatch(/^3->2/);
+  });
+
+  it("stands still at once when motion is reduced mid-call", () => {
+    const el = mount();
+    expect(el.lod).toBe(3);
+    page.setReducedMotion(true);
+    expect(el.lod).toBe(0);
+    expect(ticksOver(2000)).toBe(0);
+    page.setReducedMotion(false);
+    expect(el.lod).toBe(3);
+  });
+
+  it("does not replay its intro when motion is allowed again", () => {
+    page.setReducedMotion(true);
+    const el = mount();
+    const root = el.shadowRoot!.querySelector(".root")!;
+    page.setReducedMotion(false);
+    expect(root.classList.contains("intro")).toBe(false);
   });
 });

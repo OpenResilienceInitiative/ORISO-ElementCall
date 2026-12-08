@@ -28,10 +28,11 @@ Please see LICENSE in the repository root for full details.
  *   4. NOTHING LINGERS. A finished intro that still held a filter kept an
  *      off-screen pass alive for the whole call (+37 points); it is removed.
  *
- * Inputs (attributes): scene (wald | himmel), tone (light | dark | auto = by
- * the hour), people, layout (kreis | hain | felder | kacheln | spotlight),
- * device (desktop | phone), intensity (a ceiling, 0-3), lod (auto | 0-3,
- * forced), overloaded (the call reports CPU pressure). Plus the person's
+ * Inputs (attributes): scene (wald | himmel), tone (light | dark), people,
+ * layout (kreis | hain | felder | kacheln | spotlight), device (desktop |
+ * phone), intensity (a carrier's ceiling, 0-3), lod (auto | 0-3, forced: the
+ * perf rig's `backdrop-still` and the comparison pages), overloaded (the call
+ * reports CPU pressure). Plus the person's
  * prefers-reduced-motion, the tab's visibility and whether the browser draws
  * without a GPU. `reduced-motion` and `no-gpu` stand in for the last two in
  * demos and tests.
@@ -46,7 +47,7 @@ Please see LICENSE in the repository root for full details.
  *
  * Dependency-free plain JS, loaded by `Atmosphere.tsx` with a dynamic import
  * where there is a DOM. `globalThis.__orisoScene` carries the current level,
- * the reasons and tick costs for the perf rig (`scripts/perf`).
+ * the reasons and tick costs for the perf rig (issue #223).
  */
 
 const TAU = Math.PI * 2;
@@ -717,11 +718,30 @@ class OrisoScene extends HTMLElement {
     });
     this.stepCap = 3;
     this.longTasks = [];
+    // Set once connectedCallback has built the scene. Until then attribute
+    // changes are not acted on: the build reads them all anyway, and an
+    // element upgraded with its attributes in place would otherwise build
+    // once per attribute.
+    this.ready = false;
+  }
+
+  // The size the scene is painted for.
+  size() {
+    const r = this.getBoundingClientRect();
+    return {
+      w: Math.max(1, Math.round(r.width)),
+      h: Math.max(1, Math.round(r.height)),
+      dpr: Math.min(2, devicePixelRatio || 1),
+    };
   }
 
   connectedCallback() {
     if (typeof ResizeObserver === "function") {
+      // A ResizeObserver reports once as soon as it observes, and again for
+      // changes that leave the painted size as it is: no repaint for those.
       this.ro = new ResizeObserver(() => {
+        const { w, h, dpr } = this.size();
+        if (w === this.w && h === this.h && dpr === this.dpr) return;
         clearTimeout(this.resizeTimer);
         this.resizeTimer = setTimeout(() => this.build(), 150);
       });
@@ -729,7 +749,13 @@ class OrisoScene extends HTMLElement {
     }
     this.onVis = () => this.applyLevel();
     document.addEventListener("visibilitychange", this.onVis);
-    this.onMotion = () => this.applyLevel();
+    // Under reduced motion the intro never runs (CSS), so it never ends:
+    // without this it would play the moment motion is allowed again.
+    if (REDUCED && REDUCED.matches) this.root.classList.remove("intro");
+    this.onMotion = () => {
+      this.root.classList.remove("intro");
+      this.applyLevel();
+    };
     REDUCED && REDUCED.addEventListener("change", this.onMotion);
     try {
       // Joining a call blocks the page for a while whatever the backdrop
@@ -747,9 +773,11 @@ class OrisoScene extends HTMLElement {
       this.po.observe({ type: "longtask" });
     } catch (e) {}
     this.build();
+    this.ready = true;
   }
 
   disconnectedCallback() {
+    this.ready = false;
     this.ro && this.ro.disconnect();
     this.po && this.po.disconnect();
     document.removeEventListener("visibilitychange", this.onVis);
@@ -759,19 +787,14 @@ class OrisoScene extends HTMLElement {
   }
 
   attributeChangedCallback(name, prev, next) {
-    if (!this.isConnected || prev === next) return;
+    if (!this.ready || prev === next) return;
     if (name === "scene" || name === "tone") this.morph();
     else if (name === "layout" || name === "device") this.build();
     else this.applyLevel();
   }
 
   get night() {
-    const t = this.getAttribute("tone");
-    if (t === "auto") {
-      const hr = new Date().getHours();
-      return hr < 7 || hr >= 19;
-    }
-    return t === "dark";
+    return this.getAttribute("tone") === "dark";
   }
 
   get place() {
@@ -832,10 +855,8 @@ class OrisoScene extends HTMLElement {
     // clock on a detached element.
     if (!this.isConnected) return;
     const t0 = performance.now();
-    const r = this.getBoundingClientRect();
-    const w = Math.max(1, Math.round(r.width)),
-      h = Math.max(1, Math.round(r.height));
-    const dpr = Math.min(2, devicePixelRatio || 1);
+    const { w, h, dpr } = this.size();
+    stats.builds = (stats.builds || 0) + 1;
     this.w = w;
     this.h = h;
     this.dpr = dpr;

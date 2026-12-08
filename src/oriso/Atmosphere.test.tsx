@@ -9,9 +9,13 @@ import { act, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { ATMOSPHERE_NAMES, Atmosphere } from "./Atmosphere";
-import { cpuConstrained$, markCpuConstrained } from "./scenes/cpuPressure";
+import {
+  clearCpuConstrained,
+  cpuConstrained$,
+  markCpuConstrained,
+} from "../state/cpuPressure";
 
-afterEach(() => cpuConstrained$.next(false));
+afterEach(clearCpuConstrained);
 
 const scene = (container: HTMLElement): HTMLElement =>
   container.querySelector("oriso-scene")!;
