@@ -261,6 +261,7 @@ describe("asking for a remote tile's statistics", () => {
   ): { getRTCStatsReport: ReturnType<typeof vi.fn> } => {
     let frames = 0;
     const getRTCStatsReport = vi.fn(async () => {
+      await Promise.resolve();
       frames += 10;
       return new Map([
         [
@@ -312,6 +313,7 @@ describe("asking for a remote tile's statistics", () => {
     const statsFor = (decoding: boolean): ReturnType<typeof vi.fn> => {
       let frames = 0;
       return vi.fn(async () => {
+        await Promise.resolve();
         frames += 10;
         return new Map([
           [

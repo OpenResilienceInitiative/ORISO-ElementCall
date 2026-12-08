@@ -92,9 +92,11 @@ export const testAudioContext = {
   state: "running" as AudioContextState,
   suspend: vi.fn(async function (this: { state: AudioContextState }) {
     this.state = "suspended";
+    await Promise.resolve();
   }),
   resume: vi.fn(async function (this: { state: AudioContextState }) {
     this.state = "running";
+    await Promise.resolve();
   }),
 };
 export const TestAudioContextConstructor = vi.fn(() => testAudioContext);
