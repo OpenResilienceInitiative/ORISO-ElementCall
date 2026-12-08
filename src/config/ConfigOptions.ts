@@ -105,6 +105,13 @@ export interface ConfigOptions {
   app_prompt?: boolean;
 
   /**
+   * Grace period in milliseconds to wait before reporting the sync loop as disconnected.
+   * This allows brief sync interruptions without triggering a reconnection message.
+   * Default is 10000ms (10 seconds). Set to 0 to disable the grace period.
+   */
+  sync_disconnect_grace_period_ms?: number;
+
+  /**
    * ORISO-specific settings.
    */
   oriso?: {
@@ -194,6 +201,7 @@ export interface ResolvedConfigOptions extends ConfigOptions {
     enable_video: boolean;
   };
   app_prompt: boolean;
+  sync_disconnect_grace_period_ms: number;
 }
 
 export const DEFAULT_CONFIG: ResolvedConfigOptions = {
@@ -212,4 +220,5 @@ export const DEFAULT_CONFIG: ResolvedConfigOptions = {
     enable_video: true,
   },
   app_prompt: true,
+  sync_disconnect_grace_period_ms: 10000,
 };
