@@ -335,6 +335,8 @@ it("should setup audioContext gain and pan", () => {
 
   const audioTrack = tracks[0].publication.track! as RemoteAudioTrack;
   expect(TestAudioContextConstructor).toHaveBeenCalledOnce();
+  // Made mid-call, without a click: Safari starts it suspended.
+  expect(testAudioContext.resume).toHaveBeenCalled();
   expect(audioTrack.setAudioContext).toHaveBeenCalled();
   expect(audioTrack.setWebAudioPlugins).toHaveBeenCalled();
 

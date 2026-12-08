@@ -305,6 +305,46 @@ describe("LocalMembership", () => {
     }
   });
 
+  it("sends the camera state of the moment it joins, not one from the lobby (#225)", async () => {
+    vi.useFakeTimers();
+    try {
+      const scope = new ObservableScope();
+      const videoEnabled$ = new BehaviorSubject(true);
+      const ownMembershipPresent$ = new BehaviorSubject(false);
+      const updateCallIntent = vi.fn().mockResolvedValue(undefined);
+      createLocalMembership$({
+        ...defaultCreateLocalMemberValues,
+        scope,
+        ownMembershipPresent$,
+        muteStates: {
+          video: { enabled$: videoEnabled$ },
+        } as unknown as MuteStates,
+        matrixRTCSession: {
+          updateCallIntent,
+          leaveRoomSession: vi.fn(),
+        },
+        connectionManager: {
+          connectionManagerData$: constant(
+            new Epoch(new ConnectionManagerData()),
+          ),
+        },
+        localTransport$: constant(null),
+      });
+      // In the lobby, the camera goes off; the call is joined right after.
+      videoEnabled$.next(false);
+      await vi.advanceTimersByTimeAsync(200);
+      ownMembershipPresent$.next(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(updateCallIntent).toHaveBeenCalledOnce();
+      expect(updateCallIntent).toHaveBeenLastCalledWith("audio");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(updateCallIntent).toHaveBeenCalledOnce();
+      scope.end();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("throws error on missing RTC config error", () => {
     withTestScheduler(({ scope, hot, expectObservable }) => {
       const localTransport$ = scope.behavior<null | LivekitTransport>(

@@ -129,6 +129,10 @@ export function LivekitRoomAudioRenderer({
   useEffect(() => {
     if (!shouldUseAudioContext) return;
     const ctx = new AudioContext();
+    // Made mid-call, outside a click, so Safari may start it suspended.
+    ctx.resume().catch((ex) => {
+      prefixedLogger.warn("Could not start the earpiece audio context", ex);
+    });
     setAudioContext(ctx);
     return (): void => {
       void ctx.close();

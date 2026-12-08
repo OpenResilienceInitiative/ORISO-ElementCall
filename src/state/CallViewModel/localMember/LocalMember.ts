@@ -635,33 +635,33 @@ export const createLocalMembership$ = ({
       }
     });
 
-  // The camera state for the call intent. The first value counts at once; a
-  // burst of camera toggles after that comes out as one change, once the
-  // camera has been left alone for a second, instead of one membership state
-  // event per click (#225).
-  const videoEnabledForIntent$ = muteStates.video.enabled$.pipe(
-    distinctUntilChanged(),
-    connect((enabled$) =>
-      merge(
-        enabled$.pipe(take(1)),
-        enabled$.pipe(skip(1), debounceTime(CAMERA_TOGGLE_QUIET_MS)),
-      ),
-    ),
-  );
-
+  // The call intent follows the camera while this device is in the call. On
+  // (re)joining, the camera state of that moment goes out at once; after
+  // that, a burst of camera toggles comes out as one change, once the camera
+  // has been left alone for a second, instead of one membership state event
+  // per click (#225). Toggles in the lobby send nothing.
   const callIntent$ = scope.behavior(
-    combineLatest([
-      videoEnabledForIntent$,
-      homeserverConnected.combined$,
-      ownMembershipPresent$,
-    ]).pipe(
-      map(([videoEnabled, connected, ownMembershipPresent]) => {
-        if (!connected || !ownMembershipPresent) return null;
-        return videoEnabled ? ("video" as const) : ("audio" as const);
-      }),
+    combineLatest([homeserverConnected.combined$, ownMembershipPresent$]).pipe(
+      map(([connected, present]) => connected && present),
       distinctUntilChanged(),
-      // A rejoin needs its own update even if the media mode did not change.
-      map((intent) => (intent === null ? null : { intent })),
+      switchMap((inCall) =>
+        !inCall
+          ? of(null)
+          : muteStates.video.enabled$.pipe(
+              distinctUntilChanged(),
+              connect((enabled$) =>
+                merge(
+                  enabled$.pipe(take(1)),
+                  enabled$.pipe(skip(1), debounceTime(CAMERA_TOGGLE_QUIET_MS)),
+                ),
+              ),
+              map((video) => (video ? ("video" as const) : ("audio" as const))),
+              distinctUntilChanged(),
+              // A rejoin needs its own update even if the media mode did not
+              // change: each (re)join yields a fresh object.
+              map((intent) => ({ intent })),
+            ),
+      ),
     ),
   );
 

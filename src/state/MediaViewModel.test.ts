@@ -19,9 +19,12 @@ import {
   LocalVideoTrack,
   RemoteTrack,
   type RemoteTrackPublication,
+  type Room as LivekitRoom,
+  RoomEvent,
   TrackEvent,
 } from "livekit-client";
 import { waitFor } from "@testing-library/dom";
+import { of } from "rxjs";
 
 import {
   mockLocalParticipant,
@@ -31,6 +34,7 @@ import {
   createRemoteMedia,
   withTestScheduler,
   mockRemoteParticipant,
+  mockLivekitRoom,
 } from "../utils/test";
 import { getValue } from "../utils/observable";
 import { constant } from "./Behavior";
@@ -251,47 +255,75 @@ test("remote media is not in waiting state when user does not intend to publish 
 
 /*
  * The encryption status of a remote tile is "Okay" once one of its tracks
- * decodes frames; after that only key errors (events) change it. Asking the
- * browser for statistics every second for every tile, all call long, is
- * therefore work for nothing (#225).
+ * decodes; after that only key errors (events) change it. Asking the browser
+ * for statistics every second for every tile, all call long, is therefore
+ * work for nothing (#225).
  */
 describe("asking for a remote tile's statistics", () => {
-  const remoteWithStats = (
+  /**
+   * A remote track whose inbound-rtp report grows each time it is asked.
+   * Video counts frames, audio counts samples (audio has no frame counters);
+   * `decoding` says whether anything comes out of the decoder.
+   */
+  const trackWithStats = (
+    kind: "audio" | "video",
     decoding: boolean,
-  ): { getRTCStatsReport: ReturnType<typeof vi.fn> } => {
-    let frames = 0;
+  ): { track: RemoteTrack; asked: () => number } => {
+    let n = 0;
     const getRTCStatsReport = vi.fn(async () => {
       await Promise.resolve();
-      frames += 10;
-      return new Map([
-        [
-          "in",
-          {
-            type: "inbound-rtp",
-            framesReceived: frames,
-            framesDecoded: decoding ? frames : 0,
-            framesDropped: 0,
-          },
-        ],
-      ]);
+      n += 10;
+      const report =
+        kind === "video"
+          ? { framesReceived: n, framesDecoded: decoding ? n : 0 }
+          : {
+              packetsReceived: n,
+              totalSamplesReceived: n * 480,
+              concealedSamples: decoding ? 0 : n * 480,
+            };
+      return new Map([["in", { type: "inbound-rtp", kind, ...report }]]);
     });
     const track = Object.assign(Object.create(RemoteTrack.prototype), {
       getRTCStatsReport,
     }) as RemoteTrack;
+    return { track, asked: () => getRTCStatsReport.mock.calls.length };
+  };
+
+  /** A remote tile with these tracks (absent ones are not published). */
+  const remoteIn = (
+    tracks: {
+      audio?: RemoteTrack;
+      video?: RemoteTrack;
+    },
+    room?: LivekitRoom,
+  ): EncryptionStatus[] => {
+    const statuses: EncryptionStatus[] = [];
+    const participant = mockRemoteParticipant({
+      identity: "@alice:example.org:DEVICE",
+      getTrackPublication: (source) => {
+        const track = String(source).includes("microphone")
+          ? tracks.audio
+          : tracks.video;
+        return (
+          track &&
+          ({ track, isEncrypted: true } as unknown as RemoteTrackPublication)
+        );
+      },
+    });
     const vm = createRemoteMedia(
       rtcMembership,
       {},
-      mockRemoteParticipant({
-        getTrackPublication: () =>
-          ({ track, isEncrypted: true }) as unknown as RemoteTrackPublication,
-      }),
+      participant,
+      room ?? mockLivekitRoom({}, { remoteParticipants$: of([participant]) }),
     );
-    statuses = [];
     const sub = vm.encryptionStatus$.subscribe((s) => statuses.push(s));
     onTestFinished(() => sub.unsubscribe());
-    return { getRTCStatsReport };
+    return statuses;
   };
-  let statuses: EncryptionStatus[] = [];
+  const remote = (tracks: {
+    audio?: RemoteTrack;
+    video?: RemoteTrack;
+  }): EncryptionStatus[] => remoteIn(tracks);
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -301,72 +333,59 @@ describe("asking for a remote tile's statistics", () => {
   });
 
   test("stops once the tile decodes", async () => {
-    const { getRTCStatsReport } = remoteWithStats(true);
+    const audio = trackWithStats("audio", true);
+    const video = trackWithStats("video", true);
+    const statuses = remote({ audio: audio.track, video: video.track });
     await vi.advanceTimersByTimeAsync(3000);
     expect(statuses.at(-1)).toBe(EncryptionStatus.Okay);
-    const asked = getRTCStatsReport.mock.calls.length;
+    const asked = audio.asked() + video.asked();
     await vi.advanceTimersByTimeAsync(10000);
-    expect(getRTCStatsReport.mock.calls.length).toBe(asked);
+    expect(audio.asked() + video.asked()).toBe(asked);
   });
 
   test("stops for every track once one of them decodes", async () => {
-    const statsFor = (decoding: boolean): ReturnType<typeof vi.fn> => {
-      let frames = 0;
-      return vi.fn(async () => {
-        await Promise.resolve();
-        frames += 10;
-        return new Map([
-          [
-            "in",
-            {
-              type: "inbound-rtp",
-              framesReceived: frames,
-              framesDecoded: decoding ? frames : 0,
-              framesDropped: 0,
-            },
-          ],
-        ]);
-      });
-    };
-    const audioStats = statsFor(true);
-    const videoStats = statsFor(false); // a camera that never sends a picture
-    const trackWith = (
-      getRTCStatsReport: ReturnType<typeof vi.fn>,
-    ): RemoteTrack =>
-      Object.assign(Object.create(RemoteTrack.prototype), {
-        getRTCStatsReport,
-      }) as RemoteTrack;
-    const audio = trackWith(audioStats);
-    const video = trackWith(videoStats);
-    const vm = createRemoteMedia(
-      rtcMembership,
-      {},
-      mockRemoteParticipant({
-        getTrackPublication: (source) =>
-          ({
-            track: String(source).includes("microphone") ? audio : video,
-            isEncrypted: true,
-          }) as unknown as RemoteTrackPublication,
-      }),
-    );
-    const seen: EncryptionStatus[] = [];
-    const sub = vm.encryptionStatus$.subscribe((s) => seen.push(s));
-    onTestFinished(() => sub.unsubscribe());
+    const audio = trackWithStats("audio", true);
+    const video = trackWithStats("video", false); // a camera with no picture
+    const statuses = remote({ audio: audio.track, video: video.track });
     await vi.advanceTimersByTimeAsync(3000);
-    expect(seen.at(-1)).toBe(EncryptionStatus.Okay);
-    const asked = videoStats.mock.calls.length + audioStats.mock.calls.length;
+    expect(statuses.at(-1)).toBe(EncryptionStatus.Okay);
+    const asked = audio.asked() + video.asked();
     await vi.advanceTimersByTimeAsync(10000);
-    expect(videoStats.mock.calls.length + audioStats.mock.calls.length).toBe(
-      asked,
+    expect(audio.asked() + video.asked()).toBe(asked);
+  });
+
+  test("stops for somebody who only sends audio", async () => {
+    const audio = trackWithStats("audio", true);
+    const statuses = remote({ audio: audio.track });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(statuses.at(-1)).toBe(EncryptionStatus.Okay);
+    const asked = audio.asked();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(audio.asked()).toBe(asked);
+  });
+
+  test("still shows a key error that comes after the tile decoded", async () => {
+    const room = mockLivekitRoom({});
+    const audio = trackWithStats("audio", true);
+    const statuses = remoteIn({ audio: audio.track }, room);
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(statuses.at(-1)).toBe(EncryptionStatus.Okay);
+    room.emit(
+      RoomEvent.EncryptionError,
+      new Error("InvalidKey for @alice:example.org:DEVICE"),
     );
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(statuses.at(-1)).toBe(EncryptionStatus.KeyInvalid);
   });
 
   test("keeps asking while nothing decodes", async () => {
-    const { getRTCStatsReport } = remoteWithStats(false);
+    const audio = trackWithStats("audio", false);
+    const video = trackWithStats("video", false);
+    const statuses = remote({ audio: audio.track, video: video.track });
     await vi.advanceTimersByTimeAsync(3000);
     expect(statuses.at(-1)).toBe(EncryptionStatus.Connecting);
-    const asked = getRTCStatsReport.mock.calls.length;
+    const asked = audio.asked() + video.asked();
     await vi.advanceTimersByTimeAsync(5000);
-    expect(getRTCStatsReport.mock.calls.length).toBeGreaterThan(asked);
+    expect(audio.asked() + video.asked()).toBeGreaterThan(asked);
   });
 });

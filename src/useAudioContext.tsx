@@ -134,6 +134,9 @@ export function useAudioContext<S extends string>(
   // anything, and a call holds several of these for its whole length, so the
   // context rests between sounds and wakes to play one (#225).
   const playing = useRef(0);
+  // A suspend still under way: the state reads "running" until it settles,
+  // and a sound started in that window would sit on a stopped clock.
+  const suspending = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     const sounds = props.sounds;
@@ -156,7 +159,13 @@ export function useAudioContext<S extends string>(
         buffers[name] = audioBuffer;
       }
       setAudioBuffers(buffers as Record<S, AudioBuffer>);
-      if (playing.current === 0) await ctx.suspend();
+      if (playing.current === 0) {
+        const settled = ctx.suspend().finally(() => {
+          if (suspending.current === settled) suspending.current = null;
+        });
+        suspending.current = settled;
+        await settled;
+      }
     })().catch((ex) => {
       logger.debug("Failed to setup audio context", ex);
     });
@@ -196,19 +205,27 @@ export function useAudioContext<S extends string>(
     return null;
   }
 
+  // Let a suspend under way finish, then always resume (a no-op on a running
+  // context): the state alone cannot tell a context that is going to sleep.
   const wake = async (): Promise<void> => {
     playing.current++;
-    if (audioContext.state === "suspended")
-      await audioContext.resume().catch((ex) => {
-        logger.debug("Failed to resume audio context", ex);
-      });
+    await suspending.current?.catch(() => {});
+    await audioContext.resume().catch((ex) => {
+      logger.debug("Failed to resume audio context", ex);
+    });
   };
   const rest = (): void => {
     playing.current = Math.max(0, playing.current - 1);
-    if (playing.current === 0 && audioContext.state === "running")
-      audioContext.suspend().catch((ex) => {
+    if (playing.current !== 0) return;
+    const settled = audioContext
+      .suspend()
+      .catch((ex) => {
         logger.debug("Failed to suspend audio context", ex);
+      })
+      .finally(() => {
+        if (suspending.current === settled) suspending.current = null;
       });
+    suspending.current = settled;
   };
 
   return {

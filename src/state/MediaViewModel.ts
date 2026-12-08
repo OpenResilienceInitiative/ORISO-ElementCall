@@ -122,54 +122,47 @@ export function observeOutboundRtpStreamStats$(
   );
 }
 
+/**
+ * What came in and what came out of the decoder so far. Video counts frames;
+ * audio has no frame counters in its inbound-rtp report, so it counts samples
+ * and leaves out the concealed ones (made up for audio that never decoded).
+ */
+function receivedAndDecoded(
+  stats: RTCInboundRtpStreamStats,
+): { received: number; decoded: number } | undefined {
+  if (
+    typeof stats.framesReceived === "number" &&
+    typeof stats.framesDecoded === "number"
+  )
+    return { received: stats.framesReceived, decoded: stats.framesDecoded };
+  if (
+    typeof stats.packetsReceived === "number" &&
+    typeof stats.totalSamplesReceived === "number"
+  )
+    return {
+      received: stats.packetsReceived,
+      decoded: stats.totalSamplesReceived - (stats.concealedSamples ?? 0),
+    };
+  return undefined;
+}
+
 function observeRemoteTrackReceivingOkay$(
   participant: Participant,
   source: Track.Source,
 ): Observable<boolean | undefined> {
-  let lastStats: {
-    framesDecoded: number | undefined;
-    framesDropped: number | undefined;
-    framesReceived: number | undefined;
-  } = {
-    framesDecoded: undefined,
-    framesDropped: undefined,
-    framesReceived: undefined,
-  };
+  let last: { received: number; decoded: number } | undefined;
 
   return observeInboundRtpStreamStats$(participant, source).pipe(
-    map((stats) => {
-      if (!stats) return undefined;
-      const { framesDecoded, framesDropped, framesReceived } = stats;
-      return {
-        framesDecoded,
-        framesDropped,
-        framesReceived,
-      };
-    }),
-    filter((newStats) => !!newStats),
-    map((newStats): boolean | undefined => {
-      const oldStats = lastStats;
-      lastStats = newStats;
-      if (
-        typeof newStats.framesReceived === "number" &&
-        typeof oldStats.framesReceived === "number" &&
-        typeof newStats.framesDecoded === "number" &&
-        typeof oldStats.framesDecoded === "number"
-      ) {
-        const framesReceivedDelta =
-          newStats.framesReceived - oldStats.framesReceived;
-        const framesDecodedDelta =
-          newStats.framesDecoded - oldStats.framesDecoded;
-
-        // if we received >0 frames and managed to decode >0 frames then we treat that as success
-
-        if (framesReceivedDelta > 0) {
-          return framesDecodedDelta > 0;
-        }
-      }
-
-      // no change
-      return undefined;
+    map((stats) => (stats ? receivedAndDecoded(stats) : undefined)),
+    filter((now) => !!now),
+    map((now): boolean | undefined => {
+      const before = last;
+      last = now;
+      // Something arrived since the last look and something came out of the
+      // decoder: that is success.
+      if (before && now.received > before.received)
+        return now.decoded > before.decoded;
+      return undefined; // no change
     }),
     filter((x) => typeof x === "boolean"),
     startWith(undefined),
