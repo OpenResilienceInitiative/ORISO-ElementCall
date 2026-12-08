@@ -22,6 +22,8 @@ import {
 import { useTranslation } from "react-i18next";
 import classNames from "classnames";
 import {
+  ChevronDownIcon,
+  ChevronUpIcon,
   EndCallIcon,
   GroupIcon,
   CollapseIcon,
@@ -48,6 +50,11 @@ import {
   OrisoParticipantsPanel,
 } from "./OrisoParticipantsPanel";
 import { type StageView, ViewSwitcher } from "./ViewSwitcher";
+import {
+  type ReactionOption,
+  ReactionSet,
+  ReactionsRowSize,
+} from "../reactions";
 
 /** What the call menu (⋮) holds; shared by the bar and the mobile header. */
 export interface CallMenuProps {
@@ -81,13 +88,6 @@ export interface CallMenuProps {
   onOpenSettings: (() => void) | null;
   /** People knocking on this call's link, from the host (#108). */
   waitingCount?: number;
-  /**
-   * "Laserpointer": whether the others see where I point on a shared screen.
-   * Null hides the switch — nobody else is sharing, or the call is not
-   * end-to-end encrypted.
-   */
-  pointing?: boolean | null;
-  onPointingChange?: ((pointing: boolean) => void) | null;
   onTouchEnd?: (e: TouchEvent) => void;
 }
 
@@ -101,6 +101,22 @@ interface Props extends CallMenuProps {
   /** Null hides the hand: reactions are not available in this call. */
   handRaised: boolean;
   onToggleHand: (() => void) | null;
+  /**
+   * "Interagieren im Call", behind the hand (press and hold, #234): the emoji
+   * reactions, as upstream's `ReactionPopupMenu`. Null leaves them out.
+   */
+  onReact?: ((reaction: ReactionOption) => Promise<void>) | null;
+  /** False while my last reaction is still on screen: one at a time. */
+  canReact?: boolean;
+  /**
+   * "Laserpointer", also behind the hand: whether the others see where I
+   * point on a shared screen. Null hides the switch — nobody else is
+   * sharing, or the call is not end-to-end encrypted.
+   */
+  pointing?: boolean | null;
+  onPointingChange?: ((pointing: boolean) => void) | null;
+  /** `MAX_POINTERS` others point already: the switch waits, greyed out. */
+  pointerFull?: boolean;
   /** "Meine Gesprächsnotiz" is open (#112). */
   notesOpen?: boolean;
   /**
@@ -153,8 +169,11 @@ export const OrisoToolbar: FC<Props> = ({
   onOpenSoundSettings,
   onOpenSettings,
   waitingCount = 0,
+  onReact = null,
+  canReact = true,
   pointing = null,
   onPointingChange = null,
+  pointerFull = false,
   onTouchEnd,
   compact = false,
   className,
@@ -239,16 +258,21 @@ export const OrisoToolbar: FC<Props> = ({
           </ToolbarButton>
         )}
         {onToggleHand !== null && (
-          <ToolbarButton
+          <HandButton
             label={handLabel}
-            state={handRaised ? "raised" : "off"}
-            pressed={handRaised}
-            onClick={onToggleHand}
+            raised={handRaised}
+            onToggleHand={onToggleHand}
+            onReact={onReact}
+            canReact={canReact}
+            pointing={pointing}
+            onPointingChange={onPointingChange}
+            pointerFull={pointerFull}
+            onOpen={() => {
+              people.close(false);
+              setMenuOpen(false);
+            }}
             onTouchEnd={onTouchEnd}
-            testId="incall_raise_hand"
-          >
-            <RaisedHandSolidIcon />
-          </ToolbarButton>
+          />
         )}
         {screenShareInBar && !compact && onToggleScreenShare !== null && (
           <ToolbarButton
@@ -314,8 +338,6 @@ export const OrisoToolbar: FC<Props> = ({
           onOpenBackground={onOpenBackground}
           onToggleScreenShare={onToggleScreenShare}
           sharingScreen={sharingScreen}
-          pointing={pointing}
-          onPointingChange={onPointingChange}
           onToggleNotes={onToggleNotes}
           onOpenSoundSettings={onOpenSoundSettings}
           onOpenSettings={onOpenSettings}
@@ -491,8 +513,6 @@ export const CallMenuPanel: FC<CallMenuPanelProps> = ({
   onOpenSettings,
   onHangup,
   waitingCount = 0,
-  pointing = null,
-  onPointingChange = null,
   onTouchEnd,
 }) => {
   const { t } = useTranslation();
@@ -583,34 +603,6 @@ export const CallMenuPanel: FC<CallMenuPanelProps> = ({
         )}
       </div>
       <div className={styles.section}>
-        {pointing !== null && onPointingChange !== null && (
-          <div className={styles.row} data-entry="pointer">
-            <span className={styles.rowLabel}>
-              <span id={`${id}-pointer`}>{t("oriso.pointer_label")}</span>
-              <span
-                id={`${id}-pointer-state`}
-                className={styles.rowDescription}
-              >
-                {pointing ? t("oriso.pointer_on") : t("oriso.pointer_off")}
-              </span>
-            </span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={pointing}
-              aria-labelledby={`${id}-pointer`}
-              aria-describedby={`${id}-pointer-state`}
-              className={styles.switch}
-              data-state={pointing ? "on" : "off"}
-              // Picking closes the menu: the next thing is to point.
-              onClick={pick(() => onPointingChange(!pointing))}
-              onTouchEnd={onTouchEnd}
-              data-testid="oriso-pointer-switch"
-            >
-              <span className={styles.switchThumb} aria-hidden="true" />
-            </button>
-          </div>
-        )}
         {onToggleScreenShare !== null && (
           <MenuEntry
             entry="share_screen"
@@ -668,6 +660,340 @@ export const CallMenuPanel: FC<CallMenuPanelProps> = ({
           <EndCallIcon aria-hidden width={21} height={21} />
         </MenuEntry>
       </div>
+    </div>
+  );
+};
+
+/** How long a press on the hand opens its interaction menu instead. */
+export const LONG_PRESS_MS = 450;
+
+/**
+ * The hand, and behind it the call's interactions (#234).
+ *
+ * A tap raises or lowers the hand, as before. Pressing and holding — or a
+ * right click, ↑, Shift+F10 or the context-menu key — opens "Interagieren
+ * im Call" above it: the hand, the emoji reactions upstream Element Call
+ * offers, and the laser pointer while somebody else shares a screen. A
+ * small corner mark on the hand says that there is more; a red dot, that my
+ * pointer is on.
+ */
+const HandButton: FC<{
+  label: string;
+  raised: boolean;
+  onToggleHand: () => void;
+  onReact: ((reaction: ReactionOption) => Promise<void>) | null;
+  canReact: boolean;
+  pointing: boolean | null;
+  onPointingChange: ((pointing: boolean) => void) | null;
+  pointerFull: boolean;
+  /** The bar's other popovers close when this one opens. */
+  onOpen: () => void;
+  onTouchEnd?: (e: TouchEvent) => void;
+}> = ({
+  label,
+  raised,
+  onToggleHand,
+  onReact,
+  canReact,
+  pointing,
+  onPointingChange,
+  pointerFull,
+  onOpen,
+  onTouchEnd,
+}) => {
+  const { t } = useTranslation();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The press that opened the menu must not also raise the hand.
+  const held = useRef(false);
+  useMenuPopover(open, setOpen, triggerRef, panelRef);
+  useEffect(() => (): void => clearTimeout(timer.current), []);
+
+  const pointerOffered = pointing !== null && onPointingChange !== null;
+  const hasMenu = onReact !== null || pointerOffered;
+  const openMenu = (): void => {
+    onOpen();
+    setOpen(true);
+  };
+  const close = useCallback((refocus: boolean) => {
+    setOpen(false);
+    if (refocus) triggerRef.current?.focus();
+  }, []);
+  const stop = (): void => clearTimeout(timer.current);
+
+  return (
+    <div className={styles.handWrap}>
+      <button
+        ref={triggerRef}
+        type="button"
+        className={styles.button}
+        data-state={raised ? "raised" : open ? "open" : "off"}
+        aria-label={label}
+        aria-pressed={raised}
+        aria-haspopup={hasMenu ? "dialog" : undefined}
+        aria-expanded={hasMenu ? open : undefined}
+        aria-controls={open ? id : undefined}
+        aria-describedby={hasMenu ? `${id}-hint` : undefined}
+        title={hasMenu ? `${label} · ${t("oriso.hand_hold_hint")}` : label}
+        onPointerDown={(e) => {
+          held.current = false;
+          if (!hasMenu || e.button !== 0) return;
+          stop();
+          timer.current = setTimeout(() => {
+            held.current = true;
+            openMenu();
+          }, LONG_PRESS_MS);
+        }}
+        onPointerUp={stop}
+        onPointerLeave={stop}
+        onPointerCancel={stop}
+        onContextMenu={(e) => {
+          if (!hasMenu) return;
+          // A right click, and the phone's own long-press menu.
+          e.preventDefault();
+          stop();
+          openMenu();
+        }}
+        onKeyDown={(e) => {
+          if (!hasMenu) return;
+          if (
+            e.key === "ArrowUp" ||
+            e.key === "ContextMenu" ||
+            (e.key === "F10" && e.shiftKey)
+          ) {
+            e.preventDefault();
+            openMenu();
+          }
+        }}
+        onClick={(e) => {
+          // A key press (detail 0) always toggles; a held press does not.
+          if (held.current && e.detail !== 0) {
+            held.current = false;
+            return;
+          }
+          onToggleHand();
+        }}
+        onTouchEnd={onTouchEnd}
+        data-testid="incall_raise_hand"
+      >
+        <span className={styles.fill} aria-hidden="true">
+          <RaisedHandSolidIcon />
+          {hasMenu && <span className={styles.more} />}
+          {pointing === true && (
+            <span className={styles.pointerOn} data-testid="oriso-pointer-on" />
+          )}
+        </span>
+      </button>
+      {hasMenu && (
+        <span id={`${id}-hint`} hidden>
+          {t("oriso.hand_hold_hint")}
+        </span>
+      )}
+      {open && (
+        <InteractionPanel
+          ref={panelRef}
+          id={id}
+          label={label}
+          raised={raised}
+          onToggleHand={onToggleHand}
+          onReact={onReact}
+          canReact={canReact}
+          pointing={pointing}
+          onPointingChange={onPointingChange}
+          pointerFull={pointerFull}
+          onClose={close}
+          onTouchEnd={onTouchEnd}
+        />
+      )}
+    </div>
+  );
+};
+
+/**
+ * "Interagieren im Call": upstream Element Call's `ReactionPopupMenu`
+ * (src/button/ReactionToggleButton.tsx) in the ORISO menu style. The same
+ * behaviour: the hand first, a separator, the first `ReactionsRowSize`
+ * reactions with "more" for the rest, H and 1–5 as shortcuts (bound by
+ * `useCallViewKeyboardShortcuts`), one reaction at a time, an error stays in
+ * the menu, a sent reaction closes it. ORISO adds the laser pointer below,
+ * while somebody else shares a screen.
+ */
+const InteractionPanel: FC<{
+  ref?: Ref<HTMLDivElement>;
+  id: string;
+  label: string;
+  raised: boolean;
+  onToggleHand: () => void;
+  onReact: ((reaction: ReactionOption) => Promise<void>) | null;
+  canReact: boolean;
+  pointing: boolean | null;
+  onPointingChange: ((pointing: boolean) => void) | null;
+  pointerFull: boolean;
+  onClose: (refocus: boolean) => void;
+  onTouchEnd?: (e: TouchEvent) => void;
+}> = ({
+  ref,
+  id,
+  label,
+  raised,
+  onToggleHand,
+  onReact,
+  canReact,
+  pointing,
+  onPointingChange,
+  pointerFull,
+  onClose,
+  onTouchEnd,
+}) => {
+  const { t } = useTranslation();
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const reactions = more ? ReactionSet : ReactionSet.slice(0, ReactionsRowSize);
+  const pick = (action: () => void) => (): void => {
+    onClose(false);
+    action();
+  };
+  const react = (r: ReactionOption): void => {
+    if (onReact === null) return;
+    setBusy(true);
+    onReact(r).then(
+      () => {
+        setBusy(false);
+        onClose(false);
+      },
+      (e: unknown) => {
+        setBusy(false);
+        setError(e instanceof Error ? e.message : t("error.generic"));
+      },
+    );
+  };
+  return (
+    // A popover of buttons, as the call menu: the reactions are a row of
+    // toggles and the pointer a switch, which may not sit in role="menu".
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <div
+      ref={ref}
+      id={id}
+      className={classNames(styles.menu, styles.interactions)}
+      role="group"
+      aria-labelledby={`${id}-title`}
+      data-testid="oriso-interactions"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape") return;
+        e.stopPropagation();
+        onClose(true);
+      }}
+      onTouchEnd={onTouchEnd}
+    >
+      <p
+        id={`${id}-title`}
+        className={styles.roomTitle}
+        tabIndex={-1}
+        data-popover-title
+      >
+        {t("oriso.interactions_label")}
+      </p>
+      {error !== null && (
+        <p className={styles.reactionError} role="alert">
+          {error}
+        </p>
+      )}
+      <div className={styles.section}>
+        <div className={styles.reactions}>
+          <button
+            type="button"
+            className={styles.reactionHand}
+            data-state={raised ? "raised" : "off"}
+            aria-pressed={raised}
+            aria-keyshortcuts="H"
+            aria-label={label}
+            title={`${label} (H)`}
+            onClick={pick(onToggleHand)}
+            data-testid="oriso-interactions-hand"
+          >
+            <RaisedHandSolidIcon aria-hidden width={22} height={22} />
+          </button>
+          {onReact !== null && (
+            <>
+              <span className={styles.reactionSeparator} aria-hidden="true" />
+              {reactions.map((r, i) => {
+                const key = i < ReactionsRowSize ? String(i + 1) : undefined;
+                return (
+                  <button
+                    key={r.name}
+                    type="button"
+                    className={styles.reaction}
+                    title={key ? `${r.name} (${key})` : r.name}
+                    aria-label={r.name}
+                    aria-keyshortcuts={key}
+                    disabled={!canReact || busy}
+                    onClick={() => react(r)}
+                    data-testid={`oriso-reaction-${r.name}`}
+                  >
+                    {r.emoji}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                className={styles.reactionMore}
+                aria-expanded={more}
+                aria-label={
+                  more ? t("action.show_less") : t("action.show_more")
+                }
+                title={more ? t("action.show_less") : t("action.show_more")}
+                onClick={() => setMore((m) => !m)}
+                data-testid="oriso-reactions-more"
+              >
+                {more ? (
+                  <ChevronUpIcon aria-hidden width={20} height={20} />
+                ) : (
+                  <ChevronDownIcon aria-hidden width={20} height={20} />
+                )}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      {pointing !== null && onPointingChange !== null && (
+        <div className={styles.section}>
+          <div className={styles.row} data-entry="pointer">
+            <span className={styles.rowLabel}>
+              <span id={`${id}-pointer`}>{t("oriso.pointer_label")}</span>
+              <span
+                id={`${id}-pointer-state`}
+                className={styles.rowDescription}
+              >
+                {pointing
+                  ? t("oriso.pointer_on")
+                  : pointerFull
+                    ? t("oriso.pointer_full")
+                    : t("oriso.pointer_off")}
+              </span>
+            </span>
+            <button
+              type="button"
+              role="switch"
+              disabled={pointerFull && !pointing}
+              aria-checked={pointing}
+              aria-labelledby={`${id}-pointer`}
+              aria-describedby={`${id}-pointer-state`}
+              className={styles.switch}
+              data-state={pointing ? "on" : "off"}
+              // Picking closes the menu: the next thing is to point.
+              onClick={pick(() => onPointingChange(!pointing))}
+              onTouchEnd={onTouchEnd}
+              data-testid="oriso-pointer-switch"
+            >
+              <span className={styles.switchThumb} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

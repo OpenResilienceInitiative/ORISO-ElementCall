@@ -18,8 +18,16 @@ Please see LICENSE in the repository root for full details.
  * dot — geometry, throttle, wire format, decoding, colour, name, fade — is
  * the production code.
  *
- *   ?demo=1   points automatically (Anna and Ben) instead of waiting for
- *             the mouse, for screenshots
+ *   ?demo=1         points automatically (Anna and Ben) instead of waiting
+ *                   for the mouse, for screenshots
+ *   ?speaker=anna|ben|none  who has the floor: only their pointer carries a
+ *                   name and a ring (calm pointers, #234); default anna
+ *   ?constrained=1  this device is short of CPU: one pointer, no easing
+ *   ?full=1         three others point already: the switch waits
+ *
+ * Anna has an animal (the drawing comes from `/static/anon-animals`, see
+ * `vite.harness.config.ts`), Ben only his letters: both placeholders of a
+ * person's icon in one picture (ADR 0001).
  */
 import { StrictMode, useEffect, useMemo, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -46,7 +54,7 @@ import { SpotlightTile } from "../src/tile/SpotlightTile";
 import { type OrisoIdentity } from "../src/oriso/identity";
 import { OrisoStageContext } from "../src/oriso/useOrisoIdentities";
 import { PointerChannel } from "../src/oriso/pointer/PointerChannel";
-import { CallMenuPanel } from "../src/oriso/OrisoToolbar";
+import { OrisoToolbar } from "../src/oriso/OrisoToolbar";
 import { ReactionsSenderProvider } from "../src/reactions/useReactionsSender";
 import { type CallViewModel } from "../src/state/CallViewModel/CallViewModel";
 import de from "../locales/de/app.json";
@@ -63,7 +71,11 @@ void i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
-const demo = new URLSearchParams(window.location.search).get("demo") === "1";
+const params = new URLSearchParams(window.location.search);
+const demo = params.get("demo") === "1";
+const speakerParam = params.get("speaker") ?? "anna";
+const constrained = params.get("constrained") === "1";
+const full = params.get("full") === "1";
 
 interface Person {
   userId: string;
@@ -80,9 +92,18 @@ const PEOPLE: Person[] = [
   userId,
   identity: `${userId}:HARNESS`,
   name,
-  oriso: { kind: "initials", bg, ink, name },
+  oriso:
+    userId === "@anna:oriso.test"
+      ? { kind: "animal", file: "fox.svg", bg, ink, name }
+      : { kind: "initials", bg, ink, name },
 }));
 const [CYRUS, ANNA, BEN] = PEOPLE;
+const speakerUserId =
+  speakerParam === "anna"
+    ? ANNA.userId
+    : speakerParam === "ben"
+      ? BEN.userId
+      : null;
 
 /* ---------------------------------------------------------------- the SFU */
 
@@ -276,7 +297,7 @@ function Pane({
   const stage = useMemo(
     () => ({
       identities,
-      parentUrl: null,
+      parentUrl: window.location.origin,
       enabled: true,
       rectangular: true,
       pointer: {
@@ -284,6 +305,9 @@ function Pane({
         pointing: !local,
         displayNameOf: nameOf,
         ownUserId: who.userId,
+        speakerUserId,
+        maxPointers: 3,
+        constrained,
       },
     }),
     [who, local],
@@ -373,25 +397,38 @@ function Page(): ReactNode {
           <figcaption
             style={{ font: "500 13px/1.4 Inter, sans-serif", opacity: 0.8 }}
           >
-            Das ⋮-Menü, solange jemand anderes teilt
+            Die Hand: tippen hebt sie, gedrückt halten öffnet „Interagieren im
+            Call“
           </figcaption>
-          <div style={{ position: "relative", width: 304, height: 470 }}>
-            <div style={{ position: "absolute", inset: "auto 0 0 auto" }}>
-              <CallMenuPanel
-                id="harness-menu"
-                onClose={() => {}}
-                participantCount={3}
-                onToggleNotes={() => {}}
-                onHangup={() => {}}
-                onToggleScreenShare={() => {}}
-                sharingScreen={false}
-                onOpenSoundSettings={() => {}}
-                onOpenSettings={null}
-                pointing
-                onPointingChange={() => {}}
-                className={undefined}
-              />
-            </div>
+          <div
+            style={{
+              position: "relative",
+              width: 420,
+              height: 470,
+              display: "flex",
+              alignItems: "flex-end",
+              justifyContent: "center",
+            }}
+          >
+            <OrisoToolbar
+              audioMuted
+              onToggleAudio={() => {}}
+              videoMuted
+              onToggleVideo={() => {}}
+              handRaised={false}
+              onToggleHand={() => {}}
+              onReact={async () => Promise.resolve()}
+              pointing={full ? false : true}
+              onPointingChange={() => {}}
+              pointerFull={full}
+              participantCount={3}
+              onToggleNotes={() => {}}
+              onHangup={() => {}}
+              onToggleScreenShare={() => {}}
+              sharingScreen={false}
+              onOpenSoundSettings={() => {}}
+              onOpenSettings={null}
+            />
           </div>
         </figure>
       </div>

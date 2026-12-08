@@ -677,3 +677,156 @@ body[data-oriso-contrast-level]
       center bottom / 100% 16px no-repeat scroll,
     var(--oriso-menu-surface);
 }
+
+/* The hand and "Interagieren im Call" behind it (#234). */
+/* No containing block of its own: the panel above is placed on the whole
+   toolbar, as the call menu is, so it never runs off a phone's edge. */
+.handWrap {
+  display: flex;
+}
+
+/* "There is more behind this": a small corner, as on a long-press key. */
+.more {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+  inline-size: 0;
+  block-size: 0;
+  border-inline-start: 6px solid transparent;
+  border-block-start: 6px solid currentcolor;
+  opacity: 0.55;
+}
+
+/* My laser pointer is on: a dot in the primary colour on the hand. */
+.pointerOn {
+  position: absolute;
+  inset-block-end: 2px;
+  inset-inline-end: 2px;
+  inline-size: 10px;
+  block-size: 10px;
+  border: 2px solid var(--oriso-menu-surface, #fff);
+  border-radius: 50%;
+  background: var(--oriso-primary, #a5000a);
+}
+
+/* Above the bar, centred on it; never wider than the phone. `translate`,
+   as the narrow-screen rule for every menu uses, so the two never add up. */
+.interactions {
+  inset-inline-end: auto;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  inline-size: min(372px, calc(100vw - 32px));
+}
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 12px;
+}
+
+.reaction,
+.reactionMore,
+.reactionHand {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 22px;
+  background: none;
+  color: rgb(73 69 79);
+  cursor: pointer;
+}
+
+.reaction {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.reaction:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
+}
+
+/* The hand in the menu: the bar's hand states. */
+.reactionHand {
+  background: rgb(0 0 0 / 5%);
+}
+
+.reactionHand[data-state="raised"] {
+  background: rgb(100 109 120);
+  color: rgb(251 244 211);
+}
+
+@media (hover) {
+  .reaction:not(:disabled):hover,
+  .reactionMore:hover,
+  .reactionHand[data-state="off"]:hover {
+    background: rgb(0 0 0 / 6%);
+  }
+}
+
+.reaction:focus-visible,
+.reactionMore:focus-visible,
+.reactionHand:focus-visible {
+  outline: 2px solid var(--cpd-color-border-focused, #a5000a);
+  outline-offset: -2px;
+}
+
+.reactionSeparator {
+  align-self: center;
+  inline-size: 1px;
+  block-size: 28px;
+  margin-inline: 4px;
+  background: rgb(0 0 0 / 12%);
+}
+
+.reactionError {
+  margin: 0 16px 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgb(253 232 232);
+  color: rgb(140 0 20);
+  font:
+    400 14px / 20px Inter,
+    sans-serif;
+}
+
+.switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
+}
+
+/* Following the host's look: its tokens, as the bar's own buttons. */
+[data-oriso-follow-host] :is(.reaction, .reactionMore, .reactionHand) {
+  color: var(--cpd-color-icon-primary);
+}
+
+[data-oriso-follow-host] .reactionHand {
+  background: var(--cpd-color-bg-action-tertiary-selected);
+}
+
+[data-oriso-follow-host] .reactionHand[data-state="raised"] {
+  background: var(--cpd-color-bg-badge-info);
+  color: var(--cpd-color-text-badge-info);
+}
+
+[data-oriso-follow-host] .reactionSeparator {
+  background: var(--cpd-color-border-interactive-secondary);
+}
+
+[data-oriso-follow-host] .reactionError {
+  background: var(--cpd-color-bg-critical-subtle);
+  color: var(--cpd-color-text-critical-primary);
+}
+
+@media (hover) {
+  [data-oriso-follow-host] .reaction:not(:disabled):hover,
+  [data-oriso-follow-host] .reactionMore:hover,
+  [data-oriso-follow-host] .reactionHand[data-state="off"]:hover {
+    background: var(--cpd-color-bg-action-secondary-pressed);
+  }
+}
