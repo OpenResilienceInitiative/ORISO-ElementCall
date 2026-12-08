@@ -20,6 +20,7 @@ import { E2eeType } from "./e2ee/e2eeType";
 import { parseBrandLogo } from "./oriso/brandLogo";
 import { readTopic } from "./oriso/stageTitle";
 import { platform } from "./Platform";
+import { redact } from "./utils/redact";
 import { parseBrandHex } from "./oriso/theme/brandParams";
 
 interface RoomIdentifier {
@@ -743,7 +744,7 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     "intent:",
     intent,
     "\nproperties:",
-    properties,
+    redact(properties, "password", "posthogUserId"),
     "configuration:",
     configuration,
     "intentAndPlatformDerivedConfiguration:",
