@@ -67,6 +67,16 @@ export function conversationScript(
   count: number,
   durationMs: number,
   seed = 1,
+  {
+    core = count,
+  }: {
+    /**
+     * How many people do most of the talking: the first `core` ids take
+     * nine turns in ten, the rest only now and then (a big group where
+     * three or four discuss and the others listen). All of them by default.
+     */
+    core?: number;
+  } = {},
 ): SpeechEvent[] {
   const rnd = random(seed * 7919 + count);
   const between = (lo: number, hi: number): number => lo + rnd() * (hi - lo);
@@ -90,7 +100,13 @@ export function conversationScript(
     }
     // Who speaks next: back to the one before most of the time, otherwise
     // somebody new, and the counsellor more often than anybody else.
-    const others = ids.filter((id) => id !== current);
+    const inCore = ids.slice(0, Math.max(1, core));
+    const others = ids.filter(
+      (id) =>
+        id !== current &&
+        (core >= count || inCore.includes(id) === rnd() < 0.9),
+    );
+    if (others.length === 0) others.push(ids.find((id) => id !== current)!);
     const next =
       rnd() < 0.6 && previous !== current
         ? previous
