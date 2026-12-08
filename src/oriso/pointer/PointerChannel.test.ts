@@ -24,7 +24,7 @@ function fakeRoom(): LivekitRoom & {
   publishData: ReturnType<typeof vi.fn>;
   receive: (
     from: string,
-    bytes: Uint8Array,
+    bytes: Uint8Array<ArrayBuffer>,
     enc?: EncryptionType,
     topic?: string,
   ) => void;
@@ -33,7 +33,7 @@ function fakeRoom(): LivekitRoom & {
     publishData: ReturnType<typeof vi.fn>;
     receive: (
       from: string,
-      bytes: Uint8Array,
+      bytes: Uint8Array<ArrayBuffer>,
       enc?: EncryptionType,
       topic?: string,
     ) => void;
@@ -45,7 +45,7 @@ function fakeRoom(): LivekitRoom & {
     localParticipant: { identity: "@me:oriso.org:MYDEV", publishData },
     receive: (
       from: string,
-      bytes: Uint8Array,
+      bytes: Uint8Array<ArrayBuffer>,
       enc = EncryptionType.GCM,
       topic = POINTER_TOPIC,
     ): boolean =>
