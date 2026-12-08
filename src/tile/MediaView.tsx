@@ -396,6 +396,7 @@ export const MediaView: FC<Props> = ({
           )}
         </div>
       ) : (
+        // A person's icon: renderer 1 of 2, the stage form (ADR 0001).
         <OrisoFace
           className={styles.bg}
           identity={orisoIdentity}
