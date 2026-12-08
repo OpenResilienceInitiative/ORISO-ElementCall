@@ -17,6 +17,7 @@ import { groveBox, packShapes } from "./layout";
 import { trioShapes } from "./trio";
 import { CAPSULE_HEIGHT, capsuleWidth } from "./nameFit";
 import {
+  besideLabel,
   fieldLabel,
   groveLabels,
   kreisLabels,
@@ -273,5 +274,28 @@ describe("Felder and Kacheln: the name at the field's lower left", () => {
     expect(labelBox(field, { place: "inside" }, 100, 1.5).height).toBe(
       CAPSULE_HEIGHT * 1.5,
     );
+  });
+});
+
+/*
+ * The shared screen's band (B11, `SharePlan.labels`): in a single upright
+ * column the name stands beside the form, as wide as the band leaves it.
+ */
+describe("beside a form in the shared screen's band", () => {
+  const seat = { x: 20, y: 100, width: 44, height: 44 };
+
+  it("stands to the right of the form, centred on it", () => {
+    const label = besideLabel("ruhiger Fuchs 432", 200);
+    expect(label.place).toBe("beside");
+    const box = labelBox(seat, label, 100, 1);
+    expect(box.x).toBeGreaterThanOrEqual(seat.x + seat.width);
+    expect(box.y + box.height / 2).toBe(seat.y + seat.height / 2);
+  });
+
+  it("shows as much of the name as the band's width allows", () => {
+    // 64px of reserved name room: "Fuchs 432" needs about 87px.
+    expect(besideLabel("ruhiger Fuchs 432", 64).text).toBe("432");
+    expect(besideLabel("ruhiger Fuchs 432", 97).text).toBe("Fuchs 432");
+    expect(besideLabel("ruhiger Fuchs 432", 97, 1.5).text).toBe("432");
   });
 });

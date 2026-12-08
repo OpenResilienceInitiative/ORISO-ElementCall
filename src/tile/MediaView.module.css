@@ -876,6 +876,19 @@ unconditionally select the container so we can use cqmin units */
   transform: translateX(-50%);
 }
 
+/*
+ * Beside the form, in the shared screen's band (B11): to its right,
+ * centred on it. `.fg` is inset by 8% of the tile on each side, so the
+ * form's right edge is 8/84 of `.fg`'s width past `.fg`'s own.
+ */
+.media.oriso[data-oriso-name-place="beside"] .nameTag {
+  inset: auto;
+  max-inline-size: none;
+  left: calc(100% + 100% * 8 / 84 + 4px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
 /* In a field or a Kachel: its lower left. */
 .media.oriso[data-oriso-name-place="inside"] .nameTag {
   inset: auto;

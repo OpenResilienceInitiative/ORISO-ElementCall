@@ -37,9 +37,11 @@ import {
 /**
  * `ring`: outside the Kreis, on the line from the ring's centre through the
  * form, so neighbouring names fan out as the ring does. `bottom`: on the
- * form's lower edge. `inside`: inside a field, at its lower left.
+ * form's lower edge. `inside`: inside a field, at its lower left. `beside`:
+ * to the right of the form, centred on it — the shared screen's band in a
+ * single upright column (B11, `SharePlan.labels`).
  */
-export type NamePlace = "ring" | "bottom" | "inside";
+export type NamePlace = "ring" | "bottom" | "inside" | "beside";
 
 /**
  * Where a `ring` capsule hangs: the point `dx`, `dy` px from the form's
@@ -107,6 +109,13 @@ export function labelBox(
     return { x: form.x + form.width * INSET, y: bottom, width, height };
   if (label.place === "bottom")
     return { x: cx - width / 2, y: bottom, width, height };
+  if (label.place === "beside")
+    return {
+      x: form.x + form.width + OUTSIDE_GAP,
+      y: form.y + form.height / 2 - height / 2,
+      width,
+      height,
+    };
   const a = label.anchor ?? { dx: 0, dy: 0, bx: 0.5, by: 0.5 };
   const cy = form.y + form.height / 2;
   return {
@@ -371,5 +380,23 @@ export function fieldLabel(
       statusWidth(status),
     ),
     place: "inside",
+  };
+}
+
+/**
+ * A name beside a form in the shared screen's band, in the `room` px the
+ * band leaves it up to the next obstacle (`SharePlan.labels`, B11). The
+ * room is on the stage, so it does not grow with the name size; a bigger
+ * name steps down sooner instead.
+ */
+export function besideLabel(
+  name: string,
+  room: number,
+  scale = 1,
+  status?: LabelStatus,
+): NameLabel {
+  return {
+    ...nameFit(name, room, scale, statusWidth(status)),
+    place: "beside",
   };
 }
