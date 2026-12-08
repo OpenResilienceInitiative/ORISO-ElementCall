@@ -203,9 +203,8 @@ export function useSubmitRageshake(
         body.append("hostname", window.location.hostname);
 
         if (client) {
-          const userId = client.getUserId()!;
-          const user = client.getUser(userId);
-          body.append("display_name", user?.displayName ?? "");
+          // No display name: in a counselling call it can be a real name, and
+          // the Matrix user and device IDs are enough to find the logs.
           body.append("user_id", client.credentials.userId ?? "");
           body.append("device_id", client.deviceId ?? "");
 

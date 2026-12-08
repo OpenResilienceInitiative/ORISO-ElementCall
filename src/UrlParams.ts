@@ -496,6 +496,16 @@ export const getUrlParams = (
  * @param hash The URL hash
  * @returns The app parameters encoded in the URL
  */
+/** The origin of a URL for logging, or a marker if it cannot be parsed. */
+function originOf(url: string | null): string | null {
+  if (url === null) return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "<unparsable>";
+  }
+}
+
 export const computeUrlParams = (search = "", hash = ""): UrlParams => {
   const parser = new ParamParser(search, hash);
 
@@ -746,13 +756,18 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     "\nproperties:",
     // The counselling topic and a person's display name are personal data
     // and do not help debugging; rageshakes can leave the device.
-    redact(
-      properties,
-      "password",
-      "posthogUserId",
-      "orisoTopic",
-      "displayName",
-    ),
+    {
+      ...redact(
+        properties,
+        "password",
+        "posthogUserId",
+        "orisoTopic",
+        "displayName",
+      ),
+      // The host page's path and query can identify the conversation; the
+      // origin is enough to tell which deployment embedded the call.
+      parentUrl: originOf(properties.parentUrl),
+    },
     "configuration:",
     configuration,
     "intentAndPlatformDerivedConfiguration:",
