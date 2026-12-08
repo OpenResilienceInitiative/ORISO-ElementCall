@@ -18,6 +18,7 @@ import {
   EMPHASIS_DEFAULTS,
   type EmphasisFrame,
   type EmphasisParams,
+  type EmphasisState,
   INITIAL_EMPHASIS,
   stepEmphasis,
 } from "./speakerEmphasis";
@@ -100,26 +101,44 @@ export function useOrisoEmphasis(mediaId: string): FormEmphasis | undefined {
   );
 }
 
+/** Where the emphasis keeps its memory between two subscriptions. */
+export interface EmphasisMemory {
+  state: EmphasisState;
+}
+
 /**
  * `stepEmphasis` over a call: stepped on every change of who the
  * microphones say is speaking, and again whenever it asks to be (a run
  * crossing the delay, a pause turning into an end).
+ *
+ * `memory` outlives the subscription. The layout subscribes again whenever
+ * the set of tiles changes, and upstream rebuilds the grid every time its
+ * own speaker sorting moves somebody between bins — a second into every
+ * turn. Starting from nothing there forgot who had been speaking, dropped
+ * the floor and gave it back a second later: two re-layouts where there
+ * should be none (seen in the B6 rig, not in jsdom, whose grid is stable).
  */
 export function speakerEmphasis$(
   speaking$: Observable<ReadonlyMap<string, boolean>>,
   pinned$: Observable<ReadonlySet<string>>,
-  params: EmphasisParams = EMPHASIS_DEFAULTS,
-  scheduler: SchedulerLike = asyncScheduler,
+  {
+    params = EMPHASIS_DEFAULTS,
+    scheduler = asyncScheduler,
+    memory = { state: INITIAL_EMPHASIS },
+  }: {
+    params?: EmphasisParams;
+    scheduler?: SchedulerLike;
+    memory?: EmphasisMemory;
+  } = {},
 ): Observable<EmphasisFrame> {
   return new Observable<EmphasisFrame>((subscriber) => {
-    let state = INITIAL_EMPHASIS;
     let speaking: ReadonlyMap<string, boolean> = new Map();
     let pinned: ReadonlySet<string> = new Set();
     let timer: Subscription | undefined;
     const run = (): void => {
       const now = scheduler.now();
-      const step = stepEmphasis(state, now, speaking, pinned, params);
-      state = step.state;
+      const step = stepEmphasis(memory.state, now, speaking, pinned, params);
+      memory.state = step.state;
       subscriber.next(step.frame);
       timer?.unsubscribe();
       timer =

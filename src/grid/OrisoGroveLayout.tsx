@@ -52,8 +52,10 @@ import { type KreisPlan, kreisNames, kreisPlan } from "../oriso/kreis";
 import {
   EMPHASIS_DEFAULTS,
   type EmphasisFrame,
+  INITIAL_EMPHASIS,
 } from "../oriso/speakerEmphasis";
 import {
+  type EmphasisMemory,
   OrisoEmphasisContext,
   speakerEmphasis$,
 } from "../oriso/useOrisoEmphasis";
@@ -408,6 +410,12 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
      * store, and this layer re-renders only when the floor passes or
      * somebody joins or leaves the remembered speakers.
      */
+    /*
+     * Keyed by the tiles' ids, not by the array: upstream hands over a new
+     * `grid` array whenever its own speaker sorting re-bins somebody, with
+     * the same tiles in the same places (`TileStore` keeps them stationary).
+     */
+    const tileIds = tiles.map((tile) => tile.id).join("\n");
     const speaking$ = useMemo(
       (): Observable<ReadonlyMap<string, boolean>> =>
         tiles.length === 0
@@ -423,7 +431,8 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
                 ),
               ),
             ).pipe(map((entries) => new Map(entries))),
-      [tiles],
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [tileIds],
     );
     const pinned$ = useObservable(
       (inputs$) => inputs$.pipe(map(([p]) => p as ReadonlySet<string>)),
@@ -433,6 +442,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
     const [stress, setStress] = useState<Stress>(NO_STRESS);
     /** The Kreis's growth cap, read when publishing (see `kreis` below). */
     const growCap = useRef(1);
+    const emphasisMemory = useRef<EmphasisMemory>({ state: INITIAL_EMPHASIS });
     const lastFrame = useRef<EmphasisFrame | null>(null);
     const publishForms = useCallback(
       (frame: EmphasisFrame): void => {
@@ -460,7 +470,9 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
     viewNow.current = view;
     const stressNow = useRef(stress);
     useEffect(() => {
-      const sub = speakerEmphasis$(speaking$, pinned$).subscribe((frame) => {
+      const sub = speakerEmphasis$(speaking$, pinned$, {
+        memory: emphasisMemory.current,
+      }).subscribe((frame) => {
         lastFrame.current = frame;
         publishForms(frame);
         const next = stressOf(frame);

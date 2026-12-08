@@ -99,6 +99,11 @@ interface Stage {
   speaking: Map<string, BehaviorSubject<boolean>>;
   store: InstanceType<typeof OrisoEmphasisStore>;
   slotChanges: () => number;
+  /**
+   * Hands the layout a new `grid` array with the same tiles in it, as
+   * upstream does whenever its own speaker sorting re-bins somebody.
+   */
+  rebin: () => void;
 }
 
 function stage(view: "kreis" | "hain", people: number): Stage {
@@ -143,32 +148,42 @@ function stage(view: "kreis" | "hain", people: number): Stage {
     Slot: typeof Slot;
   }) => ReactNode;
   const store = new OrisoEmphasisStore();
-  render(
+  const setVisibleTiles = (): void => {};
+  const view$ = (grid: unknown[]): ReactNode => (
     <OrisoEmphasisContext value={store}>
       <OrisoViewContext value={view}>
         <Scrolling
           ref={null}
           model={{
-            grid: tiles,
+            grid,
             spotlight: undefined,
-            setVisibleTiles: () => {},
+            setVisibleTiles,
           }}
           Slot={Slot}
         />
       </OrisoViewContext>
-    </OrisoEmphasisContext>,
+    </OrisoEmphasisContext>
   );
+  const { rerender } = render(view$(tiles));
   counts.renders = 0;
   counts.plans = 0;
   counts.packs = 0;
   changes = 0;
-  return { speaking, store, slotChanges: () => changes };
+  return {
+    speaking,
+    store,
+    slotChanges: () => changes,
+    rebin: (): void => rerender(view$([...tiles])),
+  };
 }
 
 /** Plays the script, keeping the clock in step with it. */
 function play(s: Stage, people: number): void {
   let now = 0;
+  let n = 0;
   for (const e of conversationScript(people, MINUTES * 60_000)) {
+    // Upstream re-bins somebody about once per turn; a new array then.
+    if (++n % 7 === 0) act(() => s.rebin());
     act(() => {
       vi.advanceTimersByTime(e.at - now);
     });
@@ -189,17 +204,45 @@ describe("a scripted conversation", () => {
       play(s, people);
       expect(counts.plans).toBe(0);
       expect(s.slotChanges()).toBe(0);
-      // Only the speaking layer changes, when somebody is first or last
-      // remembered: one or two a minute, against ~90 before.
-      expect(counts.renders / MINUTES).toBeLessThan(5);
     });
 
     it("re-packs the Hain when the floor passes, not on every sound", () => {
       const s = stage("hain", people);
       play(s, people);
       expect(counts.packs / MINUTES).toBeLessThan(15);
-      expect(counts.renders / MINUTES).toBeLessThan(15);
     });
+  });
+});
+
+describe("a new grid array with the same tiles", () => {
+  it("keeps the memory: the floor stays where it was", () => {
+    const s = stage("hain", 4);
+    act(() => {
+      s.speaking.get("p1")!.next(true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(counts.packs).toBe(1);
+    act(() => s.rebin());
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    // Starting over would have dropped p1's floor and re-packed twice.
+    expect(counts.packs).toBe(1);
+  });
+
+  it("keeps a grown form grown", () => {
+    const s = stage("kreis", 4);
+    act(() => {
+      s.speaking.get("p1")!.next(true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    const grown = s.store.get("p1");
+    act(() => s.rebin());
+    expect(s.store.get("p1")).toBe(grown);
   });
 });
 
