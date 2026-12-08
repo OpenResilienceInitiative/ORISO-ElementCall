@@ -107,7 +107,11 @@ export interface ConfigOptions {
   /**
    * Grace period in milliseconds to wait before reporting the sync loop as disconnected.
    * This allows brief sync interruptions without triggering a reconnection message.
-   * Default is 10000ms (10 seconds). Set to 0 to disable the grace period.
+   * Upstream Element Call uses 10000 ms. ORISO defaults to 0: the local media
+   * gate (LocalMember) pauses camera and microphone while the homeserver is not
+   * connected, and a grace period would keep sending media while membership
+   * changes (someone leaving) cannot be seen. Embedded calls are not affected
+   * either way, because the widget client always reports Syncing.
    */
   sync_disconnect_grace_period_ms?: number;
 
@@ -220,5 +224,5 @@ export const DEFAULT_CONFIG: ResolvedConfigOptions = {
     enable_video: true,
   },
   app_prompt: true,
-  sync_disconnect_grace_period_ms: 10000,
+  sync_disconnect_grace_period_ms: 0,
 };
