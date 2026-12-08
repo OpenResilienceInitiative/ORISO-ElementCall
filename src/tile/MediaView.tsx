@@ -36,7 +36,7 @@ import {
   HALO_ROOM_MAX_SHARE,
   shapelessFaceSide,
 } from "../oriso/halo";
-import { type FormEmphasis } from "../oriso/useOrisoEmphasis";
+import { type FormEmphasis } from "../oriso/emphasisStore";
 import { useReadableVideoFit } from "../oriso/useReadableVideoFit";
 
 interface Props extends ComponentProps<typeof animated.div> {

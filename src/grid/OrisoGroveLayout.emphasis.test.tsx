@@ -72,8 +72,8 @@ vi.mock("../oriso/layout", async (original) => {
 
 const { makeOrisoGroveLayout } = await import("./OrisoGroveLayout");
 const { OrisoViewContext } = await import("../oriso/useOrisoView");
-const { OrisoEmphasisContext, OrisoEmphasisStore } =
-  await import("../oriso/useOrisoEmphasis");
+const { OrisoShapeStore, OrisoShapesContext } =
+  await import("../oriso/useOrisoShape");
 const { conversationScript, scriptIds } =
   await import("../oriso/conversationScript");
 const { EMPHASIS_DEFAULTS } = await import("../oriso/speakerEmphasis");
@@ -97,7 +97,7 @@ const MINUTES = 3;
 
 interface Stage {
   speaking: Map<string, BehaviorSubject<boolean>>;
-  store: InstanceType<typeof OrisoEmphasisStore>;
+  store: InstanceType<typeof OrisoShapeStore>["emphasis"];
   slotChanges: () => number;
   /**
    * Hands the layout a new `grid` array with the same tiles in it, as
@@ -147,10 +147,11 @@ function stage(view: "kreis" | "hain", people: number): Stage {
     model: unknown;
     Slot: typeof Slot;
   }) => ReactNode;
-  const store = new OrisoEmphasisStore();
+  const shapes = new OrisoShapeStore();
+  const store = shapes.emphasis;
   const setVisibleTiles = (): void => {};
   const view$ = (grid: unknown[]): ReactNode => (
-    <OrisoEmphasisContext value={store}>
+    <OrisoShapesContext value={shapes}>
       <OrisoViewContext value={view}>
         <Scrolling
           ref={null}
@@ -162,7 +163,7 @@ function stage(view: "kreis" | "hain", people: number): Stage {
           Slot={Slot}
         />
       </OrisoViewContext>
-    </OrisoEmphasisContext>
+    </OrisoShapesContext>
   );
   const { rerender } = render(view$(tiles));
   counts.renders = 0;

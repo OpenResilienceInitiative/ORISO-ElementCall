@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-import { createContext, use, useSyncExternalStore } from "react";
+import { use, useSyncExternalStore } from "react";
 import {
   asyncScheduler,
   combineLatest,
@@ -22,78 +22,12 @@ import {
   INITIAL_EMPHASIS,
   stepEmphasis,
 } from "./speakerEmphasis";
-
-/** How one form is drawn because of the conversation. */
-export interface FormEmphasis {
-  /** The form's `scale`: 1 for a listener. */
-  scale: number;
-  /** How long it takes to get there. */
-  durationMs: number;
-  /** Growing or settling: the two take different curves. */
-  growing: boolean;
-}
-
-/**
- * The channel from the layout's emphasis to the forms, without the layout.
- *
- * The same reason as `OrisoShapeStore`, and a sharper one: speaking changes
- * several times a second, and anything that re-renders the layout bumps the
- * grid's generation, which re-measures every slot and restarts every
- * tile's spring. So the layout publishes here and only the form whose size
- * actually changed renders again (B15).
- */
-export class OrisoEmphasisStore {
-  private forms = new Map<string, FormEmphasis>();
-  private readonly listeners = new Set<() => void>();
-
-  /**
-   * Everybody's size, as `scale` and the time to reach it. An entry whose
-   * value is unchanged keeps its identity, so its tile does not render.
-   */
-  public publish(
-    next: ReadonlyMap<string, Omit<FormEmphasis, "growing">>,
-  ): void {
-    let changed = next.size !== this.forms.size;
-    const forms = new Map<string, FormEmphasis>();
-    for (const [id, { scale, durationMs }] of next) {
-      const before = this.forms.get(id);
-      if (
-        before !== undefined &&
-        before.scale === scale &&
-        before.durationMs === durationMs
-      ) {
-        forms.set(id, before);
-        continue;
-      }
-      changed = true;
-      forms.set(id, {
-        scale,
-        durationMs,
-        growing: scale > (before?.scale ?? 1),
-      });
-    }
-    if (!changed) return;
-    this.forms = forms;
-    for (const listener of this.listeners) listener();
-  }
-
-  public get(mediaId: string): FormEmphasis | undefined {
-    return this.forms.get(mediaId);
-  }
-
-  public subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener);
-    return (): void => void this.listeners.delete(listener);
-  };
-}
-
-export const OrisoEmphasisContext = createContext<OrisoEmphasisStore>(
-  new OrisoEmphasisStore(),
-);
+import { type FormEmphasis } from "./emphasisStore";
+import { OrisoShapesContext } from "./useOrisoShape";
 
 /** How big this tile's form is drawn, if a layout said. */
 export function useOrisoEmphasis(mediaId: string): FormEmphasis | undefined {
-  const store = use(OrisoEmphasisContext);
+  const store = use(OrisoShapesContext).emphasis;
   return useSyncExternalStore(
     store.subscribe,
     () => store.get(mediaId),

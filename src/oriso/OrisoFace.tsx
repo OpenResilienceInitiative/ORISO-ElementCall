@@ -18,7 +18,7 @@ import {
   SPEAKING_EASING,
   haloFor,
 } from "./halo";
-import { type FormEmphasis } from "./useOrisoEmphasis";
+import { type FormEmphasis } from "./emphasisStore";
 import { liftFor } from "./lift";
 import { coverScale, type TileShape } from "./shape";
 import { usePrefersReducedMotion } from "../usePrefersReducedMotion";

@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { OrisoEmphasisStore } from "./emphasisStore";
 import { type TileShape } from "./shape";
 
 /**
@@ -38,6 +39,8 @@ import { type TileShape } from "./shape";
  */
 export class OrisoShapeStore {
   private shapes: ReadonlyMap<string, TileShape> = new Map();
+  /** How big each form is drawn because of the conversation (B15). */
+  public readonly emphasis = new OrisoEmphasisStore();
   private readonly listeners = new Set<() => void>();
 
   public publish(next: ReadonlyMap<string, TileShape>): void {

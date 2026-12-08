@@ -138,10 +138,6 @@ import {
   useOrisoIdentities,
 } from "../oriso/useOrisoIdentities";
 import { OrisoShapeStore, OrisoShapesContext } from "../oriso/useOrisoShape";
-import {
-  OrisoEmphasisContext,
-  OrisoEmphasisStore,
-} from "../oriso/useOrisoEmphasis";
 import { rectangularStage, roundStage } from "../oriso/shape";
 import {
   type OrisoPins,
@@ -831,7 +827,6 @@ export const InCallView: FC<InCallViewProps> = ({
     ],
   );
   const orisoShapes = useInitial(() => new OrisoShapeStore());
-  const orisoEmphasis = useInitial(() => new OrisoEmphasisStore());
 
   /*
    * The backdrop world (S5, design 2a). The person chooses in the header's
@@ -1702,130 +1697,120 @@ export const InCallView: FC<InCallViewProps> = ({
     // not use.
     <OrisoStageContext value={orisoStage}>
       <OrisoShapesContext value={orisoShapes}>
-        <OrisoEmphasisContext value={orisoEmphasis}>
-          <OrisoViewContext value={orisoView}>
-            <OrisoPinsContext value={orisoPins}>
-              <OrisoWaitingContext value={orisoWaiting}>
-                <div
-                  className={styles.inRoom}
-                  ref={containerRef}
-                  onTouchStart={onTouchStart}
-                  onTouchEnd={onTouchEnd}
-                  onTouchCancel={onTouchCancel}
-                  onPointerMove={onPointerMove}
-                  onPointerOut={onPointerOut}
-                  onScroll={orisoEnabled ? onStageScroll : undefined}
-                  data-stage-scrolled={
-                    orisoEnabled && stageScrolled ? "true" : undefined
-                  }
-                  data-oriso={orisoEnabled ? "true" : undefined}
-                  data-oriso-follow-host={followsHostAppearance || undefined}
-                  data-oriso-video-stage={
-                    orisoVideoOneOnOne ? "true" : undefined
-                  }
-                  style={
-                    orisoEnabled
-                      ? ({
-                          "--oriso-header-h": `${headerBounds.height}px`,
-                          "--oriso-footer-h": `${footerBounds.height}px`,
-                          ...(orisoVideoOneOnOne && {
-                            "--oriso-stage-gutter": `${videoStageGutter}px`,
-                            "--oriso-video-notes-width": `${videoNotesDockWidth}px`,
-                            "--oriso-video-notes-inset": `${dockInset}px`,
-                          }),
-                        } as CSSProperties)
-                      : undefined
-                  }
-                  data-notes-docked={
-                    notesShown && notesDocked ? "true" : undefined
-                  }
-                  // Names over video are always capsules (S7): a video call offers
-                  // no "dezent".
-                  data-oriso-names={
-                    orisoEnabled
-                      ? orisoVideoCall
-                        ? "popout"
-                        : nameStyle
-                      : undefined
-                  }
-                >
-                  {/* The living backdrop. Behind everything, announced to
+        <OrisoViewContext value={orisoView}>
+          <OrisoPinsContext value={orisoPins}>
+            <OrisoWaitingContext value={orisoWaiting}>
+              <div
+                className={styles.inRoom}
+                ref={containerRef}
+                onTouchStart={onTouchStart}
+                onTouchEnd={onTouchEnd}
+                onTouchCancel={onTouchCancel}
+                onPointerMove={onPointerMove}
+                onPointerOut={onPointerOut}
+                onScroll={orisoEnabled ? onStageScroll : undefined}
+                data-stage-scrolled={
+                  orisoEnabled && stageScrolled ? "true" : undefined
+                }
+                data-oriso={orisoEnabled ? "true" : undefined}
+                data-oriso-follow-host={followsHostAppearance || undefined}
+                data-oriso-video-stage={orisoVideoOneOnOne ? "true" : undefined}
+                style={
+                  orisoEnabled
+                    ? ({
+                        "--oriso-header-h": `${headerBounds.height}px`,
+                        "--oriso-footer-h": `${footerBounds.height}px`,
+                        ...(orisoVideoOneOnOne && {
+                          "--oriso-stage-gutter": `${videoStageGutter}px`,
+                          "--oriso-video-notes-width": `${videoNotesDockWidth}px`,
+                          "--oriso-video-notes-inset": `${dockInset}px`,
+                        }),
+                      } as CSSProperties)
+                    : undefined
+                }
+                data-notes-docked={
+                  notesShown && notesDocked ? "true" : undefined
+                }
+                // Names over video are always capsules (S7): a video call offers
+                // no "dezent".
+                data-oriso-names={
+                  orisoEnabled
+                    ? orisoVideoCall
+                      ? "popout"
+                      : nameStyle
+                    : undefined
+                }
+              >
+                {/* The living backdrop. Behind everything, announced to
                 nobody: it carries no information, and reading it out would be
                 noise between a counsellor and what they need. The preset is
                 the person's own choice, the carrier's motif by default. */}
-                  {atmosphereShown && (
-                    <div className={styles.orisoBackdrop} aria-hidden="true">
-                      <Atmosphere palette={atmosphere} />
+                {atmosphereShown && (
+                  <div className={styles.orisoBackdrop} aria-hidden="true">
+                    <Atmosphere palette={atmosphere} />
+                  </div>
+                )}
+                {header}
+                {mediaError !== null && (
+                  <div className={styles.mediaError} role="alert">
+                    <div>
+                      <Text as="h2" size="sm" weight="semibold">
+                        {mediaError.localisedTitle}
+                      </Text>
+                      {mediaError.localisedMessage && (
+                        <Text size="sm">{mediaError.localisedMessage}</Text>
+                      )}
                     </div>
-                  )}
-                  {header}
-                  {mediaError !== null && (
-                    <div className={styles.mediaError} role="alert">
-                      <div>
-                        <Text as="h2" size="sm" weight="semibold">
-                          {mediaError.localisedTitle}
-                        </Text>
-                        {mediaError.localisedMessage && (
-                          <Text size="sm">{mediaError.localisedMessage}</Text>
-                        )}
-                      </div>
-                      <Button
-                        kind="secondary"
-                        size="sm"
-                        onClick={vm.retryMedia}
-                      >
-                        {t("action.try_again")}
-                      </Button>
-                    </div>
-                  )}
-                  {audioParticipants.map(
-                    ({ livekitRoom, url, participants }) => (
-                      <LivekitRoomAudioRenderer
-                        key={url}
-                        url={url}
-                        livekitRoom={livekitRoom}
-                        validIdentities={participants}
-                        muted={muteAllAudio}
-                      />
-                    ),
-                  )}
-                  {renderContent()}
-                  <CallEventAudioRenderer vm={vm} muted={muteAllAudio} />
-                  <ReactionsAudioRenderer vm={vm} muted={muteAllAudio} />
-                  {reconnectingToast}
-                  {orisoEnabled && shareFailureToast}
-                  <InitialDeviceNotice />
-                  {earpieceOverlay}
-                  <ReactionsOverlay vm={vm} />
-                  {waitingOverlay}
-                  {footer}
-                  {notes}
-                  {guestFab}
-                  {!isPopupMode && (
-                    <>
-                      <RageshakeRequestModal {...rageshakeRequestModalProps} />
-                      <SettingsModal
-                        client={client}
-                        roomId={matrixRoom.roomId}
-                        open={settingsModalOpen}
-                        onDismiss={closeSettings}
-                        tab={settingsTab}
-                        onTabChange={setSettingsTab}
-                        // TODO expose correct data to setttings modal
-                        livekitRooms={[]}
-                      />
-                    </>
-                  )}
-                  {orisoEnabled && (
-                    <div className={styles.visuallyHidden} role="status">
-                      {otherArrived ? t("oriso.other_arrived") : ""}
-                    </div>
-                  )}
-                </div>
-              </OrisoWaitingContext>
-            </OrisoPinsContext>
-          </OrisoViewContext>
-        </OrisoEmphasisContext>
+                    <Button kind="secondary" size="sm" onClick={vm.retryMedia}>
+                      {t("action.try_again")}
+                    </Button>
+                  </div>
+                )}
+                {audioParticipants.map(({ livekitRoom, url, participants }) => (
+                  <LivekitRoomAudioRenderer
+                    key={url}
+                    url={url}
+                    livekitRoom={livekitRoom}
+                    validIdentities={participants}
+                    muted={muteAllAudio}
+                  />
+                ))}
+                {renderContent()}
+                <CallEventAudioRenderer vm={vm} muted={muteAllAudio} />
+                <ReactionsAudioRenderer vm={vm} muted={muteAllAudio} />
+                {reconnectingToast}
+                {orisoEnabled && shareFailureToast}
+                <InitialDeviceNotice />
+                {earpieceOverlay}
+                <ReactionsOverlay vm={vm} />
+                {waitingOverlay}
+                {footer}
+                {notes}
+                {guestFab}
+                {!isPopupMode && (
+                  <>
+                    <RageshakeRequestModal {...rageshakeRequestModalProps} />
+                    <SettingsModal
+                      client={client}
+                      roomId={matrixRoom.roomId}
+                      open={settingsModalOpen}
+                      onDismiss={closeSettings}
+                      tab={settingsTab}
+                      onTabChange={setSettingsTab}
+                      // TODO expose correct data to setttings modal
+                      livekitRooms={[]}
+                    />
+                  </>
+                )}
+                {orisoEnabled && (
+                  <div className={styles.visuallyHidden} role="status">
+                    {otherArrived ? t("oriso.other_arrived") : ""}
+                  </div>
+                )}
+              </div>
+            </OrisoWaitingContext>
+          </OrisoPinsContext>
+        </OrisoViewContext>
       </OrisoShapesContext>
     </OrisoStageContext>
   );

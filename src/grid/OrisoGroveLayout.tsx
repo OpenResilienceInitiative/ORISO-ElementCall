@@ -46,7 +46,10 @@ import {
   splitCells,
 } from "../oriso/layout";
 import { orderForFelder, splitsInto } from "../oriso/felder";
-import { usePublishOrisoShapes } from "../oriso/useOrisoShape";
+import {
+  OrisoShapesContext,
+  usePublishOrisoShapes,
+} from "../oriso/useOrisoShape";
 import { useOrisoPins, useOrisoView } from "../oriso/useOrisoView";
 import { type KreisPlan, kreisNames, kreisPlan } from "../oriso/kreis";
 import {
@@ -56,7 +59,6 @@ import {
 } from "../oriso/speakerEmphasis";
 import {
   type EmphasisMemory,
-  OrisoEmphasisContext,
   speakerEmphasis$,
 } from "../oriso/useOrisoEmphasis";
 import { shownNameOnStage, useOrisoStage } from "../oriso/useOrisoIdentities";
@@ -438,7 +440,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       (inputs$) => inputs$.pipe(map(([p]) => p as ReadonlySet<string>)),
       [pinned],
     );
-    const emphasisStore = use(OrisoEmphasisContext);
+    const emphasisStore = use(OrisoShapesContext).emphasis;
     const [stress, setStress] = useState<Stress>(NO_STRESS);
     /** The Kreis's growth cap, read when publishing (see `kreis` below). */
     const growCap = useRef(1);
