@@ -290,6 +290,9 @@ export function pairShapes(
   });
 }
 
+/** A speaking person's share of the fields, relative to a listener's 1. */
+export const FIELD_SPEAKER_WEIGHT = 2.6;
+
 // Recursive subdivision: one shape splits until everyone has a cell. The
 // speaker's branch keeps the larger share, so the picture re-balances by itself.
 export function splitCells(
@@ -305,6 +308,12 @@ export function splitCells(
    * not a decision anybody made.
    */
   speaker: number | ReadonlySet<number>,
+  /**
+   * Each person's share, when it is not simply "speaking or not": the
+   * speaker emphasis (B15) gives remembered speakers a share between a
+   * listener's 1 and a speaker's `FIELD_SPEAKER_WEIGHT`.
+   */
+  weightOf?: (i: number) => number,
 ): Cell[] {
   if (list.length === 1) return [{ i: list[0], ...rect }];
   const half = Math.ceil(list.length / 2);
@@ -314,8 +323,11 @@ export function splitCells(
   // advantage was diluted away again by the even cuts inside their own branch.
   const speaking = (i: number): boolean =>
     typeof speaker === "number" ? i === speaker : speaker.has(i);
-  const wt = (arr: readonly number[]) =>
-    arr.reduce((t, i) => t + (speaking(i) ? 2.6 : 1), 0);
+  const weight =
+    weightOf ??
+    ((i: number): number => (speaking(i) ? FIELD_SPEAKER_WEIGHT : 1));
+  const wt = (arr: readonly number[]): number =>
+    arr.reduce((t, i) => t + weight(i), 0);
   const ratio = wt(a) / (wt(a) + wt(b));
   const horiz = rect.w >= rect.h;
   const cut = Math.round((horiz ? rect.w : rect.h) * ratio);
@@ -323,7 +335,9 @@ export function splitCells(
   const r2 = horiz
     ? { ...rect, x: rect.x + cut, w: rect.w - cut }
     : { ...rect, y: rect.y + cut, h: rect.h - cut };
-  return splitCells(a, r1, speaker).concat(splitCells(b, r2, speaker));
+  return splitCells(a, r1, speaker, weightOf).concat(
+    splitCells(b, r2, speaker, weightOf),
+  );
 }
 
 /**
