@@ -302,14 +302,24 @@ describe("kreisPlan with the room reserved (B15)", () => {
     expect(new Set(plan.seats.map((s) => s.size)).size).toBe(1);
   });
 
-  it.each([3, 4, 6, 8])(
-    "leaves room for one form grown by the emphasis, %i people",
-    (count) => {
+  it.each([
+    [3, 1.3],
+    [4, 1.3],
+    [6, 1.3],
+    [8, 1.3],
+    // The product owner's 1.46 pushed four and five off the stage's top
+    // edge before the base gave way to it.
+    [4, 1.46],
+    [5, 1.46],
+    [12, 1.46],
+  ])(
+    "leaves room for one form grown by the emphasis, %i people at %f",
+    (count, emphasis) => {
       const plan = kreisPlan(count, STAGE, new Set(), {
-        emphasis: 1.3,
+        emphasis,
         reserve: true,
       });
-      expect(plan.grow).toBeCloseTo(1.3, 2);
+      expect(plan.grow).toBeCloseTo(emphasis, 2);
       // Grown about its own centre, the form stays on the stage.
       for (const s of plan.seats) {
         const grown = s.size * plan.grow;

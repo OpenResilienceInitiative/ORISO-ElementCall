@@ -73,22 +73,25 @@ export interface EmphasisParams {
 }
 
 /**
- * The values the product owner chose in the tuning preview.
+ * The values the product owner chose in the tuning preview ("Version 1",
+ * 8 Dec 2026, tuned on a group of six).
  *
- * Until they are chosen these are the request's own numbers ("about 1 s")
- * and today's growth. Every one of them is a judgement about feel; the
- * preview is where they are judged, not this file.
+ * A second and a half of speech before anybody grows, then nearly half
+ * again in size; a recent speaker holds for about five seconds and takes
+ * four more to settle to an afterglow of 30 %; the stage remembers the last
+ * two speakers. Every one of them is a judgement about feel, made where it
+ * can be seen (B15); change them there, not here.
  */
 export const EMPHASIS_DEFAULTS: EmphasisParams = {
-  growDelayMs: 1000,
-  growFactor: 1.3,
-  decayMs: 6000,
-  settleMs: 1000,
+  growDelayMs: 1400,
+  growFactor: 1.46,
+  decayMs: 9500,
+  settleMs: 4200,
   memoryDepth: 2,
-  afterglow: 0.4,
+  afterglow: 0.3,
   gapMs: 400,
   growMs: 700,
-  releaseMs: 1500,
+  releaseMs: 2600,
 };
 
 /** One person's emphasis at one moment. */

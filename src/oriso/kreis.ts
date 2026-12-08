@@ -216,8 +216,15 @@ export function kreisPlan(
   };
   let sized = fit(Math.min(side * caps.base, perSeat * 0.72));
   // A small group around a disc on a narrow stage: smaller forms rather than
-  // forms in the halo's room. (A crowd keeps its old behaviour.)
-  while (small && sized.ring > sized.ringMax + 0.5 && sized.base > 1)
+  // forms in the halo's room. A crowd keeps its old behaviour, except where
+  // the room is reserved: a form grown by the emphasis has to stay on the
+  // stage even when the disc pushes the ring out (B15: at 1.46, four people
+  // on a laptop put the top speaker 20px past the stage's edge).
+  while (
+    (small || reserve) &&
+    sized.ring > sized.ringMax + 0.5 &&
+    sized.base > 1
+  )
     sized = fit(sized.base * 0.97);
   const { base, big, largest, ring } = sized;
   const grow = base > 0 ? big / base : emphasis;
