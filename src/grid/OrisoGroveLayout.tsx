@@ -571,8 +571,12 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [view, seats.length, stage.width, stage.height, stage.offsetY],
     );
-    // Forms grow only where the arrangement kept room for it.
-    const cap = kreis?.grow ?? 1;
+    /*
+     * Forms grow only where the arrangement kept room for it, and never
+     * while a screen is shared: there the people sit beside the screen and
+     * the product owner wants the outline alone (B11/B15, 8 Dec 2026).
+     */
+    const cap = model.spotlight === undefined ? (kreis?.grow ?? 1) : 1;
     useEffect(() => {
       if (growCap.current === cap) return;
       growCap.current = cap;

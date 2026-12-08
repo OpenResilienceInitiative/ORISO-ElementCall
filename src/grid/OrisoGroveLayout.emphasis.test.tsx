@@ -124,7 +124,11 @@ interface Stage {
   rebin: () => void;
 }
 
-function stage(view: "kreis" | "hain", people: number): Stage {
+function stage(
+  view: "kreis" | "hain",
+  people: number,
+  { sharing = false }: { sharing?: boolean } = {},
+): Stage {
   const speaking = new Map<string, BehaviorSubject<boolean>>();
   const tiles = scriptIds(people).map((id) => {
     const speaking$ = new BehaviorSubject(false);
@@ -175,7 +179,7 @@ function stage(view: "kreis" | "hain", people: number): Stage {
           ref={null}
           model={{
             grid,
-            spotlight: undefined,
+            spotlight: sharing ? { id: "screen" } : undefined,
             setVisibleTiles,
           }}
           Slot={Slot}
@@ -351,6 +355,19 @@ describe("under load (emphasisLoad)", () => {
     speak(s, "p1", 3000);
     expect(s.store.get("p1")?.scale).toBe(EMPHASIS_DEFAULTS.growFactor);
     act(() => load.level$.next("outline"));
+    expect(s.store.get("p1")?.scale).toBe(1);
+  });
+});
+
+describe("while a screen is shared", () => {
+  it("lights the outline only: nobody grows", () => {
+    const s = stage("kreis", 4, { sharing: true });
+    act(() => {
+      s.speaking.get("p1")!.next(true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
     expect(s.store.get("p1")?.scale).toBe(1);
   });
 });
