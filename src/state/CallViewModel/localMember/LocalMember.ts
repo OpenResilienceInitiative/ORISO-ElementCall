@@ -12,6 +12,7 @@ import {
   type LocalParticipant,
   type ScreenShareCaptureOptions,
   MediaDeviceFailure,
+  TrackEvent,
 } from "livekit-client";
 import { observeParticipantEvents } from "@livekit/components-core";
 import {
@@ -24,7 +25,11 @@ import {
   catchError,
   combineLatest,
   distinctUntilChanged,
+  EMPTY,
+  from,
+  fromEvent,
   map,
+  merge,
   type Observable,
   of,
   pairwise,
@@ -707,34 +712,58 @@ export const createLocalMembership$ = ({
     distinctUntilChanged(),
   );
   combineLatest([publicationChanges$, canSendMedia$])
-    .pipe(scope.bind())
-    .subscribe(([participant, canSend]) => {
-      if (!participant) return;
-      for (const { track } of participant.trackPublications.values()) {
-        if (!track) continue;
-        // LiveKit serializes both operations. Reading isUpstreamPaused here
-        // can miss a pause that has already been requested but not yet applied.
-        const publisher = publisher$.value;
-        const update = canSend ? track.resumeUpstream() : track.pauseUpstream();
-        void update.catch((error: unknown) => {
-          logger.error("Failed to update local media upstream", error);
-          if (canSend || !requiresMediaEncryption) return;
-          // LiveKit sets its paused flag before replacing the sender track.
-          // A rejected pause can leave that sender active despite the flag.
-          if (publisher && publisher$.value === publisher) {
-            suspensionError$.next(new LocalMediaEncryptionError(error));
-          }
-          track.stop();
-          void participant
-            .unpublishTrack(track)
-            .catch((unpublishError: unknown) => {
-              logger.error(
-                "Failed to unpublish the stopped local track",
-                unpublishError,
-              );
-            });
-        });
-      }
+    .pipe(
+      switchMap(([participant, canSend]) => {
+        if (!participant) return EMPTY;
+        const tracks = [...participant.trackPublications.values()].flatMap(
+          ({ track }) => (track ? [track] : []),
+        );
+        const gate = (
+          track: LocalTrack,
+        ): {
+          participant: LocalParticipant;
+          track: LocalTrack;
+          canSend: boolean;
+        } => ({ participant, track, canSend });
+        if (canSend) return from(tracks.map(gate));
+        // LiveKit resumes a paused upstream by itself: when it restarts a
+        // track (every device switch, and Publisher's Chrome default
+        // microphone restart) and on the MediaStreamTrack "unmute" event.
+        // Pause it again while the gate is closed.
+        return merge(
+          from(tracks.map(gate)),
+          ...tracks.map((track) =>
+            fromEvent(track, TrackEvent.UpstreamResumed).pipe(
+              map(() => gate(track)),
+            ),
+          ),
+        );
+      }),
+      scope.bind(),
+    )
+    .subscribe(({ participant, track, canSend }) => {
+      // LiveKit serializes both operations. Reading isUpstreamPaused here
+      // can miss a pause that has already been requested but not yet applied.
+      const publisher = publisher$.value;
+      const update = canSend ? track.resumeUpstream() : track.pauseUpstream();
+      void update.catch((error: unknown) => {
+        logger.error("Failed to update local media upstream", error);
+        if (canSend || !requiresMediaEncryption) return;
+        // LiveKit sets its paused flag before replacing the sender track.
+        // A rejected pause can leave that sender active despite the flag.
+        if (publisher && publisher$.value === publisher) {
+          suspensionError$.next(new LocalMediaEncryptionError(error));
+        }
+        track.stop();
+        void participant
+          .unpublishTrack(track)
+          .catch((unpublishError: unknown) => {
+            logger.error(
+              "Failed to unpublish the stopped local track",
+              unpublishError,
+            );
+          });
+      });
     });
 
   /**

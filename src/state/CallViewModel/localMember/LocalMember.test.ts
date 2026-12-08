@@ -19,6 +19,7 @@ import {
   type LocalParticipant,
   type LocalTrack,
   type LocalTrackPublication,
+  TrackEvent,
 } from "livekit-client";
 import { observeParticipantEvents } from "@livekit/components-core";
 
@@ -27,6 +28,7 @@ import {
   flushPromises,
   mockConfig,
   mockLivekitRoom,
+  mockEmitter,
   mockLocalParticipant,
   mockMuteStates,
   withTestScheduler,
@@ -635,6 +637,7 @@ describe("LocalMembership", () => {
       );
 
       const track = {
+        ...mockEmitter(),
         pauseUpstream: vi.fn().mockResolvedValue(undefined),
         resumeUpstream: vi.fn().mockResolvedValue(undefined),
       };
@@ -686,6 +689,52 @@ describe("LocalMembership", () => {
     }
   });
 
+  it("pauses again when LiveKit resumes a track while the gate is closed", async () => {
+    // LiveKit calls resumeUpstream() itself after a track restart (device
+    // switch) and on the MediaStreamTrack "unmute" event.
+    const fixture = setupEncryptedMembership("ready");
+    const {
+      localMembership,
+      participant,
+      participantEvents$,
+      encryptionState$,
+    } = fixture;
+    try {
+      localMembership.requestJoinAndPublish();
+      await flushPromises();
+      const track = {
+        ...mockEmitter(),
+        pauseUpstream: vi.fn().mockResolvedValue(undefined),
+        resumeUpstream: vi.fn().mockResolvedValue(undefined),
+      };
+      participant.trackPublications.set("microphone", {
+        track,
+      } as unknown as LocalTrackPublication);
+      participantEvents$.next(participant);
+      expect(track.resumeUpstream).toHaveBeenCalledOnce();
+
+      // The gate is open: LiveKit's own resume is left alone.
+      track.emit(TrackEvent.UpstreamResumed, track);
+      expect(track.pauseUpstream).not.toHaveBeenCalled();
+
+      encryptionState$.next("pending");
+      expect(track.pauseUpstream).toHaveBeenCalledOnce();
+      // The gate is closed: a device switch makes LiveKit resume the track.
+      track.emit(TrackEvent.UpstreamResumed, track);
+      expect(track.pauseUpstream).toHaveBeenCalledTimes(2);
+      track.emit(TrackEvent.UpstreamResumed, track);
+      expect(track.pauseUpstream).toHaveBeenCalledTimes(3);
+      expect(track.resumeUpstream).toHaveBeenCalledOnce();
+
+      encryptionState$.next("ready");
+      expect(track.resumeUpstream).toHaveBeenCalledTimes(2);
+      track.emit(TrackEvent.UpstreamResumed, track);
+      expect(track.pauseUpstream).toHaveBeenCalledTimes(3);
+    } finally {
+      fixture.end();
+    }
+  });
+
   it("stops and unpublishes a track whose encryption suspension was rejected", async () => {
     const fixture = setupEncryptedMembership("ready");
     const {
@@ -698,6 +747,7 @@ describe("LocalMembership", () => {
       localMembership.requestJoinAndPublish();
       await flushPromises();
       const track = {
+        ...mockEmitter(),
         pauseUpstream: vi
           .fn()
           .mockRejectedValue(new Error("replaceTrack rejected")),
