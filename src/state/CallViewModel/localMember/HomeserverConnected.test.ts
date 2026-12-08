@@ -119,6 +119,15 @@ describe("createHomeserverConnected$", () => {
     expect(hsConnected.combined$.value).toBe(false);
   });
 
+  it("starts from the session's current membership status", () => {
+    // The session joined before this view model existed: no StatusChanged
+    // event will arrive, so the current status must be read at creation.
+    session.membershipStatus = Status.Connected;
+    client.setSyncState(SyncState.Syncing);
+    const hsConnected = createHomeserverConnected$(scope, client, session, 0);
+    expect(hsConnected.combined$.value).toBe(true);
+  });
+
   it("becomes true only when all three conditions are satisfied", () => {
     const hsConnected = createHomeserverConnected$(scope, client, session, 0);
     // 1. Sync loop connected

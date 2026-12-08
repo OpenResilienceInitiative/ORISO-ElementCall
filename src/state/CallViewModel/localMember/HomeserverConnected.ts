@@ -90,7 +90,11 @@ export function createHomeserverConnected$(
     fromEvent(matrixRTCSession, MembershipManagerEvent.StatusChanged).pipe(
       map(() => matrixRTCSession.membershipStatus ?? Status.Unknown),
     ),
-    Status.Unknown,
+    // Start from the session's current status (upstream 88b5db66, v0.19.3):
+    // a view model created while the session is already joined would
+    // otherwise report "not connected" until the next status change, and the
+    // media gate would keep camera and microphone paused until then.
+    matrixRTCSession.membershipStatus ?? Status.Unknown,
   );
 
   const membershipConnected$ = rtsSession$.pipe(
