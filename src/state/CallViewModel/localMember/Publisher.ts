@@ -385,6 +385,41 @@ export class Publisher {
     controlledAudioDevices: boolean,
   ): void {
     const lkRoom = this.connection.livekitRoom;
+    const switchDevice = async (
+      kind: MediaDeviceKind,
+      deviceId: string,
+    ): Promise<void> => {
+      // The device the track captures from, as LiveKit read it off the track
+      const previous = lkRoom.getActiveDevice(kind);
+      try {
+        await lkRoom.switchActiveDevice(kind, deviceId);
+      } catch (e) {
+        // LiveKit stops a track before it opens the device asked for, so a
+        // switch that fails leaves the microphone or camera stopped: return to
+        // the device it had. Not for a muted track (stopped already; LiveKit
+        // reopens its device on unmute), and not for one whose upstream the
+        // media gate paused (a restart would resume it).
+        const source =
+          kind === "audioinput"
+            ? Track.Source.Microphone
+            : kind === "videoinput"
+              ? Track.Source.Camera
+              : undefined;
+        const track =
+          source && lkRoom.localParticipant.getTrackPublication(source)?.track;
+        if (
+          previous !== undefined &&
+          track &&
+          !track.isMuted &&
+          !track.isUpstreamPaused
+        )
+          // The failed switch is the error to report, not this one
+          await lkRoom
+            .switchActiveDevice(kind, previous)
+            .catch(() => undefined);
+        throw e;
+      }
+    };
     const syncDevice = (
       kind: MediaDeviceKind,
       selected$: Observable<SelectedDevice | undefined>,
@@ -402,14 +437,9 @@ export class Publisher {
           device !== undefined &&
           lkRoom.getActiveDevice(kind) !== device.id
         ) {
-          lkRoom
-            .switchActiveDevice(kind, device.id)
-            .catch((e: Error) =>
-              this.logger.error(
-                `Failed to sync ${kind} device with LiveKit`,
-                e,
-              ),
-            );
+          switchDevice(kind, device.id).catch((e: Error) =>
+            this.logger.error(`Failed to sync ${kind} device with LiveKit`, e),
+          );
         }
       });
 

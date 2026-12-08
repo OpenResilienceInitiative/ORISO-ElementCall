@@ -21,6 +21,7 @@ import { logger } from "matrix-js-sdk/lib/logger";
 import { ObservableScope } from "../../ObservableScope";
 import { constant } from "../../Behavior";
 import {
+  deviceStub,
   flushPromises,
   mockLivekitRoom,
   mockLocalParticipant,
@@ -30,6 +31,7 @@ import { LocalMediaEncryptionError } from "../../../utils/errors";
 import { Publisher } from "./Publisher";
 import { type Connection } from "../remoteMembers/Connection";
 import { type MuteStates } from "../../MuteStates";
+import { type MediaDevices } from "../../MediaDevices";
 
 describe("Publisher", () => {
   let scope: ObservableScope;
@@ -467,5 +469,106 @@ describe("Publisher", () => {
     await expect(publisher.createAndSetupTracks()).resolves.not.toThrow();
     expect(muteStates.audio.setHandler).toHaveBeenCalledOnce();
     expect(muteStates.video.setHandler).toHaveBeenCalledOnce();
+  });
+});
+
+// Ported from upstream element-hq/element-call#4498 (17e3c02a,
+// LivekitMediaTrack.test.ts): a failed switch returns to the device it had.
+describe("Publisher device switch", () => {
+  let scope: ObservableScope;
+  beforeEach(() => {
+    scope = new ObservableScope();
+  });
+  afterEach(() => scope.end());
+
+  /** Our own camera, open on cam-1, in a room whose device switch the test decides. */
+  function cameraOnCam1AskedForCam2(
+    switchActiveDevice: Mock,
+    track: { isMuted?: boolean; isUpstreamPaused?: boolean } = {},
+  ): void {
+    const livekitRoom = mockLivekitRoom({
+      state: LivekitConenctionState.Connected,
+      localParticipant: mockLocalParticipant({
+        getTrackPublication: vi.fn().mockReturnValue({
+          track: { isMuted: false, isUpstreamPaused: false, ...track },
+        }),
+      }),
+      getActiveDevice: vi.fn().mockReturnValue("cam-1"),
+      switchActiveDevice,
+    });
+    new Publisher(
+      scope,
+      {
+        livekitRoom,
+        state$: constant(LivekitConenctionState.Connected),
+      } as unknown as Connection,
+      mockMediaDevices({
+        videoInput: {
+          ...deviceStub,
+          selected$: constant({ id: "cam-2" }),
+        } as unknown as MediaDevices["videoInput"],
+      }),
+      {
+        audio: { enabled$: constant(false), setHandler: vi.fn() },
+        video: { enabled$: constant(false), setHandler: vi.fn() },
+      } as unknown as MuteStates,
+      constant({ supported: false, processor: undefined }),
+      logger,
+    );
+  }
+
+  it("returns to the device it had where the one asked for does not open", async () => {
+    const switchActiveDevice = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("gone"))
+      .mockResolvedValue(true);
+
+    cameraOnCam1AskedForCam2(switchActiveDevice);
+    await flushPromises();
+
+    expect(switchActiveDevice.mock.calls).toEqual([
+      ["videoinput", "cam-2"],
+      ["videoinput", "cam-1"],
+    ]);
+  });
+
+  it("reports the switch that failed where the return fails too", async () => {
+    const gone = new Error("gone");
+    const switchActiveDevice = vi
+      .fn()
+      .mockRejectedValueOnce(gone)
+      .mockRejectedValue(new Error("busy"));
+    const error = vi.spyOn(logger, "error").mockImplementation(() => {});
+
+    cameraOnCam1AskedForCam2(switchActiveDevice);
+    await flushPromises();
+
+    expect(switchActiveDevice).toHaveBeenCalledTimes(2);
+    expect(error).toHaveBeenCalledWith(
+      "Failed to sync videoinput device with LiveKit",
+      gone,
+    );
+    error.mockRestore();
+  });
+
+  // It is stopped, and opens the device LiveKit remembers on turning on
+  it("does not return a camera that is off to its device", async () => {
+    const switchActiveDevice = vi.fn().mockRejectedValue(new Error("gone"));
+
+    cameraOnCam1AskedForCam2(switchActiveDevice, { isMuted: true });
+    await flushPromises();
+
+    expect(switchActiveDevice).toHaveBeenCalledOnce();
+  });
+
+  // ORISO: restarting a track resumes its upstream, which would bypass the
+  // fail-closed media gate in LocalMember
+  it("does not return a camera the media gate paused to its device", async () => {
+    const switchActiveDevice = vi.fn().mockRejectedValue(new Error("gone"));
+
+    cameraOnCam1AskedForCam2(switchActiveDevice, { isUpstreamPaused: true });
+    await flushPromises();
+
+    expect(switchActiveDevice).toHaveBeenCalledOnce();
   });
 });
