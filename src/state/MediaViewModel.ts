@@ -43,6 +43,7 @@ import {
   switchMap,
   throttleTime,
   distinctUntilChanged,
+  take,
 } from "rxjs";
 
 import { alwaysShowSelf } from "../settings/settings";
@@ -171,6 +172,28 @@ function observeRemoteTrackReceivingOkay$(
       return undefined;
     }),
     filter((x) => typeof x === "boolean"),
+    startWith(undefined),
+  );
+}
+
+/**
+ * Whether the participant's audio or video has decoded a frame yet: true once,
+ * then complete, which ends the stats polling for both tracks. After that the
+ * status is "Okay" and only key errors, which arrive as events, can change
+ * it; polling on would cost a stats report per track and second for the rest
+ * of the call (#225).
+ */
+function observeRemoteReceivingOkay$(
+  participant: Participant,
+  audioSource: Track.Source,
+  videoSource: Track.Source,
+): Observable<boolean | undefined> {
+  return merge(
+    observeRemoteTrackReceivingOkay$(participant, audioSource),
+    observeRemoteTrackReceivingOkay$(participant, videoSource),
+  ).pipe(
+    filter((okay) => okay === true),
+    take(1),
     startWith(undefined),
   );
 }
@@ -308,13 +331,16 @@ abstract class BaseMediaViewModel {
                 encryptionSystem,
                 "InvalidKey",
               ),
-              observeRemoteTrackReceivingOkay$(participant, audioSource),
-              observeRemoteTrackReceivingOkay$(participant, videoSource),
+              observeRemoteReceivingOkay$(
+                participant,
+                audioSource,
+                videoSource,
+              ),
             ]).pipe(
-              map(([keyMissing, keyInvalid, audioOkay, videoOkay]) => {
+              map(([keyMissing, keyInvalid, receivingOkay]) => {
                 if (keyMissing) return EncryptionStatus.KeyMissing;
                 if (keyInvalid) return EncryptionStatus.KeyInvalid;
-                if (audioOkay || videoOkay) return EncryptionStatus.Okay;
+                if (receivingOkay) return EncryptionStatus.Okay;
                 return undefined; // no change
               }),
               filter((x) => !!x),
@@ -328,15 +354,16 @@ abstract class BaseMediaViewModel {
                 encryptionSystem,
                 "InvalidKey",
               ),
-              observeRemoteTrackReceivingOkay$(participant, audioSource),
-              observeRemoteTrackReceivingOkay$(participant, videoSource),
+              observeRemoteReceivingOkay$(
+                participant,
+                audioSource,
+                videoSource,
+              ),
             ]).pipe(
               map(
-                ([keyInvalid, audioOkay, videoOkay]):
-                  | EncryptionStatus
-                  | undefined => {
+                ([keyInvalid, receivingOkay]): EncryptionStatus | undefined => {
                   if (keyInvalid) return EncryptionStatus.PasswordInvalid;
-                  if (audioOkay || videoOkay) return EncryptionStatus.Okay;
+                  if (receivingOkay) return EncryptionStatus.Okay;
                   return undefined; // no change
                 },
               ),
