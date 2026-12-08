@@ -14,7 +14,10 @@ import {
   type Mock,
   vi,
 } from "vitest";
-import { ConnectionState as LivekitConenctionState } from "livekit-client";
+import {
+  ConnectionState as LivekitConenctionState,
+  RoomEvent,
+} from "livekit-client";
 import { type BehaviorSubject } from "rxjs";
 import { logger } from "matrix-js-sdk/lib/logger";
 
@@ -516,6 +519,59 @@ describe("Publisher device switch", () => {
       logger,
     );
   }
+
+  it("puts the selected audio output back when LiveKit moves it", async () => {
+    // Firefox: our selection is the virtual "" browser default. On a
+    // devicechange LiveKit moves an output it cannot find in the device list
+    // to the first physical one.
+    let activeOutput = "";
+    const switchActiveDevice = vi.fn(async (kind: string, id: string) => {
+      if (kind === "audiooutput") activeOutput = id;
+      return Promise.resolve(true);
+    });
+    const livekitRoom = mockLivekitRoom({
+      state: LivekitConenctionState.Connected,
+      localParticipant: mockLocalParticipant({
+        getTrackPublication: vi.fn().mockReturnValue(undefined),
+      }),
+      getActiveDevice: vi.fn((kind: MediaDeviceKind) =>
+        kind === "audiooutput" ? activeOutput : undefined,
+      ),
+      switchActiveDevice,
+    });
+    new Publisher(
+      scope,
+      {
+        livekitRoom,
+        state$: constant(LivekitConenctionState.Connected),
+      } as unknown as Connection,
+      mockMediaDevices({
+        audioOutput: {
+          ...deviceStub,
+          selected$: constant({ id: "" }),
+        } as unknown as MediaDevices["audioOutput"],
+      }),
+      {
+        audio: { enabled$: constant(false), setHandler: vi.fn() },
+        video: { enabled$: constant(false), setHandler: vi.fn() },
+      } as unknown as MuteStates,
+      constant({ supported: false, processor: undefined }),
+      logger,
+    );
+    await flushPromises();
+    expect(switchActiveDevice).not.toHaveBeenCalled();
+
+    activeOutput = "speakers-1";
+    livekitRoom.emit(
+      RoomEvent.ActiveDeviceChanged,
+      "audiooutput",
+      "speakers-1",
+    );
+    await flushPromises();
+
+    expect(switchActiveDevice).toHaveBeenCalledWith("audiooutput", "");
+    expect(activeOutput).toBe("");
+  });
 
   it("returns to the device it had where the one asked for does not open", async () => {
     const switchActiveDevice = vi

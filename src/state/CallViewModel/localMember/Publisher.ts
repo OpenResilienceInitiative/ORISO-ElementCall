@@ -12,6 +12,7 @@ import {
   type LocalTrack,
   type LocalTrackPublication,
   ConnectionState as LivekitConnectionState,
+  RoomEvent,
 } from "livekit-client";
 import {
   BehaviorSubject,
@@ -444,8 +445,30 @@ export class Publisher {
       });
 
     syncDevice("audioinput", devices.audioInput.selected$);
-    if (!controlledAudioDevices)
+    if (!controlledAudioDevices) {
       syncDevice("audiooutput", devices.audioOutput.selected$);
+      // On every devicechange LiveKit runs its own default-device selection
+      // and moves an output it cannot find in the device list (our virtual
+      // "" browser default on Firefox) to the first physical device, which
+      // pins that device with setSinkId. Put our selection back when that
+      // happens, instead of relying on which devicechange handler runs last.
+      const reassertOutput = (
+        kind: MediaDeviceKind,
+        deviceId: string,
+      ): void => {
+        if (kind !== "audiooutput") return;
+        if (lkRoom.state !== LivekitConnectionState.Connected) return;
+        const selected = devices.audioOutput.selected$.value;
+        if (selected === undefined || selected.id === deviceId) return;
+        switchDevice("audiooutput", selected.id).catch((e: Error) =>
+          this.logger.error("Failed to restore the selected audio output", e),
+        );
+      };
+      lkRoom.on(RoomEvent.ActiveDeviceChanged, reassertOutput);
+      scope.onEnd(() => {
+        lkRoom.off(RoomEvent.ActiveDeviceChanged, reassertOutput);
+      });
+    }
     syncDevice("videoinput", devices.videoInput.selected$);
   }
 
