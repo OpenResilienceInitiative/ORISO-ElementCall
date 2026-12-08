@@ -755,6 +755,28 @@ describe("LocalMembership", () => {
       fixture.end();
     }
   });
+  // Upstream element-hq/element-call#3859
+  it("captures screen share audio without voice processing", async () => {
+    const fixture = setupEncryptedMembership("ready");
+    const { localMembership, participant } = fixture;
+    try {
+      localMembership.requestJoinAndPublish();
+      await flushPromises();
+      localMembership.toggleScreenSharing?.();
+      const options = vi.mocked(participant.setScreenShareEnabled).mock
+        .calls[0][1];
+      expect(options?.audio).toEqual({
+        autoGainControl: false,
+        noiseSuppression: false,
+        voiceIsolation: false,
+      });
+      // Keeps the echo of the other participants' voices out of the share
+      expect(options?.audio).not.toHaveProperty("echoCancellation");
+    } finally {
+      fixture.end();
+    }
+  });
+
   // TODO add an integration test combining publisher and localMembership
   //
   it("tracks livekit state correctly", async () => {
