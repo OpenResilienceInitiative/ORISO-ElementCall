@@ -37,6 +37,21 @@ function membership(userId: string, deviceId: string, ts = 1): CallMembership {
   } as unknown as CallMembership;
 }
 
+/** The sends that went to exactly one device, `deviceId`, from call `from` on. */
+function sendsOnlyTo(
+  sendKey: ReturnType<typeof vi.fn>,
+  deviceId: string,
+  from = 0,
+): unknown[][] {
+  return sendKey.mock.calls
+    .slice(from)
+    .filter(
+      ([, , t]) =>
+        (t as Target[]).length === 1 &&
+        (t as Target[])[0].deviceId === deviceId,
+    );
+}
+
 function setup(keyRotationGracePeriodMs = 60_000): {
   manager: RTCEncryptionManager;
   sendKey: ReturnType<typeof vi.fn>;
@@ -111,21 +126,11 @@ describe("RTCEncryptionManager key re-share (ORISO patch)", () => {
     // ... and again later, only B, with the same key and index.
     await vi.advanceTimersByTimeAsync(3_000);
     // The first rollout's own re-share (to ME and A) fires at 3 s as well.
-    const reshares = sendKey.mock.calls.slice(2);
-    expect(
-      reshares.some(([, , t]) => (t as Target[])[0]?.deviceId === "B"),
-    ).toBe(true);
-    const toB = reshares.find(
-      ([, , t]) => (t as Target[])[0]?.deviceId === "B",
-    )!;
+    const [toB] = sendsOnlyTo(sendKey, "B", 2);
     expect(toB[0]).toBe(sendKey.mock.calls[1][0]);
     expect(toB[1]).toBe(sendKey.mock.calls[1][1]);
 
-    const countToB = (): number =>
-      sendKey.mock.calls.filter(
-        ([, , t]) =>
-          (t as Target[]).length === 1 && (t as Target[])[0].deviceId === "B",
-      ).length;
+    const countToB = (): number => sendsOnlyTo(sendKey, "B").length;
     expect(countToB()).toBe(2);
     await vi.advanceTimersByTimeAsync(7_000);
     expect(countToB()).toBe(3);
@@ -155,12 +160,7 @@ describe("RTCEncryptionManager key re-share (ORISO patch)", () => {
     const before = sendKey.mock.calls.length;
 
     await vi.advanceTimersByTimeAsync(2_000); // B's 3 s re-share
-    const toB = sendKey.mock.calls
-      .slice(before)
-      .filter(
-        ([, , t]) =>
-          (t as Target[]).length === 1 && (t as Target[])[0].deviceId === "B",
-      );
+    const toB = sendsOnlyTo(sendKey, "B", before);
     expect(toB).toHaveLength(1);
     expect(toB[0][1]).toBe(1);
   });
@@ -236,6 +236,28 @@ describe("RTCEncryptionManager share-on-join in a call of two (ORISO patch)", ()
     manager.onMembershipsUpdate();
     await vi.advanceTimersByTimeAsync(0);
     expect(lastSend(sendKey)).toEqual({ index: 1, targets: ["ME", "B", "C"] });
+  });
+
+  it("does not treat two others as a call of two while our own membership is missing", async () => {
+    const { manager, sendKey, setMembers } = setup(10_000);
+    setMembers([membership("@me:x", "ME"), membership("@b:x", "B")]);
+    manager.onMembershipsUpdate();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    // Our own membership is briefly gone (the delayed leave fired during a
+    // network blip). That rotates, and the new key then carries B's and our
+    // media until we are back.
+    setMembers([membership("@b:x", "B")]);
+    manager.onMembershipsUpdate();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(lastSend(sendKey).index).toBe(1);
+
+    // C joins before our membership is back: [B, C] is not a call of two, so
+    // C must not get the key that carried B's and our media.
+    setMembers([membership("@b:x", "B"), membership("@c:x", "C")]);
+    manager.onMembershipsUpdate();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lastSend(sendKey)).toEqual({ index: 2, targets: ["B", "C"] });
   });
 
   it("still rotates when the other person leaves", async () => {

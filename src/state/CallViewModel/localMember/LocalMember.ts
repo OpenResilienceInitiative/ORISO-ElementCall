@@ -900,8 +900,6 @@ export function enterRTCSession(
       useKeyDelay:
         matrixRtcSessionConfig?.use_key_delay_ms ??
         matrixRtcSessionConfig?.wait_for_key_rotation_ms,
-      keyRotationGracePeriodMs:
-        matrixRtcSessionConfig?.key_rotation_grace_period_ms,
       membershipEventExpiryMs:
         matrixRtcSessionConfig?.membership_event_expiry_ms,
       useExperimentalToDeviceTransport: true,

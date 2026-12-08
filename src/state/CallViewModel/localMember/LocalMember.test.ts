@@ -176,7 +176,6 @@ describe("LocalMembership", () => {
         matrix_rtc_session: {
           wait_for_key_rotation_ms: 3000,
           use_key_delay_ms: 2500,
-          key_rotation_grace_period_ms: 60000,
         },
       });
       const explicit = session();
@@ -184,10 +183,7 @@ describe("LocalMembership", () => {
       expect(explicit.joinRoomSession).toHaveBeenLastCalledWith(
         expect.anything(),
         undefined,
-        expect.objectContaining({
-          useKeyDelay: 2500,
-          keyRotationGracePeriodMs: 60000,
-        }),
+        expect.objectContaining({ useKeyDelay: 2500 }),
       );
     });
 

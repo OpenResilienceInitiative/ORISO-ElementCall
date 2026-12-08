@@ -152,14 +152,6 @@ export interface ConfigOptions {
     use_key_delay_ms?: number;
 
     /**
-     * How old (in milliseconds) the current media key may be and still be
-     * shared with somebody who joins, instead of rotating everybody's key.
-     * Rotating on join costs to-device messages for every pair of members
-     * and a `use_key_delay_ms` wait. The SDK default is 10000.
-     */
-    key_rotation_grace_period_ms?: number;
-
-    /**
      * The duration (in milliseconds) after the most recent keep-alive (delayed leave event restart)
      * that the server waits before sending the leave MatrixRTC membership event.
      */
