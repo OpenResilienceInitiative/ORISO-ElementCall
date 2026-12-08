@@ -83,7 +83,7 @@ export const EMPHASIS_DEFAULTS: EmphasisParams = {
   growDelayMs: 1000,
   growFactor: 1.3,
   decayMs: 6000,
-  settleMs: 6000,
+  settleMs: 1000,
   memoryDepth: 2,
   afterglow: 0.4,
   gapMs: 400,

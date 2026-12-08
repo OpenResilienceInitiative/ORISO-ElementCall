@@ -28,6 +28,8 @@ const P: EmphasisParams = {
   growDelayMs: 1000,
   growFactor: 1.3,
   decayMs: 6000,
+  // The slow glide: these tests pin the decay itself; holding has its own.
+  settleMs: 6000,
   memoryDepth: 2,
   afterglow: 0.4,
   gapMs: 400,
