@@ -1,0 +1,238 @@
+/*
+Copyright 2026 Open Resilience Initiative
+
+SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE in the repository root for full details.
+*/
+
+/**
+ * A conversation does not re-lay out the stage (B15).
+ *
+ * Every microphone change used to re-render this layer: the grid's
+ * generation went up, the Kreis was planned again (twice: once for the
+ * seats, once for the centre) and the speaker's slot changed size. In a
+ * scripted group conversation that was about 90 times a minute.
+ *
+ * This renders the real layout, plays the seeded conversation into the
+ * tiles' `speaking$` with the clock in hand, and counts what the layout
+ * does. A layer render is counted where the real `useUpdateLayout` bumps
+ * the grid's generation — in an effect — so a render React bails out of is
+ * not one.
+ *
+ * Measured on `dev` 9872774 with the same script, for the record:
+ *
+ *   Kreis, 4 people: 92 renders, 184 plans, 306 slot changes a minute
+ *   Kreis, 6 people: 89 renders, 179 plans, 433 slot changes a minute
+ *   Hain,  4 people: 92 renders,  92 packs, 368 slot changes a minute
+ *   Hain,  6 people: 89 renders,  89 packs, 536 slot changes a minute
+ */
+import { act, render } from "@testing-library/react";
+import { BehaviorSubject } from "rxjs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type ReactNode, useEffect } from "react";
+
+import type * as KreisModule from "../oriso/kreis";
+import type * as LayoutModule from "../oriso/layout";
+
+const counts = { renders: 0, plans: 0, packs: 0 };
+
+vi.mock("./Grid", () => ({
+  useUpdateLayout: (): void => {
+    useEffect(() => {
+      counts.renders++;
+    });
+  },
+  useVisibleTiles: (): void => {},
+  SPEAKING_LAYER: 2,
+}));
+vi.mock("../oriso/kreis", async (original) => {
+  const real = await original<typeof KreisModule>();
+  return {
+    ...real,
+    kreisPlan: (
+      ...args: Parameters<typeof real.kreisPlan>
+    ): ReturnType<typeof real.kreisPlan> => {
+      counts.plans++;
+      return real.kreisPlan(...args);
+    },
+  };
+});
+vi.mock("../oriso/layout", async (original) => {
+  const real = await original<typeof LayoutModule>();
+  return {
+    ...real,
+    packShapes: (
+      ...args: Parameters<typeof real.packShapes>
+    ): ReturnType<typeof real.packShapes> => {
+      counts.packs++;
+      return real.packShapes(...args);
+    },
+  };
+});
+
+const { makeOrisoGroveLayout } = await import("./OrisoGroveLayout");
+const { OrisoViewContext } = await import("../oriso/useOrisoView");
+const { OrisoEmphasisContext, OrisoEmphasisStore } =
+  await import("../oriso/useOrisoEmphasis");
+const { conversationScript, scriptIds } =
+  await import("../oriso/conversationScript");
+const { EMPHASIS_DEFAULTS } = await import("../oriso/speakerEmphasis");
+
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "Date",
+    ],
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const MINUTES = 3;
+
+interface Stage {
+  speaking: Map<string, BehaviorSubject<boolean>>;
+  store: InstanceType<typeof OrisoEmphasisStore>;
+  slotChanges: () => number;
+}
+
+function stage(view: "kreis" | "hain", people: number): Stage {
+  const speaking = new Map<string, BehaviorSubject<boolean>>();
+  const tiles = scriptIds(people).map((id) => {
+    const speaking$ = new BehaviorSubject(false);
+    speaking.set(id, speaking$);
+    return {
+      id,
+      media$: new BehaviorSubject({
+        id,
+        userId: `@${id}:oriso.test`,
+        displayName$: new BehaviorSubject(`ruhiger Fuchs ${id}`),
+        speaking$,
+        handRaised$: new BehaviorSubject(null),
+        audioEnabled$: new BehaviorSubject(true),
+      }),
+    };
+  });
+  const geometry = new Map<string, string>();
+  let changes = 0;
+  const Slot = ({
+    id,
+    style,
+  }: {
+    id: string;
+    style?: Record<string, number>;
+  }): ReactNode => {
+    const g = JSON.stringify(style ?? {});
+    if (geometry.has(id) && geometry.get(id) !== g) changes++;
+    geometry.set(id, g);
+    return null;
+  };
+  const layout = makeOrisoGroveLayout({
+    minBounds$: new BehaviorSubject({ width: 1200, height: 760 }),
+    spotlightAlignment$: new BehaviorSubject({ block: "end", inline: "end" }),
+    pipAlignment$: new BehaviorSubject({ block: "end", inline: "end" }),
+  } as never);
+  const Scrolling = layout.scrolling as unknown as (props: {
+    ref: null;
+    model: unknown;
+    Slot: typeof Slot;
+  }) => ReactNode;
+  const store = new OrisoEmphasisStore();
+  render(
+    <OrisoEmphasisContext value={store}>
+      <OrisoViewContext value={view}>
+        <Scrolling
+          ref={null}
+          model={{
+            grid: tiles,
+            spotlight: undefined,
+            setVisibleTiles: () => {},
+          }}
+          Slot={Slot}
+        />
+      </OrisoViewContext>
+    </OrisoEmphasisContext>,
+  );
+  counts.renders = 0;
+  counts.plans = 0;
+  counts.packs = 0;
+  changes = 0;
+  return { speaking, store, slotChanges: () => changes };
+}
+
+/** Plays the script, keeping the clock in step with it. */
+function play(s: Stage, people: number): void {
+  let now = 0;
+  for (const e of conversationScript(people, MINUTES * 60_000)) {
+    act(() => {
+      vi.advanceTimersByTime(e.at - now);
+    });
+    now = e.at;
+    act(() => {
+      s.speaking.get(e.id)!.next(e.speaking);
+    });
+  }
+  act(() => {
+    vi.advanceTimersByTime(5000);
+  });
+}
+
+describe("a scripted conversation", () => {
+  describe.each([4, 6])("with %i people", (people) => {
+    it("never re-plans the Kreis or moves a slot in it", () => {
+      const s = stage("kreis", people);
+      play(s, people);
+      expect(counts.plans).toBe(0);
+      expect(s.slotChanges()).toBe(0);
+      // Only the speaking layer changes, when somebody is first or last
+      // remembered: one or two a minute, against ~90 before.
+      expect(counts.renders / MINUTES).toBeLessThan(5);
+    });
+
+    it("re-packs the Hain when the floor passes, not on every sound", () => {
+      const s = stage("hain", people);
+      play(s, people);
+      expect(counts.packs / MINUTES).toBeLessThan(15);
+      expect(counts.renders / MINUTES).toBeLessThan(15);
+    });
+  });
+});
+
+describe("the forms' own size", () => {
+  it("grows the speaker after the delay, through the store alone", () => {
+    const s = stage("kreis", 4);
+    act(() => {
+      s.speaking.get("p1")!.next(true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(EMPHASIS_DEFAULTS.growDelayMs - 50);
+    });
+    expect(s.store.get("p1")?.scale ?? 1).toBe(1);
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(s.store.get("p1")).toMatchObject({
+      scale: EMPHASIS_DEFAULTS.growFactor,
+      growing: true,
+      durationMs: EMPHASIS_DEFAULTS.growMs,
+    });
+    expect(counts.plans).toBe(0);
+  });
+
+  it("does not grow anybody in the Hain, which re-packs instead", () => {
+    const s = stage("hain", 4);
+    act(() => {
+      s.speaking.get("p1")!.next(true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(s.store.get("p1")?.scale).toBe(1);
+    expect(counts.packs).toBe(1);
+  });
+});

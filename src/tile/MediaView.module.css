@@ -498,6 +498,22 @@ unconditionally select the container so we can use cqmin units */
   max-inline-size: var(--oriso-name-max, 184px);
 }
 
+/* A form grown by the conversation (B15) is taller by its rise above the
+   tile; its name moves up with it, at the form's own pace. A `translate`,
+   so it composes with the centring `transform` above and stays on the
+   compositor. */
+.media.oriso .nameTag {
+  translate: 0 calc(-1 * var(--oriso-emphasis-rise, 0px));
+  transition: translate var(--oriso-emphasis-ms, 0ms)
+    var(--oriso-emphasis-ease, ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media.oriso .nameTag {
+    transition: none;
+  }
+}
+
 /* Speaking loses the transparency. That is the only difference, so the
    capsule carries it rather than a second element. */
 .media.oriso[data-oriso-speaking="true"] .nameTag {

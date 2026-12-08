@@ -30,7 +30,13 @@ import { OrisoFace } from "../oriso/OrisoFace";
 import { useOrisoStage } from "../oriso/useOrisoIdentities";
 import { type OrisoIdentity } from "../oriso/identity";
 import { splitName, type TileShape } from "../oriso/shape";
-import { HALO_ROOM_MAX_SHARE, shapelessFaceSide } from "../oriso/halo";
+import {
+  EMPHASIS_GROW_EASING,
+  EMPHASIS_SETTLE_EASING,
+  HALO_ROOM_MAX_SHARE,
+  shapelessFaceSide,
+} from "../oriso/halo";
+import { type FormEmphasis } from "../oriso/useOrisoEmphasis";
 import { useReadableVideoFit } from "../oriso/useReadableVideoFit";
 
 interface Props extends ComponentProps<typeof animated.div> {
@@ -73,6 +79,8 @@ interface Props extends ComponentProps<typeof animated.div> {
   orisoShape?: TileShape;
   /** Whether this person currently holds the floor. */
   orisoSpeaking?: boolean;
+  /** How much bigger the form is drawn, from the conversation (B15). */
+  orisoEmphasis?: FormEmphasis;
   /** The host's origin, so the artwork can be inherited rather than drawn. */
   orisoParentUrl?: string | null;
   /** My own tile: a circle on the video stage (#2233, D1). */
@@ -150,6 +158,7 @@ export const MediaView: FC<Props> = ({
   orisoIdentity,
   orisoShape: layoutShape,
   orisoSpeaking = false,
+  orisoEmphasis,
   orisoParentUrl = null,
   orisoOwn = false,
   orisoShare = false,
@@ -331,10 +340,28 @@ export const MediaView: FC<Props> = ({
       style={
         orisoFocusShift === undefined &&
         orisoCircle === undefined &&
-        orisoShape?.nameMax === undefined
+        orisoShape?.nameMax === undefined &&
+        orisoEmphasis === undefined
           ? style
           : {
               ...style,
+              /*
+               * The name rides on the form's top edge, and a grown form's
+               * edge is higher by half the growth: the capsule follows it
+               * with the same timing, as a `translate` (B15).
+               */
+              ...(orisoEmphasis === undefined
+                ? {}
+                : {
+                    "--oriso-emphasis-rise": `${(
+                      ((orisoEmphasis.scale - 1) * orisoSide) /
+                      2
+                    ).toFixed(1)}px`,
+                    "--oriso-emphasis-ms": `${orisoEmphasis.durationMs}ms`,
+                    "--oriso-emphasis-ease": orisoEmphasis.growing
+                      ? EMPHASIS_GROW_EASING
+                      : EMPHASIS_SETTLE_EASING,
+                  }),
               ...(orisoShape?.nameMax === undefined
                 ? {}
                 : { "--oriso-name-max": `${orisoShape.nameMax}px` }),
@@ -409,6 +436,7 @@ export const MediaView: FC<Props> = ({
           }
           shape={orisoShape}
           speaking={orisoSpeaking}
+          emphasis={orisoEmphasis}
           // The shapeless form sits in a tile that clips (the spotlight):
           // its halo is drawn to the room around it rather than cut by it.
           haloRoom={

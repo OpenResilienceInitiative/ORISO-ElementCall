@@ -287,3 +287,46 @@ describe("kreisNames (#2233: 18 people in the Storybook)", () => {
     });
   });
 });
+
+describe("kreisPlan with the room reserved (B15)", () => {
+  const STAGE = { width: 1200, height: 760 };
+
+  it("does not depend on who is emphasised", () => {
+    const quiet = kreisPlan(5, STAGE, new Set(), { reserve: true });
+    const loud = kreisPlan(5, STAGE, new Set([0, 3]), { reserve: true });
+    expect(loud).toEqual(quiet);
+  });
+
+  it("keeps every seat at its listening size", () => {
+    const plan = kreisPlan(4, STAGE, new Set(), { reserve: true });
+    expect(new Set(plan.seats.map((s) => s.size)).size).toBe(1);
+  });
+
+  it.each([3, 4, 6, 8])(
+    "leaves room for one form grown by the emphasis, %i people",
+    (count) => {
+      const plan = kreisPlan(count, STAGE, new Set(), {
+        emphasis: 1.3,
+        reserve: true,
+      });
+      expect(plan.grow).toBeCloseTo(1.3, 2);
+      // Grown about its own centre, the form stays on the stage.
+      for (const s of plan.seats) {
+        const grown = s.size * plan.grow;
+        const cx = s.x + s.size / 2;
+        const cy = s.y + s.size / 2;
+        expect(cx - grown / 2).toBeGreaterThanOrEqual(0);
+        expect(cy - grown / 2).toBeGreaterThanOrEqual(0);
+        expect(cx + grown / 2).toBeLessThanOrEqual(STAGE.width);
+        expect(cy + grown / 2).toBeLessThanOrEqual(STAGE.height);
+      }
+    },
+  );
+
+  it("plans the same as before when nothing is reserved", () => {
+    const set = new Set([1]);
+    expect(kreisPlan(4, STAGE, set).seats).toEqual(
+      kreisPlan(4, STAGE, set, { emphasis: 1.3 }).seats,
+    );
+  });
+});
