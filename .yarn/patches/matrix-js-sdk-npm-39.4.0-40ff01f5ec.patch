@@ -46,7 +46,7 @@ index 7acfaffedb35d4208577427665452f9a925db9b9..77c0eb89ab8ff62894c3e9bcdc1a6c89
    }
  }
 diff --git a/lib/matrixrtc/RTCEncryptionManager.js b/lib/matrixrtc/RTCEncryptionManager.js
-index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..a46ebf08556381c3cbc9ba48c0f8c46433754b3b 100644
+index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..dc5619e109e01359a673c903fa6095a26213ed81 100644
 --- a/lib/matrixrtc/RTCEncryptionManager.js
 +++ b/lib/matrixrtc/RTCEncryptionManager.js
 @@ -86,6 +86,15 @@ export class RTCEncryptionManager {
@@ -91,31 +91,34 @@ index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..a46ebf08556381c3cbc9ba48c0f8c464
          yield _this.transport.sendKey(encodeBase64(outboundKey.key), outboundKey.keyId, toDistributeTo);
          _this.statistics.counters.roomEventEncryptionKeysSent += 1;
          outboundKey.sharedWith.push(...toDistributeTo);
-+        _this.scheduleReshare(outboundKey, anyJoined);
++        _this.scheduleReshare(anyJoined);
          (_this$logger11 = _this.logger) === null || _this$logger11 === void 0 || _this$logger11.trace("key index:".concat(outboundKey.keyId, " sent to ").concat(outboundKey.sharedWith.map(m => "".concat(m.userId, ":").concat(m.deviceId)).join(",")));
          if (hasKeyChanged) {
            var _this$logger12, _this$logger13;
-@@ -286,6 +302,29 @@ export class RTCEncryptionManager {
+@@ -286,6 +302,32 @@ export class RTCEncryptionManager {
        }
      })();
    }
 +  /**
-+   * ORISO patch: send `key` again to `devices` (devices that just joined) after
-+   * each of `reshareDelaysMs`, while it is still our key and they are still in
-+   * the call. A rotation in between schedules its own re-share.
++   * ORISO patch: send our current key again to `devices` (devices that just
++   * joined) after each of `reshareDelaysMs`, while they are still in the call.
++   * The current key, not `key`: a rotation in between (somebody leaves) may
++   * have skipped the same unknown device again, and it re-shares only to its
++   * own joiners.
 +   */
-+  scheduleReshare(key, devices) {
++  scheduleReshare(devices) {
 +    if (!this.manageMediaKeys || devices.length === 0) return;
 +    var _loop = delay => {
 +      var timer = setTimeout(() => {
 +        this.reshareTimers.delete(timer);
-+        if (this.outboundSession !== key) return;
++        var current = this.outboundSession;
++        if (!current) return;
 +        var memberships = this.getMemberships();
 +        var targets = devices.filter(d => memberships.some(m => m.sender === d.userId && m.deviceId === d.deviceId && m.createdTs() === d.membershipTs));
 +        if (targets.length === 0) return;
-+        this.transport.sendKey(encodeBase64(key.key), key.keyId, targets).catch(err => {
++        this.transport.sendKey(encodeBase64(current.key), current.keyId, targets).catch(err => {
 +          var _this$logger;
-+          (_this$logger = this.logger) === null || _this$logger === void 0 || _this$logger.warn("Failed to re-share key index:".concat(key.keyId), err);
++          (_this$logger = this.logger) === null || _this$logger === void 0 || _this$logger.warn("Failed to re-share key index:".concat(current.keyId), err);
 +        });
 +      }, delay);
 +      this.reshareTimers.add(timer);
@@ -172,7 +175,7 @@ index 4e7b2b30067c76182c6d845ef215d6b61ca39d70..b9390e243c5501bd57ec91d1d1e6e81e
  
      /**
 diff --git a/src/matrixrtc/RTCEncryptionManager.ts b/src/matrixrtc/RTCEncryptionManager.ts
-index fc8820c384934afec2ae95ea605dfd6188625796..beabd826ea0549076b85586e33b5b6a5488bee44 100644
+index fc8820c384934afec2ae95ea605dfd6188625796..7ca46f76f781542bf42a9a39f4107f6f964d7c87 100644
 --- a/src/matrixrtc/RTCEncryptionManager.ts
 +++ b/src/matrixrtc/RTCEncryptionManager.ts
 @@ -94,6 +94,16 @@ export class RTCEncryptionManager implements IEncryptionManager {
@@ -218,25 +221,28 @@ index fc8820c384934afec2ae95ea605dfd6188625796..beabd826ea0549076b85586e33b5b6a5
              await this.transport.sendKey(encodeBase64(outboundKey.key), outboundKey.keyId, toDistributeTo);
              this.statistics.counters.roomEventEncryptionKeysSent += 1;
              outboundKey.sharedWith.push(...toDistributeTo);
-+            this.scheduleReshare(outboundKey, anyJoined);
++            this.scheduleReshare(anyJoined);
              this.logger?.trace(
                  `key index:${outboundKey.keyId} sent to ${outboundKey.sharedWith.map((m) => `${m.userId}:${m.deviceId}`).join(",")}`,
              );
-@@ -333,6 +350,32 @@ export class RTCEncryptionManager implements IEncryptionManager {
+@@ -333,6 +350,35 @@ export class RTCEncryptionManager implements IEncryptionManager {
          }
      }
  
 +    /**
-+     * ORISO patch: send `key` again to `devices` (devices that just joined) after
-+     * each of `reshareDelaysMs`, while it is still our key and they are still in
-+     * the call. A rotation in between schedules its own re-share.
++     * ORISO patch: send our current key again to `devices` (devices that just
++     * joined) after each of `reshareDelaysMs`, while they are still in the call.
++     * The current key, not the one first sent: a rotation in between (somebody
++     * leaves) may have skipped the same unknown device again, and it re-shares
++     * only to its own joiners.
 +     */
-+    private scheduleReshare(key: OutboundEncryptionSession, devices: ParticipantDeviceInfo[]): void {
++    private scheduleReshare(devices: ParticipantDeviceInfo[]): void {
 +        if (!this.manageMediaKeys || devices.length === 0) return;
 +        for (const delay of this.reshareDelaysMs) {
 +            const timer = setTimeout(() => {
 +                this.reshareTimers.delete(timer);
-+                if (this.outboundSession !== key) return;
++                const current = this.outboundSession;
++                if (!current) return;
 +                const memberships = this.getMemberships();
 +                const targets = devices.filter((d) =>
 +                    memberships.some(
@@ -245,8 +251,8 @@ index fc8820c384934afec2ae95ea605dfd6188625796..beabd826ea0549076b85586e33b5b6a5
 +                );
 +                if (targets.length === 0) return;
 +                this.transport
-+                    .sendKey(encodeBase64(key.key), key.keyId, targets)
-+                    .catch((err) => this.logger?.warn(`Failed to re-share key index:${key.keyId}`, err));
++                    .sendKey(encodeBase64(current.key), current.keyId, targets)
++                    .catch((err) => this.logger?.warn(`Failed to re-share key index:${current.keyId}`, err));
 +            }, delay);
 +            this.reshareTimers.add(timer);
 +        }

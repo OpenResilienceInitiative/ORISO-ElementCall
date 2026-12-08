@@ -135,6 +135,36 @@ describe("RTCEncryptionManager key re-share (ORISO patch)", () => {
     expect(countToB()).toBe(4); // bounded
   });
 
+  it("re-shares the newer key when somebody leaves before the re-share", async () => {
+    const { manager, sendKey, setMembers } = setup();
+    const a = membership("@a:x", "A");
+    setMembers([membership("@me:x", "ME"), a]);
+    manager.onMembershipsUpdate();
+    await vi.advanceTimersByTimeAsync(0);
+
+    // B joins; the send to B may have skipped B's still-unknown device.
+    setMembers([membership("@me:x", "ME"), a, membership("@b:x", "B")]);
+    manager.onMembershipsUpdate();
+    await vi.advanceTimersByTimeAsync(0);
+    // A leaves a second later: our key rotates to index 1. That rollout has
+    // no joiners of its own, so only B's pending re-share can repair B.
+    await vi.advanceTimersByTimeAsync(1_000);
+    setMembers([membership("@me:x", "ME"), membership("@b:x", "B")]);
+    manager.onMembershipsUpdate();
+    await vi.advanceTimersByTimeAsync(0);
+    const before = sendKey.mock.calls.length;
+
+    await vi.advanceTimersByTimeAsync(2_000); // B's 3 s re-share
+    const toB = sendKey.mock.calls
+      .slice(before)
+      .filter(
+        ([, , t]) =>
+          (t as Target[]).length === 1 && (t as Target[])[0].deviceId === "B",
+      );
+    expect(toB).toHaveLength(1);
+    expect(toB[0][1]).toBe(1);
+  });
+
   it("does not re-share to somebody who has left again", async () => {
     const { manager, sendKey, setMembers } = setup();
     setMembers([membership("@me:x", "ME"), membership("@b:x", "B")]);

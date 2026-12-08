@@ -81,32 +81,43 @@ test("a guest on a new device gets and gives media keys while the host's key que
   browser,
 }) => {
   test.setTimeout(120_000);
-  // The test runner talks to the local stack's self-signed certificate.
+  // The setup requests go to the local stack's self-signed certificate.
+  // Allowed only while this test creates its accounts and room, then restored.
+  const tlsSetting = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  const [host, guest] = [await register("host"), await register("guest")];
-  const { room_id: roomId } = await cs<{ room_id: string }>(
-    "/_matrix/client/v3/createRoom",
-    {
-      preset: "private_chat",
-      invite: [guest.user_id],
-      power_level_content_override: {
-        events: { "org.matrix.msc3401.call.member": 0 },
-      },
-      initial_state: [
-        {
-          type: "m.room.encryption",
-          state_key: "",
-          content: { algorithm: "m.megolm.v1.aes-sha2" },
+  let host: Account;
+  let guest: Account;
+  let roomId: string;
+  try {
+    [host, guest] = [await register("host"), await register("guest")];
+    ({ room_id: roomId } = await cs<{ room_id: string }>(
+      "/_matrix/client/v3/createRoom",
+      {
+        preset: "private_chat",
+        invite: [guest.user_id],
+        power_level_content_override: {
+          events: { "org.matrix.msc3401.call.member": 0 },
         },
-      ],
-    },
-    host.access_token,
-  );
-  await cs(
-    `/_matrix/client/v3/join/${encodeURIComponent(roomId)}`,
-    {},
-    guest.access_token,
-  );
+        initial_state: [
+          {
+            type: "m.room.encryption",
+            state_key: "",
+            content: { algorithm: "m.megolm.v1.aes-sha2" },
+          },
+        ],
+      },
+      host.access_token,
+    ));
+    await cs(
+      `/_matrix/client/v3/join/${encodeURIComponent(roomId)}`,
+      {},
+      guest.access_token,
+    );
+  } finally {
+    if (tlsSetting === undefined)
+      delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
+    else process.env.NODE_TLS_REJECT_UNAUTHORIZED = tlsSetting;
+  }
   const callUrl = `${app}/room/#?roomId=${encodeURIComponent(roomId)}&skipLobby=true`;
 
   const contexts = await Promise.all([
@@ -150,6 +161,8 @@ test("a guest on a new device gets and gives media keys while the host's key que
       slow = false;
     });
 
+    // Video is the reliable signal: the observer counts audio as played once
+    // the element's clock runs, even if no audio frame was decrypted.
     await test.step("Both directions play without anybody rejoining", async () => {
       await expect
         .poll(

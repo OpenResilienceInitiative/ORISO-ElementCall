@@ -137,10 +137,9 @@ export interface ConfigOptions {
   matrix_rtc_session?: {
     /**
      * How long (in milliseconds) to wait before rotating end-to-end media encryption keys
-     * when someone leaves a call. Only the legacy room-event key transport reads it.
-     *
-     * With to-device keys (always used here) it is the fallback for
-     * `use_key_delay_ms`, which is what this setting was meant to control.
+     * when someone leaves a call. Element Call always uses to-device keys, whose
+     * key manager has no such delay, so this value only serves as the fallback
+     * for `use_key_delay_ms`, which is what it was meant to control.
      */
     wait_for_key_rotation_ms?: number;
 
