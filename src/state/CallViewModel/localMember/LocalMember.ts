@@ -718,34 +718,51 @@ export const createLocalMembership$ = ({
         const tracks = [...participant.trackPublications.values()].flatMap(
           ({ track }) => (track ? [track] : []),
         );
-        const gate = (
+        const toUpdate = (
           track: LocalTrack,
+          processorChanged = false,
         ): {
           participant: LocalParticipant;
           track: LocalTrack;
           canSend: boolean;
-        } => ({ participant, track, canSend });
-        if (canSend) return from(tracks.map(gate));
-        // LiveKit resumes a paused upstream by itself: when it restarts a
-        // track (every device switch, and Publisher's Chrome default
-        // microphone restart) and on the MediaStreamTrack "unmute" event.
-        // Pause it again while the gate is closed.
+          processorChanged: boolean;
+        } => ({ participant, track, canSend, processorChanged });
+        if (canSend) return from(tracks.map((track) => toUpdate(track)));
+        // LiveKit sends again by itself while the gate is closed:
+        // - it resumes a paused upstream when it restarts a track (every
+        //   device switch, and Publisher's Chrome default microphone restart)
+        //   and on the MediaStreamTrack "unmute" event;
+        // - turning on background blur puts the processed track on the sender
+        //   without checking the pause (LocalTrack.setProcessor).
+        // Pause it again.
         return merge(
-          from(tracks.map(gate)),
+          from(tracks.map((track) => toUpdate(track))),
           ...tracks.map((track) =>
             fromEvent(track, TrackEvent.UpstreamResumed).pipe(
-              map(() => gate(track)),
+              map(() => toUpdate(track)),
+            ),
+          ),
+          ...tracks.map((track) =>
+            fromEvent(track, TrackEvent.TrackProcessorUpdate).pipe(
+              map(() => toUpdate(track, true)),
             ),
           ),
         );
       }),
       scope.bind(),
     )
-    .subscribe(({ participant, track, canSend }) => {
+    .subscribe(({ participant, track, canSend, processorChanged }) => {
       // LiveKit serializes both operations. Reading isUpstreamPaused here
       // can miss a pause that has already been requested but not yet applied.
       const publisher = publisher$.value;
-      const update = canSend ? track.resumeUpstream() : track.pauseUpstream();
+      const update = canSend
+        ? track.resumeUpstream()
+        : processorChanged && track.isUpstreamPaused
+          ? // The track still reads as paused, so pauseUpstream() would do
+            // nothing: clear the sender directly. With VP8 as the primary
+            // codec LiveKit publishes no backup-codec senders.
+            (track.sender?.replaceTrack(null) ?? Promise.resolve())
+          : track.pauseUpstream();
       void update.catch((error: unknown) => {
         logger.error("Failed to update local media upstream", error);
         if (canSend || !requiresMediaEncryption) return;

@@ -735,6 +735,79 @@ describe("LocalMembership", () => {
     }
   });
 
+  it("clears the sender when background blur is turned on while the gate is closed", async () => {
+    // LocalTrack.setProcessor puts the processed track on the sender without
+    // checking the pause, and the track still reads as paused.
+    const fixture = setupEncryptedMembership("ready");
+    const {
+      localMembership,
+      participant,
+      participantEvents$,
+      encryptionState$,
+    } = fixture;
+    try {
+      localMembership.requestJoinAndPublish();
+      await flushPromises();
+      const sender = { replaceTrack: vi.fn().mockResolvedValue(undefined) };
+      const track = {
+        ...mockEmitter(),
+        isUpstreamPaused: false,
+        sender,
+        pauseUpstream: vi.fn().mockResolvedValue(undefined),
+        resumeUpstream: vi.fn().mockResolvedValue(undefined),
+      };
+      participant.trackPublications.set("camera", {
+        track,
+      } as unknown as LocalTrackPublication);
+      participantEvents$.next(participant);
+
+      // The gate is open: a processor change is LiveKit's business.
+      track.emit(TrackEvent.TrackProcessorUpdate);
+      expect(sender.replaceTrack).not.toHaveBeenCalled();
+
+      encryptionState$.next("pending");
+      expect(track.pauseUpstream).toHaveBeenCalledOnce();
+      track.isUpstreamPaused = true;
+      track.emit(TrackEvent.TrackProcessorUpdate);
+      expect(sender.replaceTrack).toHaveBeenCalledExactlyOnceWith(null);
+      expect(track.pauseUpstream).toHaveBeenCalledOnce();
+    } finally {
+      fixture.end();
+    }
+  });
+
+  it("pauses again a track that was published while the gate was closed", async () => {
+    const fixture = setupEncryptedMembership("ready");
+    const {
+      localMembership,
+      participant,
+      participantEvents$,
+      encryptionState$,
+    } = fixture;
+    try {
+      localMembership.requestJoinAndPublish();
+      await flushPromises();
+      encryptionState$.next("pending");
+
+      const track = {
+        ...mockEmitter(),
+        pauseUpstream: vi.fn().mockResolvedValue(undefined),
+        resumeUpstream: vi.fn().mockResolvedValue(undefined),
+      };
+      participant.trackPublications.set("screen", {
+        track,
+      } as unknown as LocalTrackPublication);
+      participantEvents$.next(participant);
+      expect(track.pauseUpstream).toHaveBeenCalledOnce();
+
+      track.emit(TrackEvent.UpstreamResumed, track);
+      expect(track.pauseUpstream).toHaveBeenCalledTimes(2);
+      expect(track.resumeUpstream).not.toHaveBeenCalled();
+    } finally {
+      fixture.end();
+    }
+  });
+
   it("stops and unpublishes a track whose encryption suspension was rejected", async () => {
     const fixture = setupEncryptedMembership("ready");
     const {
