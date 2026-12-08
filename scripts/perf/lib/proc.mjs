@@ -9,17 +9,28 @@ Please see LICENSE in the repository root for full details.
  * CPU accounting from /proc (Linux only): the whole process tree of one
  * Chromium instance, per process type and per thread name.
  *
- * CPU time is utime + stime in clock ticks; `getconf CLK_TCK` is 100 on every
- * Linux this runs on, and the runner checks that once.
+ * CPU time is utime + stime in clock ticks, read once from `getconf CLK_TCK`
+ * (100 on every Linux this has run on, and the fallback).
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 
-const TICK = 100;
+const TICK = (() => {
+  try {
+    const n = Number(
+      execFileSync("getconf", ["CLK_TCK"], { encoding: "utf8" }).trim(),
+    );
+    return n > 0 ? n : 100;
+  } catch {
+    return 100;
+  }
+})();
 
-function stat(path) {
+const stat = (path) => parseStat(readFileSync(path, "utf8"));
+
+/** One /proc/<pid>/stat or /proc/<pid>/task/<tid>/stat line. */
+export function parseStat(raw) {
   // comm may contain spaces and parentheses: split after the LAST ')'.
-  const raw = readFileSync(path, "utf8");
   const close = raw.lastIndexOf(")");
   const comm = raw.slice(raw.indexOf("(") + 1, close);
   const rest = raw.slice(close + 2).split(" ");
@@ -33,12 +44,16 @@ function stat(path) {
 }
 
 function kind(pid) {
-  let cmd = "";
   try {
-    cmd = readFileSync(`/proc/${pid}/cmdline`, "utf8").replace(/\0/g, " ");
+    return processType(readFileSync(`/proc/${pid}/cmdline`, "utf8"));
   } catch {
     return "gone";
   }
+}
+
+/** Chromium's process type from its NUL-separated command line. */
+export function processType(cmdline) {
+  const cmd = cmdline.replace(/\0/g, " ");
   const type = /--type=(\S+)/.exec(cmd)?.[1];
   if (!type) return "browser";
   if (type === "utility") {

@@ -9,7 +9,8 @@ Please see LICENSE in the repository root for full details.
  * A Chromium pinned to a CPU set, with its pid, so /proc can account for
  * exactly its process tree. The wrapper script `exec`s taskset, which `exec`s
  * Chromium: the pid it writes is the browser's own, and every child inherits
- * the CPU set.
+ * the CPU set. `work` is a fresh temp directory for the wrapper, the pid file
+ * and failure screenshots; the caller removes it when the run went well.
  */
 import {
   chmodSync,
@@ -31,6 +32,10 @@ export const chromePath =
   );
 
 export async function launchPinned(name, cpuSet, args = []) {
+  if (!chromePath || !existsSync(chromePath))
+    throw new Error(
+      `No Chromium at ${chromePath ?? "Playwright's path or /opt/pw-browsers/chromium"}: run \`npx playwright install chromium\`, or point ORISO_PERF_CHROME at a Chromium binary`,
+    );
   const work = mkdtempSync(join(tmpdir(), `oriso-perf-${name}-`));
   const wrapper = join(work, "chromium.sh");
   writeFileSync(

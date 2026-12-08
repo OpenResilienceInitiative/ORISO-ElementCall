@@ -14,6 +14,7 @@ Please see LICENSE in the repository root for full details.
  *   node scripts/perf/page-bench.mjs a.html b.html ...      # one row each
  *   node scripts/perf/page-bench.mjs --dpr 2 --seconds 15 a.html
  */
+import { rmSync } from "node:fs";
 import { basename, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -36,7 +37,7 @@ const { values: o, positionals: files } = parseArgs({
 });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const r1 = (x) => Math.round(x * 10) / 10;
-const { browser, pid } = await launchPinned(
+const { browser, pid, work } = await launchPinned(
   "page",
   o.cpus,
   o.media
@@ -95,5 +96,6 @@ try {
   }
 } finally {
   await browser.close();
+  rmSync(work, { recursive: true, force: true });
 }
 console.log(JSON.stringify(rows, null, 2));

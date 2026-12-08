@@ -40,6 +40,7 @@ export default {
     "scripts/perf/compare.mjs",
     "scripts/perf/page-bench.mjs",
     "scripts/perf/lib/probe.js",
+    "scripts/perf/test/*.test.mjs",
   ],
   ignoreBinaries: [
     // This is deprecated, so Knip doesn't actually recognize it as a globally

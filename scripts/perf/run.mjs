@@ -20,7 +20,7 @@ Please see LICENSE in the repository root for full details.
  *   node scripts/perf/compare.mjs /tmp/base.json /tmp/nobackdrop.json
  */
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { cpus, loadavg } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -112,8 +112,23 @@ const stdev = (xs) =>
 const r1 = (x) => Math.round(x * 10) / 10;
 
 const compose = ["compose", "-f", join(here, "backend", "compose.yml")];
+/*
+ * With --stack the rig owns the backend: it comes down however the run ends,
+ * including a failure before the call (no backend, no Chromium, a bad
+ * option). "exit" handlers run synchronously, which execFileSync is.
+ */
+let stackUp = false;
+function stopStack() {
+  if (!stackUp) return;
+  stackUp = false;
+  execFileSync("docker", [...compose, "down", "--timeout", "10"], {
+    stdio: "inherit",
+  });
+}
 if (o.stack) {
   log("starting backend stack");
+  stackUp = true;
+  process.on("exit", stopStack);
   execFileSync("docker", [...compose, "up", "-d", "--wait"], {
     stdio: "inherit",
   });
@@ -665,6 +680,7 @@ const cutBrowser = cutLaunch.browser;
 const peerBrowser = peerLaunch.browser;
 env.chromium = cutBrowser.version();
 const result = { label: o.label, params, env };
+let finished = false;
 try {
   const peers = [];
   for (let i = 1; i < present; i++)
@@ -841,10 +857,11 @@ try {
     peersCpuPct: r1(mean(windows.map((w) => w.peersCpuPct))),
   };
   /*
-   * The one number an automated keep/discard loop optimises: the CUT's
-   * whole-browser CPU in percent of one core, mean over the windows. Lower is
-   * better. `null` when a guard failed (the call did not really run), so a
-   * "faster" build that broke video can never win.
+   * The headline number: the CUT's whole-browser CPU in percent of one core,
+   * mean over the windows. Lower is better. `null` when a guard failed (the
+   * call did not really run), so a "faster" build that broke video can never
+   * win. compare.mjs decides keep/discard on browserCpuExclEncodePct, which
+   * leaves out the encoder's call-to-call swings (lib/verdict.mjs).
    */
   result.score = {
     metric: "cut.browserCpuPct.mean",
@@ -853,13 +870,16 @@ try {
     lowerIsBetter: true,
     invalid,
   };
+  finished = true;
 } finally {
   result.wallSeconds = Math.round((Date.now() - started) / 1000);
   await Promise.allSettled([cutBrowser.close(), peerBrowser.close()]);
-  if (o.stack)
-    execFileSync("docker", [...compose, "down", "--timeout", "10"], {
-      stdio: "inherit",
-    });
+  // A failed run keeps its temp directories: they hold the screenshots the
+  // log points to.
+  if (finished)
+    for (const { work } of [cutLaunch, peerLaunch])
+      rmSync(work, { recursive: true, force: true });
+  stopStack();
 }
 
 const json = JSON.stringify(result, null, 2);

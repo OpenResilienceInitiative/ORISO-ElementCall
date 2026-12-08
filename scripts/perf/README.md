@@ -17,10 +17,15 @@ node scripts/perf/run.mjs --scenario group4 --out /tmp/candidate.json
 node scripts/perf/compare.mjs /tmp/base.json /tmp/candidate.json
 ```
 
-`--stack` starts and stops the backend itself. A run takes about three
-minutes: ~30 s to create the room and join, 20 s warm-up, three 45 s windows.
-The backend's nginx serves `dist/`; set `ORISO_PERF_DIST` to serve another
-build (for an A/B of two builds without rebuilding in between).
+`--stack` starts and stops the backend itself, also when the run fails early.
+A run takes about three minutes: ~30 s to create the room and join, 20 s
+warm-up, three 45 s windows. The backend's nginx serves `dist/` on the host's
+port 443 (`127.0.0.1` only), so nothing else may listen there, such as the
+repository's own dev backend. Set `ORISO_PERF_DIST` to serve another build
+(for an A/B of two builds without rebuilding in between). The rig uses
+Playwright's Chromium, else `/opt/pw-browsers/chromium`; `ORISO_PERF_CHROME`
+points it at another binary. The backend images are pinned to the digests CI
+uses (`backend/ci-two-party.override.yml`).
 
 For a quick look before a full call, `page-bench.mjs` measures any page alone
 for ten seconds (whole-browser CPU, main thread, GPU process); `--media` gives
@@ -41,7 +46,7 @@ node scripts/perf/page-bench.mjs --media a.html b.html
 | `--width`/`--height`                        | `1440`/`900`            | the CUT's viewport                                                                                                                                                                                                                                                              |
 | `--blur`                                    | off                     | start with background blur (`backgroundBlur=true`)                                                                                                                                                                                                                              |
 | `--params`                                  |                         | more call URL parameters, `a=b&c=d`                                                                                                                                                                                                                                             |
-| `--ablate`                                  |                         | switch work off in the CUT to price it: `backdrop`, `backdrop-still`, `stats`, `rageshake` (comma list)                                                                                                                                                                         |
+| `--ablate`                                  |                         | switch work off in the CUT to price it: `backdrop`, `backdrop-still`, `stats`, `rageshake`, `audioctx` (every AudioContext held suspended) (comma list)                                                                                                                         |
 | `--repeats`/`--window`/`--warmup`           | `3`/`45`/`20`           | measuring windows (seconds)                                                                                                                                                                                                                                                     |
 | `--cut-cpus`/`--peer-cpus`/`--backend-cpus` | 3 of 4 cores to the CUT | `taskset` lists                                                                                                                                                                                                                                                                 |
 | `--cut-fps`/`--peer-fps`                    | `30`/`15`               | fake camera frame rate                                                                                                                                                                                                                                                          |
@@ -53,6 +58,8 @@ node scripts/perf/page-bench.mjs --media a.html b.html
 | `--screenshot`                              |                         | the CUT's screen after the windows                                                                                                                                                                                                                                              |
 | `--record`                                  |                         | a video of the CUT's screen for the whole run, into this directory (evidence only: recording costs CPU)                                                                                                                                                                         |
 | `--share`                                   | off                     | Peer 1 shares a synthetic 1280x720 slide; it reaches the CUT at a few fps, since screen-share encoding favours detail over motion                                                                                                                                               |
+| `--filmstrip`                               |                         | `"<seconds>,<frames>"`, with `--screenshot`: after the windows, CSS animations run 20 times faster and that many screenshots cover that many seconds of animation time, so slow motion shows as stills                                                                          |
+| `--stack`                                   | off                     | start the backend before the run and stop it after, however the run ends                                                                                                                                                                                                        |
 
 ## What is measured (all for the CUT)
 
@@ -79,18 +86,21 @@ failed, so a "faster" build that broke the call can never win:
 - fewer remote videos than expected arrived at a usable frame rate,
 - the CUT sent its own video below 80 % of its camera frame rate.
 
-`compare.mjs --json ref.json cand.json` prints `{ keep, deltaPct,
-significant }`: keep when the candidate is valid and lower by more than the
-noise.
+`compare.mjs --json ref.json cand.json` prints `{ keep, deltaPoints,
+noisePoints, significant, reason }`: keep when both runs are valid and the
+candidate is lower by more than the noise. It exits with 1 when the reference
+itself is invalid, since then nothing can be judged.
 
 **Noise.** Windows of one call agree within 1-3 % (sd 0.5-4.8 points at
 ~195 %). Two fresh calls of the same build differ more, up to ~12 points,
 almost all of it the CUT's own VP8 encoder (libvpx settles on a different
 speed per call: 320-450 ms of CPU a second for the same picture).
 `summary.browserCpuExclEncodePct` takes the encoder out and brings the
-call-to-call spread down to about ±4 points. `compare.mjs` therefore treats
-any difference below 4 % of the reference (`--floor`) as noise; for a
-decision on a smaller effect, run each build twice.
+call-to-call spread down to about ±4 points. `compare.mjs` therefore judges
+on that number and treats a difference as noise unless it exceeds both 4
+points (`--floor`) and two pooled window standard deviations. A change that
+touches encoding needs the whole-browser number and several calls per build;
+so does a decision on a smaller effect.
 
 ## Known limits
 

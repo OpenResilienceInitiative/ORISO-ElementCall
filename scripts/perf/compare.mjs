@@ -9,24 +9,34 @@ Please see LICENSE in the repository root for full details.
 /*
  * Compare perf rig results. The first file is the reference; every other row
  * shows its change against it and whether that change is larger than the
- * noise (two pooled standard deviations of the window series).
+ * noise (lib/verdict.mjs): browser CPU without the CUT's encoder, which must
+ * move by more than 4 points (`--floor`) and more than two pooled window
+ * standard deviations.
  *
  *   node scripts/perf/compare.mjs base.json candidate.json [...]
  *   node scripts/perf/compare.mjs --json base.json candidate.json
  *
  * With --json it prints the verdict an automated keep/discard loop needs:
- * { keep, deltaPct, significant } for each candidate.
+ * { keep, deltaPoints, significant, reason } for each candidate. It exits
+ * with 1 when the reference is invalid (a guard failed), since then no
+ * candidate can be judged.
  */
 import { readFileSync } from "node:fs";
+import { parseArgs } from "node:util";
 
-const args = process.argv
-  .slice(2)
-  .filter((a, i, all) => a !== "--floor" && all[i - 1] !== "--floor");
-const asJson = args[0] === "--json";
-const files = asJson ? args.slice(1) : args;
-if (files.length < 1) {
+import { DEFAULT_FLOOR_POINTS, isValid, verdict } from "./lib/verdict.mjs";
+
+const { values: o, positionals: files } = parseArgs({
+  allowPositionals: true,
+  options: {
+    json: { type: "boolean", default: false },
+    floor: { type: "string", default: String(DEFAULT_FLOOR_POINTS) },
+  },
+});
+const floorPoints = Number(o.floor);
+if (files.length < 1 || !(floorPoints >= 0)) {
   console.error(
-    "usage: compare.mjs [--json] reference.json [candidate.json ...]",
+    "usage: compare.mjs [--json] [--floor <points>] reference.json [candidate.json ...]",
   );
   process.exit(2);
 }
@@ -35,42 +45,24 @@ const runs = files.map((f) => ({
   ...JSON.parse(readFileSync(f, "utf8")),
 }));
 const ref = runs[0];
+if (!isValid(ref))
+  console.error(
+    `reference ${ref.file} is invalid (${(ref.score?.invalid ?? []).join("; ")}): nothing can be kept`,
+  );
 
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
-/*
- * Noise: two pooled window standard deviations, but never less than the
- * spread between two fresh calls of the same build, which the windows of one
- * call do not see (the encoder settles differently per call): measured at
- * about 4 % of the mean on the rig's 4-core machine. Pass --floor <percent>
- * to change it.
- */
-const floorArg = process.argv.indexOf("--floor");
-const floorPct = floorArg > -1 ? Number(process.argv[floorArg + 1]) : 4;
-function noise(a, b) {
-  const sa = a.summary.browserCpuPct.stdev;
-  const sb = b.summary.browserCpuPct.stdev;
-  const windows = 2 * Math.sqrt((sa * sa + sb * sb) / 2);
-  return Math.max(windows, (a.summary.browserCpuPct.mean * floorPct) / 100);
-}
 
 const rows = runs.map((r) => {
   const s = r.summary;
-  const cpu = s.browserCpuPct.mean;
-  const d = cpu - ref.summary.browserCpuPct.mean;
   const w = r.windows;
+  const v = r === ref ? null : verdict(ref, r, floorPoints);
   return {
     label: r.label || r.file,
-    valid: r.score.value !== null,
-    cpu,
+    valid: isValid(r),
+    cpu: s.browserCpuPct.mean,
     sd: s.browserCpuPct.stdev,
-    deltaPct: Math.round((d / ref.summary.browserCpuPct.mean) * 1000) / 10,
-    significant: r === ref ? null : Math.abs(d) > noise(ref, r),
-    xenc:
-      Math.round(
-        mean(
-          w.map((x) => x.browserCpuPct - x.webrtc.send.encodeMsPerSecond / 10),
-        ) * 10,
-      ) / 10,
+    xenc: s.browserCpuExclEncodePct,
+    v,
     main: s.mainThreadBusyPct,
     renderer: s.rendererPct,
     gpu: s.gpuProcessPct,
@@ -87,16 +79,10 @@ const rows = runs.map((r) => {
   };
 });
 
-if (asJson) {
+if (o.json) {
   console.log(
     JSON.stringify(
-      rows.slice(1).map((r) => ({
-        label: r.label,
-        valid: r.valid,
-        deltaPct: r.deltaPct,
-        significant: r.significant,
-        keep: r.valid && r.significant && r.deltaPct < 0,
-      })),
+      rows.slice(1).map((r) => ({ label: r.label, valid: r.valid, ...r.v })),
       null,
       2,
     ),
@@ -107,9 +93,10 @@ if (asJson) {
     "ok",
     "CPU %",
     "±",
-    "Δ %",
-    "sig",
     "excl. enc",
+    "Δ pts",
+    "noise",
+    "verdict",
     "main %",
     "renderer",
     "gpu",
@@ -126,9 +113,10 @@ if (asJson) {
       r.valid ? "yes" : "NO",
       r.cpu,
       r.sd,
-      r === rows[0] ? "ref" : r.deltaPct,
-      r.significant === null ? "" : r.significant ? "yes" : "no",
       r.xenc,
+      r.v ? r.v.deltaPoints : "ref",
+      r.v ? r.v.noisePoints : "",
+      r.v ? r.v.reason : "",
       r.main,
       r.renderer,
       r.gpu,
@@ -150,3 +138,4 @@ if (asJson) {
   console.log(line(head));
   for (const b of body) console.log(line(b));
 }
+if (!isValid(ref)) process.exitCode = 1;

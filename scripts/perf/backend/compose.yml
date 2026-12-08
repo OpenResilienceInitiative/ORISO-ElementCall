@@ -13,7 +13,7 @@ networks:
 
 services:
   synapse:
-    image: matrixdotorg/synapse:latest
+    image: matrixdotorg/synapse@sha256:5f868df1f5772907c6dbe973a9b69ab530a5d6bb317c011a3788f7ad78eb1292 # as backend/ci-two-party.override.yml
     pull_policy: missing
     hostname: homeserver
     environment:
@@ -31,7 +31,7 @@ services:
     networks: [perf]
 
   livekit:
-    image: livekit/livekit-server:v1.9.4
+    image: livekit/livekit-server@sha256:b672d1dd8280ba2501c473803538503707ef72e7559fab53276f7729824593ac # v1.9.4, as backend/ci-two-party.override.yml
     pull_policy: missing
     hostname: livekit-sfu
     command: --dev --config /etc/livekit.yaml
@@ -56,7 +56,7 @@ services:
     networks: [perf]
 
   nginx:
-    image: nginx:latest
+    image: nginx@sha256:600f7cd45e27aa13e9304c834ab7c1b0ff39df85ee1dcc5087955455d77bc83b # as backend/ci-two-party.override.yml
     pull_policy: missing
     depends_on:
       synapse:
