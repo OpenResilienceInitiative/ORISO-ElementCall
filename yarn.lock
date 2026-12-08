@@ -2549,16 +2549,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@floating-ui/dom@npm:1.7.4, @floating-ui/dom@npm:^1.7.4":
-  version: 1.7.4
-  resolution: "@floating-ui/dom@npm:1.7.4"
-  dependencies:
-    "@floating-ui/core": "npm:^1.7.3"
-    "@floating-ui/utils": "npm:^0.2.10"
-  checksum: 10c0/da6166c25f9b0729caa9f498685a73a0e28251613b35d27db8de8014bc9d045158a23c092b405321a3d67c2064909b6e2a7e6c1c9cc0f62967dca5779f5aef30
-  languageName: node
-  linkType: hard
-
 "@floating-ui/dom@npm:1.8.0":
   version: 1.8.0
   resolution: "@floating-ui/dom@npm:1.8.0"
@@ -2566,6 +2556,16 @@ __metadata:
     "@floating-ui/core": "npm:^1.8.0"
     "@floating-ui/utils": "npm:^0.2.12"
   checksum: 10c0/c32b2de7a596b69cfffa909c7028825e14f6319be1b45da529f8943c89fe16b75a49c214e800c87ded3f172353d3b99163d50072f11410488e756961b7b629cc
+  languageName: node
+  linkType: hard
+
+"@floating-ui/dom@npm:^1.7.4":
+  version: 1.7.4
+  resolution: "@floating-ui/dom@npm:1.7.4"
+  dependencies:
+    "@floating-ui/core": "npm:^1.7.3"
+    "@floating-ui/utils": "npm:^0.2.10"
+  checksum: 10c0/da6166c25f9b0729caa9f498685a73a0e28251613b35d27db8de8014bc9d045158a23c092b405321a3d67c2064909b6e2a7e6c1c9cc0f62967dca5779f5aef30
   languageName: node
   linkType: hard
 
@@ -2793,21 +2793,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@livekit/components-core@npm:0.12.12":
-  version: 0.12.12
-  resolution: "@livekit/components-core@npm:0.12.12"
-  dependencies:
-    "@floating-ui/dom": "npm:1.7.4"
-    loglevel: "npm:1.9.1"
-    rxjs: "npm:7.8.2"
-  peerDependencies:
-    livekit-client: ^2.15.14
-    tslib: ^2.6.2
-  checksum: 10c0/788ae01fa6c58a0edbd629f4195f2f3a7bc94660d2fb729af8b27cab2b151abe36cd0a666989811c6187e51d32c847119853010a82be55844750ab3978079c38
-  languageName: node
-  linkType: hard
-
-"@livekit/components-core@npm:^0.12.17":
+"@livekit/components-core@npm:0.12.17, @livekit/components-core@npm:^0.12.17":
   version: 0.12.17
   resolution: "@livekit/components-core@npm:0.12.17"
   dependencies:
@@ -2821,25 +2807,25 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@livekit/components-react@npm:^2.0.0":
-  version: 2.9.17
-  resolution: "@livekit/components-react@npm:2.9.17"
+"@livekit/components-react@npm:^2.9.26":
+  version: 2.9.26
+  resolution: "@livekit/components-react@npm:2.9.26"
   dependencies:
-    "@livekit/components-core": "npm:0.12.12"
+    "@livekit/components-core": "npm:0.12.17"
     clsx: "npm:2.1.1"
     events: "npm:^3.3.0"
     jose: "npm:^6.0.12"
     usehooks-ts: "npm:3.1.1"
   peerDependencies:
-    "@livekit/krisp-noise-filter": ^0.2.12 || ^0.3.0
-    livekit-client: ^2.15.14
+    "@livekit/krisp-noise-filter": ^0.2.12 || ^0.3.0 || ^0.4.0
+    livekit-client: ^2.20.1
     react: ">=18"
     react-dom: ">=18"
     tslib: ^2.6.2
   peerDependenciesMeta:
     "@livekit/krisp-noise-filter":
       optional: true
-  checksum: 10c0/ba64ada37d4b3ce4d5ee7c5b2a6bddbffc17c2e641e95881aac9f02b4ff7428105e0a372d364e50ff124e988b7426d322d94caabdb55b634aebf0144d7e37f99
+  checksum: 10c0/1a7b39ad9cb5fa04390e85e545fa6a3d1b5802be6be0c8ce23e1d8e495680223b180b3b98b35a4f9c397b983dd65c9cd99538beaa510bc806e0215d310cca47d
   languageName: node
   linkType: hard
 
@@ -2856,15 +2842,6 @@ __metadata:
   dependencies:
     "@bufbuild/protobuf": "npm:^1.10.0"
   checksum: 10c0/123a2d971adf07c468877f5f5c46e90599f15c97435cc9ffaa8eb08d3ead8694355b9ed4b9e48cc1459f93e1326b085b9c8a778d89e4fe80d8d30f880d32d82e
-  languageName: node
-  linkType: hard
-
-"@livekit/protocol@npm:^1.54.2":
-  version: 1.56.0
-  resolution: "@livekit/protocol@npm:1.56.0"
-  dependencies:
-    "@bufbuild/protobuf": "npm:^1.10.0"
-  checksum: 10c0/b8cc3c43f9a602744ecd5312d40d5be2bb14b226a781ddee880f6a66d04bc65dde473ac4edba1e482b5adc80e7274d56de356a6bcf002008a0e4b4d036393933
   languageName: node
   linkType: hard
 
@@ -7247,8 +7224,8 @@ __metadata:
     "@formatjs/intl-durationformat": "npm:^0.7.0"
     "@formatjs/intl-segmenter": "npm:^11.7.3"
     "@livekit/components-core": "npm:^0.12.17"
-    "@livekit/components-react": "npm:^2.0.0"
-    "@livekit/protocol": "npm:^1.54.2"
+    "@livekit/components-react": "npm:^2.9.26"
+    "@livekit/protocol": "npm:1.54.2"
     "@livekit/track-processors": "npm:^0.5.5"
     "@material/material-color-utilities": "npm:0.4.0"
     "@mediapipe/tasks-vision": "npm:^0.10.18"
@@ -9907,13 +9884,6 @@ __metadata:
   version: 4.6.2
   resolution: "lodash.merge@npm:4.6.2"
   checksum: 10c0/402fa16a1edd7538de5b5903a90228aa48eb5533986ba7fa26606a49db2572bf414ff73a2c9f5d5fd36b31c46a5d5c7e1527749c07cbcf965ccff5fbdf32c506
-  languageName: node
-  linkType: hard
-
-"loglevel@npm:1.9.1":
-  version: 1.9.1
-  resolution: "loglevel@npm:1.9.1"
-  checksum: 10c0/152f0501cea367cf998c844a38b19f0b5af555756ad7d8650214a1f8c6a5b045e31b8cf5dae27d28339a061624ce3f618aadb333aed386cac041d6ddc5101a39
   languageName: node
   linkType: hard
 
