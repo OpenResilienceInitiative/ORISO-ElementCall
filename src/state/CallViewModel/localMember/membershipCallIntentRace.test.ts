@@ -115,7 +115,7 @@ describe("MembershipManager call intent update (ORISO patch)", () => {
   }
 
   it("stays connected when the intent update crosses a re-join", async () => {
-    const { manager, heldStateEvent, heldDelayedEvent } = setup();
+    const { manager, client, heldStateEvent, heldDelayedEvent } = setup();
     await joined(manager);
 
     // The intent update is on the wire ...
@@ -134,6 +134,13 @@ describe("MembershipManager call intent update (ORISO patch)", () => {
     await vi.advanceTimersByTimeAsync(10_000);
 
     expect(manager.status).toBe(Status.Connected);
+    // ... and the new intent still reached the room.
+    expect(
+      client.sendStateEvent.mock.calls.map(
+        ([, , content]) =>
+          (content as Record<string, unknown>)["m.call.intent"],
+      ),
+    ).toContain("video");
     expect(
       (
         manager as unknown as { scheduler: { actions: { type: string }[] } }
