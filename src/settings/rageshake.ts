@@ -239,9 +239,13 @@ class IndexedDBLogStore {
         return this.flushAgainPromise;
       }
       // queue up a flush to occur immediately after the pending one completes.
-      this.flushAgainPromise = this.flushPromise.then(this.flush).then(() => {
-        this.flushAgainPromise = undefined;
-      });
+      // finally, not then: a failed write must not block every later flush.
+      this.flushAgainPromise = this.flushPromise
+        .catch(() => {})
+        .then(this.flush)
+        .finally(() => {
+          this.flushAgainPromise = undefined;
+        });
       return this.flushAgainPromise;
     }
     // there is no flush promise or there was but it has finished, so do
@@ -269,7 +273,9 @@ class IndexedDBLogStore {
       objStore.add(this.generateLogEntry(lines));
       const lastModStore = txn.objectStore("logslastmod");
       lastModStore.put(this.generateLastModifiedTime());
-    }).then(() => {
+    }).finally(() => {
+      // Cleared on failure too; otherwise one failed write (for example a
+      // full quota) leaves a rejected promise here and no later flush runs.
       this.flushPromise = undefined;
     });
     return this.flushPromise;
