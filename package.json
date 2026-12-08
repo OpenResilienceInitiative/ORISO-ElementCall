@@ -43,7 +43,7 @@
     "@fontsource/inter": "^5.1.0",
     "@formatjs/intl-durationformat": "^0.7.0",
     "@formatjs/intl-segmenter": "^11.7.3",
-    "@livekit/components-core": "^0.12.0",
+    "@livekit/components-core": "^0.12.17",
     "@livekit/components-react": "^2.0.0",
     "@livekit/protocol": "^1.54.2",
     "@livekit/track-processors": "^0.5.5",

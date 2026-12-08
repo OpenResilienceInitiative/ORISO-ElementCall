@@ -2540,6 +2540,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@floating-ui/core@npm:^1.8.0":
+  version: 1.8.0
+  resolution: "@floating-ui/core@npm:1.8.0"
+  dependencies:
+    "@floating-ui/utils": "npm:^0.2.12"
+  checksum: 10c0/cece958f6fab0f8cd7740cd57988c4f8bc5356dca39dd4c093433d44c91952c3a02c7a54d93d7ed6c078b6544d531a29f66621d2839c8bfbb4467dca6aed7df0
+  languageName: node
+  linkType: hard
+
 "@floating-ui/dom@npm:1.7.4, @floating-ui/dom@npm:^1.7.4":
   version: 1.7.4
   resolution: "@floating-ui/dom@npm:1.7.4"
@@ -2547,6 +2556,16 @@ __metadata:
     "@floating-ui/core": "npm:^1.7.3"
     "@floating-ui/utils": "npm:^0.2.10"
   checksum: 10c0/da6166c25f9b0729caa9f498685a73a0e28251613b35d27db8de8014bc9d045158a23c092b405321a3d67c2064909b6e2a7e6c1c9cc0f62967dca5779f5aef30
+  languageName: node
+  linkType: hard
+
+"@floating-ui/dom@npm:1.8.0":
+  version: 1.8.0
+  resolution: "@floating-ui/dom@npm:1.8.0"
+  dependencies:
+    "@floating-ui/core": "npm:^1.8.0"
+    "@floating-ui/utils": "npm:^0.2.12"
+  checksum: 10c0/c32b2de7a596b69cfffa909c7028825e14f6319be1b45da529f8943c89fe16b75a49c214e800c87ded3f172353d3b99163d50072f11410488e756961b7b629cc
   languageName: node
   linkType: hard
 
@@ -2580,6 +2599,13 @@ __metadata:
   version: 0.2.10
   resolution: "@floating-ui/utils@npm:0.2.10"
   checksum: 10c0/e9bc2a1730ede1ee25843937e911ab6e846a733a4488623cd353f94721b05ec2c9ec6437613a2ac9379a94c2fd40c797a2ba6fa1df2716f5ce4aa6ddb1cf9ea4
+  languageName: node
+  linkType: hard
+
+"@floating-ui/utils@npm:^0.2.12":
+  version: 0.2.12
+  resolution: "@floating-ui/utils@npm:0.2.12"
+  checksum: 10c0/bb910b90d56991a62011afaf5f8e0c4b7fb6dab69403f4dd17fbd6eb25560b28d533dff9791f270b4f459852e9006a1077b5d73cbedb5e34d9424afc6a828314
   languageName: node
   linkType: hard
 
@@ -2767,7 +2793,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@livekit/components-core@npm:0.12.12, @livekit/components-core@npm:^0.12.0":
+"@livekit/components-core@npm:0.12.12":
   version: 0.12.12
   resolution: "@livekit/components-core@npm:0.12.12"
   dependencies:
@@ -2778,6 +2804,20 @@ __metadata:
     livekit-client: ^2.15.14
     tslib: ^2.6.2
   checksum: 10c0/788ae01fa6c58a0edbd629f4195f2f3a7bc94660d2fb729af8b27cab2b151abe36cd0a666989811c6187e51d32c847119853010a82be55844750ab3978079c38
+  languageName: node
+  linkType: hard
+
+"@livekit/components-core@npm:^0.12.17":
+  version: 0.12.17
+  resolution: "@livekit/components-core@npm:0.12.17"
+  dependencies:
+    "@floating-ui/dom": "npm:1.8.0"
+    loglevel: "npm:1.9.2"
+    rxjs: "npm:7.8.2"
+  peerDependencies:
+    livekit-client: ^2.20.1
+    tslib: ^2.6.2
+  checksum: 10c0/2b259f9be3266bdc6a6c1ed16a521c77a6ddc389547b7b94cb558175b085c8d4cb4bbb705d6dfc6fcf282b138c10bc89a2b9a4664d3939a33446a5d854e7c3bf
   languageName: node
   linkType: hard
 
@@ -7206,7 +7246,7 @@ __metadata:
     "@fontsource/inter": "npm:^5.1.0"
     "@formatjs/intl-durationformat": "npm:^0.7.0"
     "@formatjs/intl-segmenter": "npm:^11.7.3"
-    "@livekit/components-core": "npm:^0.12.0"
+    "@livekit/components-core": "npm:^0.12.17"
     "@livekit/components-react": "npm:^2.0.0"
     "@livekit/protocol": "npm:^1.54.2"
     "@livekit/track-processors": "npm:^0.5.5"
@@ -9877,7 +9917,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"loglevel@npm:^1.9.1, loglevel@npm:^1.9.2":
+"loglevel@npm:1.9.2, loglevel@npm:^1.9.1, loglevel@npm:^1.9.2":
   version: 1.9.2
   resolution: "loglevel@npm:1.9.2"
   checksum: 10c0/1e317fa4648fe0b4a4cffef6de037340592cee8547b07d4ce97a487abe9153e704b98451100c799b032c72bb89c9366d71c9fb8192ada8703269263ae77acdc7

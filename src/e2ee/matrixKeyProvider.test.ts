@@ -148,11 +148,16 @@ describe("matrixKeyProvider", () => {
 
       olderImport.resolve({} as CryptoKey);
       await flushPromises();
-      expect(onSetKey).toHaveBeenCalledExactlyOnceWith({
-        key: currentKey,
-        participantIdentity: LOCAL_PARTICIPANT,
-        keyIndex: 0,
-      });
+      // livekit-client >= 2.17.3 also passes whether the key becomes the
+      // current one; a key with an explicit index always does.
+      expect(onSetKey).toHaveBeenCalledExactlyOnceWith(
+        {
+          key: currentKey,
+          participantIdentity: LOCAL_PARTICIPANT,
+          keyIndex: 0,
+        },
+        true,
+      );
       expect(provider.localKeyState$.value).toBe("ready");
     } finally {
       importKey.mockRestore();
