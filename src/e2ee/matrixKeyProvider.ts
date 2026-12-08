@@ -36,6 +36,8 @@ export class MatrixKeyProvider
   implements LocalMediaKey
 {
   private rtcSession?: MatrixRTCSession;
+  /** Index of the last key set for the local participant. */
+  private latestLocalKeyIndex = 0;
   private pendingLocalKey?: MatrixMediaKey;
   private localImportRevision = 0;
   private readonly localKeyStateSubject$ =
@@ -92,6 +94,19 @@ export class MatrixKeyProvider
     }
   };
 
+  /**
+   * When a LiveKit room (re)connects, livekit-client >= 2.17.3 makes a stored
+   * key the current one only if its index equals this value. The base class
+   * returns the last index set for ANY participant, so after a remote
+   * participant rotated to another index, a new room's local sender could
+   * stay on an old key (or on index 0 with no key). Only the local
+   * participant's current index matters for sending; receivers read the key
+   * index from every frame.
+   */
+  public override getLatestManuallySetKeyIndex(): number {
+    return this.latestLocalKeyIndex;
+  }
+
   private async importKey(
     { bytes, index }: MatrixMediaKey,
     participantId: string,
@@ -113,6 +128,9 @@ export class MatrixKeyProvider
       );
       // A late import must never replace the current sender key in LiveKit.
       if (!isCurrent()) return;
+      if (participantId === this.localParticipantId) {
+        this.latestLocalKeyIndex = index;
+      }
       this.onSetEncryptionKey(keyMaterial, participantId, index);
       if (localRevision !== undefined) {
         this.pendingLocalKey = undefined;

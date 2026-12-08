@@ -182,6 +182,19 @@ describe("matrixKeyProvider", () => {
       importKey.mockRestore();
     }
   });
+  test("reports the local participant's latest key index to LiveKit", async () => {
+    const provider = new MatrixKeyProvider(LOCAL_PARTICIPANT);
+    const session = mockRTCSession();
+    provider.setRTCSession(session);
+    emitKey(session, LOCAL_PARTICIPANT, 2);
+    await flushPromises();
+    // A remote participant rotates later; on a new room the local sender
+    // must still start on its own index 2.
+    emitKey(session, OTHER_DEVICE, 5);
+    await flushPromises();
+    expect(provider.getLatestManuallySetKeyIndex()).toBe(2);
+  });
+
   test("asks Matrix to replay keys when an initial local key has not arrived", () => {
     const provider = new MatrixKeyProvider(LOCAL_PARTICIPANT);
     const session = mockRTCSession();
