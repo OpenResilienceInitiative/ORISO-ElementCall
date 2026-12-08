@@ -119,14 +119,22 @@ export class MuteState<Label, Selected> {
 
           // Assume the default value only once devices are actually connected
           let enabled = enabledByDefault;
-          // What the person last asked for. A toggle flips this, not the
-          // device's current state: while the handler is still switching, a
-          // second click must undo the first, not repeat it.
+          // What the person last asked for. While the handler is still
+          // switching, a toggle flips this rather than the device's current
+          // state, so a second click undoes the first instead of repeating it.
+          // Once idle, a toggle flips the actual state: if the handler refused
+          // the last request (the media gate was closed), the next click must
+          // try again, not cancel a request that never took effect.
           let latestDesired = enabledByDefault;
           const set$ = new Subject<boolean>();
           const toggle$ = new Subject<void>();
           const syncing$ = new BehaviorSubject(false);
-          const desired$ = merge(set$, toggle$.pipe(map(() => !latestDesired)));
+          const desired$ = merge(
+            set$,
+            toggle$.pipe(
+              map(() => !(syncing$.value ? latestDesired : enabled)),
+            ),
+          );
           const enabled$ = new Observable<boolean>((subscriber) => {
             subscriber.next(enabled);
             latestDesired = enabled;
