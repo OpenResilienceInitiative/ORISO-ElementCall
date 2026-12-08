@@ -100,6 +100,7 @@ function setupTest(): void {
   fakeLivekitRoom = vi.mocked<LivekitRoom>({
     connect: vi.fn(),
     disconnect: vi.fn(),
+    dispose: vi.fn().mockResolvedValue(undefined),
     remoteParticipants: new Map(),
     localParticipant: fakeLocalParticipant,
     state: LivekitConnectionState.Disconnected,
@@ -511,6 +512,8 @@ describe("Start connection states", () => {
 
     expect(stopSpy).toHaveBeenCalled();
     expect(fakeLivekitRoom.disconnect).toHaveBeenCalled();
+    // The room is disposed after it stopped, which ends its E2EE worker.
+    await vi.waitFor(() => expect(fakeLivekitRoom.dispose).toHaveBeenCalled());
   });
 });
 

@@ -290,7 +290,21 @@ export class Connection {
 
     scope.onEnd(() => {
       this.logger.info(`Connection scope ended, stopping connection`);
-      void this.stop();
+      const room = this.livekitRoom;
+      this.stop()
+        .catch((e: unknown) =>
+          this.logger.warn("Failed to stop the connection", e),
+        )
+        // The scope is over, so the room is never connected again. Disposing
+        // it ends its E2EE worker, which otherwise keeps every participant's
+        // media keys alive after the call (livekit-client >= 2.24).
+        .finally(async () =>
+          room
+            .dispose()
+            .catch((e: unknown) =>
+              this.logger.warn("Failed to dispose the LiveKit room", e),
+            ),
+        );
     });
   }
 
