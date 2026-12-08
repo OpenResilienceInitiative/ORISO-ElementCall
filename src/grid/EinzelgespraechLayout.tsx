@@ -347,7 +347,6 @@ function EinzelgespraechStage({
               speaking={speaking !== "none"}
               muted={!secondAudio}
               since={waiting.since}
-              inviteRequest={waiting.inviteRequest}
               placement="under"
             />
           </div>
@@ -457,7 +456,6 @@ function AloneVideo({
           speaking={speaking}
           muted={!audio}
           since={waiting.since}
-          inviteRequest={waiting.inviteRequest}
           placement="over"
         />
       </div>

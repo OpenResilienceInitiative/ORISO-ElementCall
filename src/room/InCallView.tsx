@@ -124,9 +124,6 @@ import {
 } from "../oriso/useOrisoHostShare";
 import { useOrisoMediaState } from "../oriso/useOrisoMediaState";
 import { useOrisoCounsellors } from "../oriso/useOrisoCounsellors";
-import { OrisoGuestFab } from "../oriso/OrisoGuestFab";
-import { useOrisoGuestsInPlay } from "../oriso/useOrisoGuestsInPlay";
-import { type InviteLinkReply, inviteLinkRequester } from "../oriso/inviteLink";
 import { CallDuration } from "../oriso/CallDuration";
 import {
   conversationStartOf,
@@ -533,13 +530,8 @@ export const InCallView: FC<InCallViewProps> = ({
   const toggleNotes = useCallback(() => setNotesOpen((was) => !was), []);
   const closeNotes = useCallback(() => setNotesOpen(false), []);
 
-  // Who knocks on this call's link, and its switch: both from the host (#108).
+  // Who knocks on this call's link, from the host (#108): a count on ⋮.
   const orisoKnock = useOrisoKnock();
-  // Guests: from a knock or the counsellor asking for the link on (#170).
-  const orisoGuests = useOrisoGuestsInPlay(
-    matrixRoom.roomId,
-    orisoKnock.waiting,
-  );
 
   const openProfile = useMemo(
     () =>
@@ -634,21 +626,15 @@ export const InCallView: FC<InCallViewProps> = ({
   const orisoGroupChrome = orisoEnabled && orisoGroup;
   // The window buttons in the header, when the host leaves them to the call.
   const orisoWindow = useOrisoWindow(orisoEnabled && orisoHostChrome);
-  // The call's link: only when the host said it can make one —
-  // `orisoInvite` at the start, `org.oriso.call.invite_available` later.
+  /*
+   * Whether the host can make this call's link — `orisoInvite` at the start,
+   * `org.oriso.call.invite_available` later. The call hands out no link of
+   * its own any more: the host's share button over the call is the one
+   * place for it (Frank, 8 Dec 2026, #233). This only decides whether the
+   * call keeps that button's place free.
+   */
   const orisoInviteAvailable = useOrisoInviteAvailable(orisoInvite);
-  const { markInviting } = orisoGuests;
-  const orisoInviteRequest = useMemo(() => {
-    const request =
-      orisoEnabled && orisoInviteAvailable ? inviteLinkRequester() : null;
-    if (request === null) return null;
-    // Asking for the link is inviting somebody: guests are part of the call
-    // from now on, and the guest button comes (#170).
-    return async (): Promise<InviteLinkReply> => {
-      markInviting();
-      return request();
-    };
-  }, [orisoEnabled, orisoInviteAvailable, markInviting]);
+  const orisoHostLink = orisoEnabled && orisoInviteAvailable;
 
   const [headerRef, headerBounds] = useMeasure();
   const [footerRef, footerBounds] = useMeasure();
@@ -671,7 +657,7 @@ export const InCallView: FC<InCallViewProps> = ({
   );
   const hostShare =
     hostShareShown === null
-      ? orisoInviteRequest !== null
+      ? orisoHostLink
         ? "corner"
         : null
       : hostShareShown
@@ -1059,9 +1045,8 @@ export const InCallView: FC<InCallViewProps> = ({
     () => ({
       video: orisoAloneVideo,
       since: waitingSince,
-      inviteRequest: orisoInviteRequest,
     }),
-    [orisoAloneVideo, waitingSince, orisoInviteRequest],
+    [orisoAloneVideo, waitingSince],
   );
 
   // The header and its overflow menu display the same room or topic title.
@@ -1079,24 +1064,18 @@ export const InCallView: FC<InCallViewProps> = ({
       )
     : undefined;
 
-  const showGuestFab =
-    orisoEnabled &&
-    showControls &&
-    orisoGuests.inPlay &&
-    (orisoInviteRequest !== null || orisoKnock.setKnock !== null);
-
   // The call menu's contents, in the bar's ⋮ or the phone header's (S9).
   const callMenu: CallMenuProps = {
     roomTitle: orisoTitle,
     onToggleNotes: toggleNotes,
-    waitingCount: showGuestFab ? 0 : orisoKnock.waiting,
+    // Who knocks, as a badge on ⋮; they are let in from the host's notice.
+    waitingCount: orisoKnock.waiting,
     pointing: sharePointer.pointing,
     onPointingChange: sharePointer.onPointingChange,
     onHangup: (): void => vm.hangup(),
     participantCount,
-    // "Teilnehmende" lists them and invites somebody else (#2233).
+    // "Teilnehmende" lists them (#2233); the link is the host's (#233).
     participants: orisoEnabled ? callParticipants : undefined,
-    inviteRequest: orisoInviteRequest,
     // A phone's header has no room for the atmosphere popover (5b).
     backgroundLabel:
       atmosphereShown && !orisoMobile
@@ -1246,7 +1225,7 @@ export const InCallView: FC<InCallViewProps> = ({
                 fullscreen={orisoWindow.fullscreen}
               />
             )}
-            {orisoInviteRequest === null &&
+            {!orisoHostLink &&
               !orisoMobile &&
               headerStyle === "standard" &&
               onShareClick !== null && (
@@ -1613,23 +1592,6 @@ export const InCallView: FC<InCallViewProps> = ({
     />
   );
 
-  /*
-   * #170: the guest button, once guests are part of the call — and only for
-   * whoever can do something there (the counsellor: the link or Anklopfen).
-   * Not in a call of the counsellor and logged-in people alone.
-   */
-  const guestFab = showGuestFab && (
-    <OrisoGuestFab
-      inviteRequest={orisoInviteRequest}
-      knock={orisoKnock.knock}
-      onKnockChange={orisoKnock.setKnock}
-      waitingCount={orisoKnock.waiting}
-      compact={orisoMobile}
-      followCallAppearance={followsHostAppearance}
-      onTouchEnd={onControlsTouchEnd}
-    />
-  );
-
   const footer = (
     <div
       ref={footerRef}
@@ -1786,7 +1748,6 @@ export const InCallView: FC<InCallViewProps> = ({
                 {waitingOverlay}
                 {footer}
                 {notes}
-                {guestFab}
                 {!isPopupMode && (
                   <>
                     <RageshakeRequestModal {...rageshakeRequestModalProps} />

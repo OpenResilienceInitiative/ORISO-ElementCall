@@ -18,7 +18,8 @@ Please see LICENSE in the repository root for full details.
  *   ?muted=first|second           show that person's microphone as off
  *   ?notes=sheet|docked           open "Meine Gesprächsnotiz" (#112) in the
  *                                 view (2b) or docked beside the stage (2a)
- *   ?waiting=<n>                  people knocking, with the Anklopfen switch (#108)
+ *   ?waiting=<n>                  people knocking (#108): a count on the ⋮;
+ *                                 they are let in from the host's notice
  *   ?call=audio|video             audio: no camera in the bar (2b); video: the
  *                                 dark stage with screen sharing in the bar (5a)
  *   ?camera=off                   a video call with both cameras off: the split
@@ -30,12 +31,10 @@ Please see LICENSE in the repository root for full details.
  *   ?chrome=call|host             call: the header's own window buttons;
  *                                 host: the host's corner buttons drawn
  *                                 over the iframe, as ORISO-Frontend does
- *   ?invite=1                     the counsellor may hand out the call's link
- *                                 (`orisoInvite`); the host answers with a
- *                                 made-up address. "Einladelink senden" in
- *                                 the ⋮; the guest button (#170) comes once
- *                                 somebody knocks (?waiting=1) or the link
- *                                 was asked for
+ *   ?invite=1                     the host may make the call's link
+ *                                 (`orisoInvite`): "Teilnehmende" in the ⋮
+ *                                 lists people; the link itself is the
+ *                                 host's share button's (?hostShare=1, #233)
  *   ?names=login|bare             the homeserver holds the login name; with
  *                                 "bare" nobody published a name either
  *   ?artwork=none                 the animal drawings never arrive
@@ -107,9 +106,6 @@ import { OrisoNotes } from "../src/oriso/OrisoNotes";
 import { Toast } from "../src/Toast";
 import { type OrisoIdentity, shownNameFor } from "../src/oriso/identity";
 import { OrisoHeader } from "../src/oriso/OrisoHeader";
-import { OrisoGuestFab } from "../src/oriso/OrisoGuestFab";
-import { useOrisoGuestsInPlay } from "../src/oriso/useOrisoGuestsInPlay";
-import { type InviteLinkReply } from "../src/oriso/inviteLink";
 import { readTopic, stageTitle } from "../src/oriso/stageTitle";
 import { WaveBand } from "../src/oriso/WaveBand";
 import { formatCallDuration } from "../src/oriso/useCallDuration";
@@ -157,7 +153,8 @@ window.addEventListener("load", () => applyBrandTheme(brand));
 ).orisoLegibility = (): LegibilityReport => legibility(document.body);
 const speaking = params.get("speaking") ?? "first";
 const muted = params.get("muted");
-const waiting = params.get("waiting");
+// #108: how many knock on the call's link; a count on the ⋮ (#233).
+const waitingCount = Number(params.get("waiting") ?? 0);
 const callKind = params.get("call");
 const video = callKind === "video";
 // #2233 (D1/D5): the cameras decide the 1:1, not the call's intent.
@@ -441,8 +438,8 @@ function Footer({
     <OrisoToolbar
       compact={mobile}
       roomTitle={title}
-      inviteRequest={inviteRequest}
       participants={invite ? harnessParticipants : undefined}
+      waitingCount={waitingCount}
       className={styles.orisoToolbar}
       audioMuted={audioMuted}
       onToggleAudio={() => setAudioMuted((m) => !m)}
@@ -460,42 +457,6 @@ function Footer({
       screenShareInBar
       onOpenSoundSettings={() => {}}
       onOpenSettings={() => {}}
-    />
-  );
-}
-
-/** The host's answer to `org.oriso.call.invite_link`, without a host. */
-const INVITED = "oriso-harness-invited";
-const inviteRequest = invite
-  ? async (): Promise<InviteLinkReply> => {
-      // Asking for the link is inviting: InCallView marks guests in play.
-      window.dispatchEvent(new Event(INVITED));
-      return Promise.resolve({ url: "https://dev.oriso.org/call/j/Xk3p9Q" });
-    }
-  : null;
-
-/** The guest button, as InCallView draws it once guests are in play. */
-function GuestFab(): React.ReactNode {
-  const waitingCount = Number(waiting ?? 0);
-  const { inPlay, markInviting } = useOrisoGuestsInPlay(
-    "harness",
-    waitingCount,
-  );
-  const [knock, setKnock] = useState(true);
-  useEffect(() => {
-    window.addEventListener(INVITED, markInviting);
-    return (): void => window.removeEventListener(INVITED, markInviting);
-  }, [markInviting]);
-  if (!inPlay || (inviteRequest === null && waiting === null)) return null;
-  return (
-    <OrisoGuestFab
-      inviteRequest={inviteRequest}
-      knock={waiting === null ? null : knock}
-      onKnockChange={waiting === null ? null : setKnock}
-      waitingCount={waitingCount}
-      compact={mobile}
-      followCallAppearance={video}
-      style={{ "--oriso-footer-h": `${FOOTER_BLOCK}px` } as CSSProperties}
     />
   );
 }
@@ -654,8 +615,8 @@ function Header({ alone }: { alone: boolean }): React.ReactNode {
             <OrisoMobileMenu
               roomTitle={title}
               participantCount={2}
-              inviteRequest={inviteRequest}
               participants={invite ? harnessParticipants : undefined}
+              waitingCount={waitingCount}
               onToggleNotes={() => {}}
               onHangup={() => {}}
               onToggleScreenShare={() => {}}
@@ -781,7 +742,6 @@ function Call(): React.ReactNode {
     () => ({
       video: videoStage,
       since: alone ? waitingSince : null,
-      inviteRequest,
     }),
     [alone],
   );
@@ -828,7 +788,6 @@ function Call(): React.ReactNode {
               onToggleNotes={() => setNotesOpen((o) => !o)}
             />
           </div>
-          <GuestFab />
           <OrisoNotes
             ref={notesRef}
             open={notesOpen}
