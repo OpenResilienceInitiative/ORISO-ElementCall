@@ -30,6 +30,7 @@ import { OrisoFace } from "../oriso/OrisoFace";
 import { useOrisoStage } from "../oriso/useOrisoIdentities";
 import { type OrisoIdentity } from "../oriso/identity";
 import { splitName, type TileShape } from "../oriso/shape";
+import { numberName, shortName } from "../oriso/nameFit";
 import { HALO_ROOM_MAX_SHARE, shapelessFaceSide } from "../oriso/halo";
 import { useReadableVideoFit } from "../oriso/useReadableVideoFit";
 
@@ -293,6 +294,22 @@ export const MediaView: FC<Props> = ({
     };
   })();
 
+  /*
+   * Where the layout put the name and how much of it shows (#245). The
+   * short form is cut from this tile's own name, not from the text the
+   * layout measured, so a name that arrived after the layout ran is never
+   * shown as somebody else's.
+   */
+  const nameLabel =
+    orisoIdentity === undefined ? undefined : orisoShape?.nameLabel;
+  const nameAnchor = nameLabel?.place === "ring" ? nameLabel.anchor : undefined;
+  const shownName =
+    nameLabel === undefined || nameLabel.tier === "full"
+      ? undefined
+      : nameLabel.tier === "short"
+        ? shortName(displayName)
+        : numberName(displayName);
+
   const nameText = (
     <Text
       as="span"
@@ -304,6 +321,19 @@ export const MediaView: FC<Props> = ({
     >
       {orisoIdentity === undefined ? (
         displayName
+      ) : shownName !== undefined ? (
+        /*
+         * Less of the name than all of it (variant B, #245): the short name
+         * or the number is what the eye reads, and the stylesheet swaps in
+         * the full name on hover, on focus and while the person speaks. The
+         * full name stays in the page for screen readers throughout.
+         */
+        <>
+          <span className={styles.nameShown} aria-hidden="true">
+            {shownName}
+          </span>
+          <span className={styles.nameFull}>{displayName}</span>
+        </>
       ) : (
         /*
          * Cut in the middle, not at the end.
@@ -331,13 +361,18 @@ export const MediaView: FC<Props> = ({
       style={
         orisoFocusShift === undefined &&
         orisoCircle === undefined &&
-        orisoShape?.nameMax === undefined
+        nameAnchor === undefined
           ? style
           : {
               ...style,
-              ...(orisoShape?.nameMax === undefined
+              ...(nameAnchor === undefined
                 ? {}
-                : { "--oriso-name-max": `${orisoShape.nameMax}px` }),
+                : {
+                    "--oriso-name-dx": `${nameAnchor.dx}px`,
+                    "--oriso-name-dy": `${nameAnchor.dy}px`,
+                    "--oriso-name-bx": `${nameAnchor.bx}`,
+                    "--oriso-name-by": `${nameAnchor.by}`,
+                  }),
               ...(orisoFocusShift === undefined
                 ? {}
                 : { "--oriso-focus-shift": `${orisoFocusShift}px` }),
@@ -363,7 +398,8 @@ export const MediaView: FC<Props> = ({
       data-oriso-half={orisoFocusShift === undefined ? undefined : "true"}
       data-oriso-side={orisoHalfSide}
       data-oriso-circle={orisoCircle === undefined ? undefined : "true"}
-      data-oriso-name-side={orisoShape?.nameSide}
+      data-oriso-name-place={nameLabel?.place}
+      data-oriso-name-tier={nameLabel?.tier}
       data-oriso-share={orisoShare ? "true" : undefined}
       // A running camera under the name: then the name is always a capsule,
       // whatever "Namen & Symbole" says (S5).

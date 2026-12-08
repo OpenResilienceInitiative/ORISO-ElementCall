@@ -32,20 +32,19 @@ import {
 import { orderForFelder, splitsInto } from "../oriso/felder";
 import { usePublishOrisoShapes } from "../oriso/useOrisoShape";
 import { useOrisoPins, useOrisoView } from "../oriso/useOrisoView";
-import { kreisNames, kreisPlan } from "../oriso/kreis";
+import { kreisPlan } from "../oriso/kreis";
+import {
+  fieldLabel,
+  groveLabels,
+  kreisLabels,
+  type LabelStatus,
+} from "../oriso/nameLabels";
 import { NAME_SCALE, useNameSize } from "../oriso/nameSize";
 import { shownNameOnStage, useOrisoStage } from "../oriso/useOrisoIdentities";
 import { trioShapes } from "../oriso/trio";
-import { useMediaQuery } from "../useMediaQuery";
 import { kachelSize, orderForKacheln } from "../oriso/kacheln";
 import { KreisCentre } from "../oriso/KreisCentre";
-import {
-  FIELD_RADIUS,
-  NAME_MAX,
-  NAME_MAX_PHONE,
-  nameSideFor,
-  type TileShape,
-} from "../oriso/shape";
+import { FIELD_RADIUS, type TileShape } from "../oriso/shape";
 import {
   type SpotlightSide,
   stageBesideSpotlight,
@@ -120,7 +119,7 @@ interface Seat {
   displayName: string;
   /**
    * What the name's capsule carries beside the name: a raised hand, a muted
-   * microphone (`kreisNames` leaves room for it).
+   * microphone (`nameLabels` leaves room for it).
    */
   handRaised: boolean;
   muted: boolean;
@@ -483,19 +482,39 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       height: Math.round(FIELD_MIN_WIDTH / FIELD_ASPECT),
     };
 
-    // The same breakpoint as the capsule's phone cap in `MediaView.module.css`.
-    const phone = useMediaQuery("(max-width: 550px)");
     // The chosen name size (#245): bigger names need more room, so the
     // names are laid out at the size they are shown in.
     const [nameSize] = useNameSize();
     const scale = NAME_SCALE[nameSize];
-    const cap = (phone ? NAME_MAX_PHONE : NAME_MAX) * scale;
-    // The names the capsules show, for `kreisNames`: a published identity
+    const { width: sheetWidth, height: sheetHeight } = sheetTile;
+    // The names the capsules show, for `nameLabels`: a published identity
     // arriving re-runs the name layout.
     const { identities, enabled } = useOrisoStage();
     const { t } = useTranslation();
     const neutralName = t("oriso.participant_neutral");
     const shapes = useMemo(() => {
+      /*
+       * Where each name goes and how much of it shows (variant B, #245):
+       * outside the Kreis, on the Hain's lower edge, at a field's lower
+       * left. Measured as the capsule shows it — the published name rather
+       * than a pseudonym's Matrix id — with the hand and microphone beside.
+       */
+      const seatOf = new Map(seats.map((s) => [s.mediaId, s]));
+      const nameOf = (mediaId: string): string => {
+        const s = seatOf.get(mediaId);
+        return s === undefined
+          ? ""
+          : shownNameOnStage(
+              { identities, enabled },
+              s.userId,
+              s.displayName,
+              neutralName,
+            );
+      };
+      const statusOf = (mediaId: string): LabelStatus | undefined => {
+        const s = seatOf.get(mediaId);
+        return s && { hand: s.handRaised, muted: s.muted };
+      };
       const map = new Map<string, TileShape>();
       if (scrolls)
         for (const seat of sheet)
@@ -504,72 +523,51 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
             tilt: 0,
             body: false,
             contentShare: FIELD_FACE_SHARE,
+            nameLabel: fieldLabel(
+              { x: 0, y: 0, width: sheetWidth, height: sheetHeight },
+              nameOf(seat.mediaId),
+              scale,
+              statusOf(seat.mediaId),
+            ),
           });
-      else if (view === "kreis") {
-        // The circle's names, laid out together so neighbours on a crowded
-        // ring do not cover each other (#2233, 18 people). See `kreisNames`.
-        // Measured as the capsule shows them: the published name rather than
-        // a pseudonym's Matrix id, and the hand and microphone beside it.
-        const seatOf = new Map(seats.map((s) => [s.mediaId, s]));
-        const names = kreisNames(
-          placed.map((p) => ({ x: p.x, y: p.y, size: p.width })),
-          placed.map((p) => {
-            const s = seatOf.get(p.mediaId);
-            return s === undefined
-              ? ""
-              : shownNameOnStage(
-                  { identities, enabled },
-                  s.userId,
-                  s.displayName,
-                  neutralName,
-                );
-          }),
-          stage.width,
-          cap,
-          (x, w) => nameSideFor(x, w, stage.width, phone, scale),
-          placed.map((p) => {
-            const s = seatOf.get(p.mediaId);
-            return s && { hand: s.handRaised, muted: s.muted };
-          }),
-          scale,
-        );
+      else if (view === "kreis" || view === "hain") {
+        const forms = placed.map((p) => ({
+          x: p.x,
+          y: p.y,
+          width: p.width,
+          height: p.height,
+        }));
+        const names = placed.map((p) => nameOf(p.mediaId));
+        const status = placed.map((p) => statusOf(p.mediaId));
+        const labels =
+          view === "kreis"
+            ? kreisLabels(forms, names, stage.width, scale, status)
+            : groveLabels(forms, names, scale, status, stage.width);
         placed.forEach((p, i) =>
-          map.set(p.mediaId, {
-            ...p.shape,
-            nameSide: names[i].side,
-            ...(names[i].max < cap ? { nameMax: names[i].max } : {}),
-          }),
+          map.set(p.mediaId, { ...p.shape, nameLabel: labels[i] }),
         );
       } else
         for (const p of placed)
-          map.set(
-            p.mediaId,
-            // The grove's forms are small, and their capsules may be wider
-            // than they are: centred, or hung inward near the stage's edge.
-            view === "hain"
-              ? {
-                  ...p.shape,
-                  nameSide: nameSideFor(
-                    p.x,
-                    p.width,
-                    stage.width,
-                    phone,
-                    scale,
-                  ),
-                }
-              : p.shape,
-          );
+          map.set(p.mediaId, {
+            ...p.shape,
+            nameLabel: fieldLabel(
+              p,
+              nameOf(p.mediaId),
+              scale,
+              statusOf(p.mediaId),
+            ),
+          });
       return map;
     }, [
       scrolls,
       sheet,
+      sheetWidth,
+      sheetHeight,
       placed,
       seats,
       view,
       stage.width,
-      phone,
       scale,
-      cap,
       identities,
       enabled,
       neutralName,

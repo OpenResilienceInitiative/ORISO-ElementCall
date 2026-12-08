@@ -1,0 +1,277 @@
+/*
+Copyright 2026 Open Resilience Initiative
+
+SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE in the repository root for full details.
+*/
+
+/**
+ * Where the names go in each view (variant B, #245, Frank 8 Dec 2026):
+ * where the view has room, never over a face, never two on top of each
+ * other, at every name size.
+ */
+import { describe, expect, it } from "vitest";
+
+import { kreisPlan } from "./kreis";
+import { groveBox, packShapes } from "./layout";
+import { trioShapes } from "./trio";
+import { CAPSULE_HEIGHT, capsuleWidth } from "./nameFit";
+import {
+  fieldLabel,
+  groveLabels,
+  kreisLabels,
+  labelBox,
+  type LabelForm,
+  type NameLabel,
+} from "./nameLabels";
+
+const NAMES = [
+  "ruhiger Fuchs 432",
+  "Susanne P. · Beraterin",
+  "stilles Pferd 907",
+  "klare Biene 641",
+  "feiner Dachs 255",
+  "naher Otter 303",
+  "Beratung · Frau Keller",
+  "sanfte Eule 118",
+  "heller Kranich 760",
+  "Mehmet Yılmaz",
+  "wacher Luchs 529",
+  "leise Möwe 884",
+  "Dr. Anna-Lena Großkopf · Supervision",
+  "kluger Igel 372",
+  "freundliches Reh 215",
+  "mutiger Hase 690",
+  "ruhige Robbe 431",
+  "stiller Biber 158",
+  "klarer Specht 806",
+  "feine Amsel 247",
+];
+const names = (n: number): string[] =>
+  Array.from({ length: n }, (_, i) => NAMES[i % NAMES.length]);
+
+const LAPTOP = { width: 1440, height: 700 };
+const PHONE = { width: 390, height: 600 };
+
+type Box = { l: number; r: number; t: number; b: number };
+
+/** The capsule each label stands for, as the stylesheet draws it. */
+function boxes(
+  forms: readonly LabelForm[],
+  labels: readonly NameLabel[],
+  scale: number,
+): Box[] {
+  return labels.map((label, i) => {
+    const b = labelBox(forms[i], label, capsuleWidth(label.text, scale), scale);
+    return { l: b.x, r: b.x + b.width, t: b.y, b: b.y + b.height };
+  });
+}
+
+function meet(a: Box, b: Box): boolean {
+  return a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+}
+
+function overlaps(list: readonly Box[]): number {
+  let n = 0;
+  for (let i = 0; i < list.length; i++)
+    for (let j = i + 1; j < list.length; j++) if (meet(list[i], list[j])) n++;
+  return n;
+}
+
+const kreisForms = (
+  count: number,
+  stage: { width: number; height: number },
+): LabelForm[] =>
+  kreisPlan(count, stage).seats.map((s) => ({
+    x: s.x,
+    y: s.y,
+    width: s.size,
+    height: s.size,
+  }));
+
+describe("the Kreis: names outside the ring, beside their form", () => {
+  it("shows every full name on a small ring", () => {
+    const forms = kreisForms(6, LAPTOP);
+    const labels = kreisLabels(forms, names(6), LAPTOP.width);
+    expect(labels.map((l) => l.tier)).toEqual(Array(6).fill("full"));
+  });
+
+  it("hangs each name on the outside: above at the top, right on the right, below at the bottom, left on the left", () => {
+    const forms = kreisForms(12, LAPTOP);
+    const labels = kreisLabels(forms, names(12), LAPTOP.width);
+    const at = (i: number): Box => boxes(forms, labels, 1)[i];
+    // Seat 0 is at twelve o'clock, seat 3 at three, 6 at six, 9 at nine.
+    expect(at(0).b).toBeLessThanOrEqual(forms[0].y);
+    expect(at(3).l).toBeGreaterThanOrEqual(forms[3].x + forms[3].width);
+    expect(at(6).t).toBeGreaterThanOrEqual(forms[6].y + forms[6].height);
+    expect(at(9).r).toBeLessThanOrEqual(forms[9].x);
+  });
+
+  it("never puts a name over a face", () => {
+    const forms = kreisForms(12, LAPTOP);
+    const labels = kreisLabels(forms, names(12), LAPTOP.width);
+    const caps = boxes(forms, labels, 1);
+    forms.forEach((f, i) =>
+      forms.forEach((_, j) => {
+        const g = forms[j];
+        // The face: the middle of the form's upper part.
+        const face = {
+          l: g.x + g.width * 0.2,
+          r: g.x + g.width * 0.8,
+          t: g.y + g.height * 0.1,
+          b: g.y + g.height * 0.6,
+        };
+        expect({ i, j, meets: meet(caps[i], face) }).toEqual({
+          i,
+          j,
+          meets: false,
+        });
+      }),
+    );
+  });
+
+  /*
+   * As far as a ring has room for a line of names. Past these counts the
+   * seats are closer together than a capsule is wide or high, even showing
+   * only the number and every other one a row further out; the Kreis above
+   * ~24 people is a view to leave (#245, follow-up).
+   */
+  const KREIS_FITS: readonly (readonly [typeof LAPTOP, number, number])[] = [
+    [LAPTOP, 1, 40],
+    [LAPTOP, 1.25, 32],
+    [LAPTOP, 1.5, 28],
+    [PHONE, 1, 28],
+    [PHONE, 1.25, 24],
+    [PHONE, 1.5, 16],
+  ];
+
+  it("keeps every capsule clear of every other, as far as the ring has room", () => {
+    for (const [stage, scale, most] of KREIS_FITS)
+      for (const count of [3, 6, 9, 12, 14, 16, 18, 20, 24, 28, 32, 40]) {
+        if (count > most) continue;
+        const forms = kreisForms(count, stage);
+        const labels = kreisLabels(forms, names(count), stage.width, scale);
+        expect({
+          stage: stage.width,
+          scale,
+          count,
+          overlaps: overlaps(boxes(forms, labels, scale)),
+        }).toEqual({ stage: stage.width, scale, count, overlaps: 0 });
+      }
+  });
+
+  it("never runs a name past the stage's edge", () => {
+    for (const stage of [LAPTOP, PHONE])
+      for (const count of [3, 12, 18]) {
+        const forms = kreisForms(count, stage);
+        const labels = kreisLabels(forms, names(count), stage.width, 1.5);
+        for (const b of boxes(forms, labels, 1.5)) {
+          if (labels.every((l) => l.tier === "number")) continue;
+          expect(b.l).toBeGreaterThanOrEqual(0);
+          expect(b.r).toBeLessThanOrEqual(stage.width);
+        }
+      }
+  });
+
+  it("leaves room for a raised hand beside the name", () => {
+    const forms = kreisForms(18, LAPTOP);
+    const status = forms.map((_, i) => ({
+      hand: i % 3 === 0,
+      muted: i % 4 === 0,
+    }));
+    const labels = kreisLabels(forms, names(18), LAPTOP.width, 1, status);
+    const caps = labels.map((l, i) => {
+      const extra = (status[i].hand ? 61 : 0) + (status[i].muted ? 21 : 0);
+      const b = labelBox(forms[i], l, capsuleWidth(l.text, 1, extra), 1);
+      return { l: b.x, r: b.x + b.width, t: b.y, b: b.y + b.height };
+    });
+    expect(overlaps(caps)).toBe(0);
+  });
+});
+
+describe("the Hain: names on the lower edge of the form", () => {
+  const grove = (
+    count: number,
+    stage: { width: number; height: number },
+  ): LabelForm[] => {
+    const { box, offsetX, offsetY } = groveBox(stage.width, stage.height);
+    const seeds = Array.from({ length: count }, (_, i) => `p${i}`);
+    const spots = (count === 3 ? trioShapes : packShapes)(
+      seeds,
+      box,
+      seeds.map(() => 1),
+    );
+    return spots.map((s) => ({
+      x: s.x + offsetX,
+      y: s.y + offsetY,
+      width: s.size,
+      height: s.size,
+    }));
+  };
+
+  it("puts every name on its own form's lower edge", () => {
+    const forms = grove(12, LAPTOP);
+    for (const label of groveLabels(forms, names(12)))
+      expect(label.place).toBe("bottom");
+  });
+
+  // A phone's grove of 40 has forms of about 40px, packed edge to edge:
+  // past these counts a capsule is taller than the row it stands in.
+  const GROVE_FITS: readonly (readonly [typeof LAPTOP, number, number])[] = [
+    [LAPTOP, 1, 40],
+    [LAPTOP, 1.25, 40],
+    [LAPTOP, 1.5, 40],
+    [PHONE, 1, 28],
+    [PHONE, 1.25, 18],
+    [PHONE, 1.5, 12],
+  ];
+
+  it("keeps every capsule clear of every other, as far as the grove has room", () => {
+    for (const [stage, scale, most] of GROVE_FITS)
+      for (const count of [3, 6, 12, 18, 24, 28, 40]) {
+        if (count > most) continue;
+        const forms = grove(count, stage);
+        const labels = groveLabels(forms, names(count), scale);
+        expect({
+          stage: stage.width,
+          scale,
+          count,
+          overlaps: overlaps(boxes(forms, labels, scale)),
+        }).toEqual({ stage: stage.width, scale, count, overlaps: 0 });
+      }
+  });
+
+  it("shows the full name where the form is wide enough", () => {
+    const forms = grove(3, LAPTOP);
+    expect(groveLabels(forms, names(3)).map((l) => l.tier)).toEqual([
+      "full",
+      "full",
+      "full",
+    ]);
+  });
+});
+
+describe("Felder and Kacheln: the name at the field's lower left", () => {
+  const field = { x: 0, y: 0, width: 220, height: 165 };
+
+  it("sits inside, at the bottom left", () => {
+    expect(fieldLabel(field, "ruhiger Fuchs 432").place).toBe("inside");
+    const box = labelBox(field, { place: "inside" }, 100, 1);
+    expect(box.x).toBeLessThan(field.width / 2);
+    expect(box.y + box.height).toBeLessThanOrEqual(field.height);
+    expect(box.y).toBeGreaterThan(field.height / 2);
+  });
+
+  it("shows as much of the name as the field is wide", () => {
+    expect(fieldLabel(field, "Beratung · Frau Keller").tier).toBe("full");
+    expect(
+      fieldLabel({ ...field, width: 130 }, "Beratung · Frau Keller"),
+    ).toEqual({ place: "inside", tier: "short", text: "Frau Keller" });
+  });
+
+  it("keeps the capsule's height in mind at a bigger size", () => {
+    expect(labelBox(field, { place: "inside" }, 100, 1.5).height).toBe(
+      CAPSULE_HEIGHT * 1.5,
+    );
+  });
+});

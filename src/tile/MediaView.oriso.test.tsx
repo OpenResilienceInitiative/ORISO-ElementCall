@@ -641,6 +641,91 @@ describe("with an identity, the tile is a form", () => {
   });
 });
 
+/*
+ * Variant B (#245, Frank 8 Dec 2026): the layout says where the name goes
+ * and how much of it shows; the full name stays the capsule's accessible
+ * name and title, and comes back on hover, on focus and while speaking.
+ */
+describe("the name where the layout placed it", () => {
+  const ring = {
+    radius: "50%",
+    tilt: 0,
+    nameLabel: {
+      place: "ring" as const,
+      tier: "short" as const,
+      text: "Fuchs 432",
+      anchor: { dx: 54, dy: 0, bx: 0, by: 0.5 },
+    },
+  };
+
+  it("shows the short name and keeps the full one for screen readers", () => {
+    render(<MediaView {...base} orisoIdentity={FOX} orisoShape={ring} />);
+    const tag = screen.getByTestId("name_tag");
+    expect(tag).toHaveAttribute("title", "ruhiger Fuchs 432");
+    const shown = screen.getByText("Fuchs 432");
+    expect(shown).toHaveAttribute("aria-hidden", "true");
+    const full = screen.getByText("ruhiger Fuchs 432");
+    expect(full.closest("[aria-hidden]")).toBeNull();
+    expect(tag.contains(full)).toBe(true);
+  });
+
+  it("cuts its own name, not whatever the layout measured", () => {
+    render(
+      <MediaView
+        {...base}
+        displayName="Mehmet Yılmaz"
+        orisoIdentity={FOX}
+        orisoShape={{
+          ...ring,
+          nameLabel: { ...ring.nameLabel, text: "something else" },
+        }}
+      />,
+    );
+    expect(screen.getByText("Mehmet Y.")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+  });
+
+  it("shows only the full name where all of it fits", () => {
+    render(
+      <MediaView
+        {...base}
+        orisoIdentity={FOX}
+        orisoShape={{
+          ...ring,
+          nameLabel: {
+            ...ring.nameLabel,
+            tier: "full",
+            text: "ruhiger Fuchs 432",
+          },
+        }}
+      />,
+    );
+    expect(screen.getByTestId("name_tag").textContent).toBe(
+      "ruhiger Fuchs 432",
+    );
+  });
+
+  it("tells the stylesheet where the capsule hangs and how much shows", () => {
+    render(<MediaView {...base} orisoIdentity={FOX} orisoShape={ring} />);
+    const tile = screen.getByTestId("videoTile");
+    expect(tile.dataset.orisoNamePlace).toBe("ring");
+    expect(tile.dataset.orisoNameTier).toBe("short");
+    expect(tile.style.getPropertyValue("--oriso-name-dx")).toBe("54px");
+    expect(tile.style.getPropertyValue("--oriso-name-dy")).toBe("0px");
+    expect(tile.style.getPropertyValue("--oriso-name-bx")).toBe("0");
+    expect(tile.style.getPropertyValue("--oriso-name-by")).toBe("0.5");
+  });
+
+  it("is accessible with the short name showing", async () => {
+    const { container } = render(
+      <MediaView {...base} orisoIdentity={FOX} orisoShape={ring} />,
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
 describe("the name, when it does not fit", () => {
   it("keeps the number that tells two foxes apart", () => {
     render(
