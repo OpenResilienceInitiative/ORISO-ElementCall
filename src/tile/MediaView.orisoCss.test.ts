@@ -118,7 +118,7 @@ describe("the names stand under the circle", () => {
     expect(end.join()).toMatch(/inset-inline-start:\s*50%/);
     for (const side of [start, end])
       expect(side.join()).toMatch(
-        /inline-size:\s*max\(50%, min\(200px, 50vw - 16px\)\)/,
+        /inline-size:\s*max\(\s*50%,\s*min\(calc\(200px \* var\(--oriso-name-scale, 1\)\), 50vw - 16px\)\s*\)/,
       );
     expect(end.join()).toMatch(/flex-direction:\s*row-reverse/);
   });
@@ -139,14 +139,19 @@ describe("the names stand under the circle", () => {
     const name = bodiesWhere((selector) =>
       selector.includes(".orisoLabel > .name"),
     ).join();
-    expect(name).toMatch(/font:\s*500 14px/);
+    // At the chosen name size (#245): 14px at normal.
+    expect(name).toMatch(
+      /font:\s*500 calc\(14px \* var\(--oriso-name-scale, 1\)\)/,
+    );
   });
 
   it("says who is talking in the primary colour and who listens in grey", () => {
     const status = bodiesWhere(
       (selector) => selector.trim() === ".media.oriso .orisoStatus",
     ).join();
-    expect(status).toMatch(/font:\s*400 12px/);
+    expect(status).toMatch(
+      /font:\s*400 calc\(12px \* var\(--oriso-name-scale, 1\)\)/,
+    );
     expect(status).toMatch(
       /color:\s*var\(--cpd-color-text-secondary, rgb\(120 118 125\)\)/,
     );

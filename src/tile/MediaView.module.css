@@ -418,22 +418,36 @@ unconditionally select the container so we can use cqmin units */
   }
 }
 
+/*
+ * How big the names are, as the person chose it (#245, Frank 8 Dec 2026:
+ * "teilweise auch sehr klein"). One factor on the type and on the capsule
+ * around it, so the capsule keeps its proportions; the name layouts
+ * (`kreisNames`, `nameSideFor`) measure with the same factor.
+ */
+[data-oriso-name-size="gross"] .media.oriso {
+  --oriso-name-scale: 1.25;
+}
+
+[data-oriso-name-size="sehrGross"] .media.oriso {
+  --oriso-name-scale: 1.5;
+}
+
 /* The name capsule, to the handoff's one specification: "the single answer to
    how do we label a person. There is exactly one spec, used on every screen
-   and in every state." The numbers are its numbers. */
+   and in every state." The numbers are its numbers, times the chosen size. */
 .media.oriso .nameTag {
-  block-size: 26px;
+  block-size: calc(26px * var(--oriso-name-scale, 1));
   padding: 0;
-  padding-inline: 10px;
-  border-radius: 13px;
+  padding-inline: calc(10px * var(--oriso-name-scale, 1));
+  border-radius: calc(13px * var(--oriso-name-scale, 1));
   background: color-mix(in srgb, var(--oriso-name-capsule) 92%, transparent);
   backdrop-filter: blur(4px);
   color: #fff;
   box-shadow: none;
-  gap: 6px;
+  gap: calc(6px * var(--oriso-name-scale, 1));
   font-weight: 500;
-  font-size: 12px;
-  line-height: 26px;
+  font-size: calc(12px * var(--oriso-name-scale, 1));
+  line-height: calc(26px * var(--oriso-name-scale, 1));
   letter-spacing: 0.3px;
   white-space: nowrap;
 }
@@ -475,7 +489,7 @@ unconditionally select the container so we can use cqmin units */
    below moved up under the capsule. */
 .media.oriso:not([data-oriso-rectangular="true"], [data-oriso-half="true"])
   > .fg {
-  grid-template-rows: 26px 1fr;
+  grid-template-rows: calc(26px * var(--oriso-name-scale, 1)) 1fr;
 }
 
 .media.oriso[data-oriso-name-side="centre"] .nameTag {
@@ -490,12 +504,17 @@ unconditionally select the container so we can use cqmin units */
 /* A phone's forms are a third of the size; its names are cut sooner. */
 @media (max-width: 550px) {
   .media.oriso {
-    --oriso-name-max: 112px;
+    --oriso-name-cap: 112px;
   }
 }
 
+/* The layout's cap is already at the chosen size; the stylesheet's own is
+   scaled here. */
 .media.oriso[data-oriso-name-side] .nameTag > .name {
-  max-inline-size: var(--oriso-name-max, 184px);
+  max-inline-size: var(
+    --oriso-name-max,
+    calc(var(--oriso-name-cap, 184px) * var(--oriso-name-scale, 1))
+  );
 }
 
 /* Speaking loses the transparency. That is the only difference, so the
@@ -567,11 +586,17 @@ unconditionally select the container so we can use cqmin units */
 
 .media.oriso .nameTag > .name {
   padding-inline: 0;
+  /* Compound's small body type sets the name, not the capsule's 12px;
+     it grows with the chosen size like everything around it (#245). */
+  font-size: calc(
+    var(--cpd-font-size-body-sm, 0.8125rem) * var(--oriso-name-scale, 1)
+  );
 }
 
-.media.oriso .nameTag > svg {
-  inline-size: 15px;
-  block-size: 15px;
+.media.oriso .nameTag > svg,
+.media.oriso .orisoHand > svg {
+  inline-size: calc(15px * var(--oriso-name-scale, 1));
+  block-size: calc(15px * var(--oriso-name-scale, 1));
 }
 
 .media.oriso .nameTag .muteIcon {
@@ -627,12 +652,18 @@ unconditionally select the container so we can use cqmin units */
    16px inside its edges. */
 .media.oriso[data-oriso-side="start"] > .fg {
   inset-inline-end: 50%;
-  inline-size: max(50%, min(200px, 50vw - 16px));
+  inline-size: max(
+    50%,
+    min(calc(200px * var(--oriso-name-scale, 1)), 50vw - 16px)
+  );
 }
 
 .media.oriso[data-oriso-side="end"] > .fg {
   inset-inline-start: 50%;
-  inline-size: max(50%, min(200px, 50vw - 16px));
+  inline-size: max(
+    50%,
+    min(calc(200px * var(--oriso-name-scale, 1)), 50vw - 16px)
+  );
   flex-direction: row-reverse;
 }
 
@@ -686,7 +717,8 @@ unconditionally select the container so we can use cqmin units */
   display: flex;
   min-inline-size: 0;
   font:
-    500 14px / 18px Inter,
+    500 calc(14px * var(--oriso-name-scale, 1)) /
+      calc(18px * var(--oriso-name-scale, 1)) Inter,
     sans-serif;
   max-inline-size: 100%;
 }
@@ -700,7 +732,8 @@ unconditionally select the container so we can use cqmin units */
   align-items: center;
   gap: 4px;
   font:
-    400 12px / 16px Inter,
+    400 calc(12px * var(--oriso-name-scale, 1)) /
+      calc(16px * var(--oriso-name-scale, 1)) Inter,
     sans-serif;
   color: var(--cpd-color-text-secondary, rgb(120 118 125));
   white-space: nowrap;
@@ -713,8 +746,8 @@ unconditionally select the container so we can use cqmin units */
 
 /* The microphone icon says one thing here: that it is off. */
 .media.oriso .orisoStatus > svg {
-  inline-size: 14px;
-  block-size: 14px;
+  inline-size: calc(14px * var(--oriso-name-scale, 1));
+  block-size: calc(14px * var(--oriso-name-scale, 1));
   color: currentcolor;
 }
 
@@ -789,9 +822,9 @@ unconditionally select the container so we can use cqmin units */
  */
 .media.oriso .nameTag {
   block-size: auto;
-  min-block-size: 26px;
-  padding-block: 4px;
-  line-height: 18px;
+  min-block-size: calc(26px * var(--oriso-name-scale, 1));
+  padding-block: calc(4px * var(--oriso-name-scale, 1));
+  line-height: calc(18px * var(--oriso-name-scale, 1));
   white-space: normal;
 }
 

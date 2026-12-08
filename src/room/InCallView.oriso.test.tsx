@@ -1065,6 +1065,20 @@ describe("the call, in the ORISO design", () => {
     localStorage.removeItem("oriso-call-names");
   });
 
+  it("follows the name size setting while the call runs (#245)", async () => {
+    localStorage.removeItem("oriso-call-name-size");
+    const { container } = createInCallView({ crowd: true });
+    await screen.findByTestId("incall_menu");
+    expect(
+      container.querySelector('[data-oriso-name-size="normal"]'),
+    ).toBeTruthy();
+    act(() => setLocalStorageItemReactive("oriso-call-name-size", "gross"));
+    expect(
+      container.querySelector('[data-oriso-name-size="gross"]'),
+    ).toBeTruthy();
+    localStorage.removeItem("oriso-call-name-size");
+  });
+
   /*
    * S6: the Kreis has the room's sound in the middle; the choice survives
    * the next call, the spotlight included (it used to be memory only).

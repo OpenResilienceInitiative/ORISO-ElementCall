@@ -100,6 +100,7 @@ import {
   resolveAtmosphere,
 } from "../oriso/atmosphereChoice";
 import { useNameStyle } from "../oriso/nameStyle";
+import { useNameSize } from "../oriso/nameSize";
 import {
   type CallMenuProps,
   OrisoMobileMenu,
@@ -856,6 +857,7 @@ export const InCallView: FC<InCallViewProps> = ({
   // "Namen & Symbole" (S5): dezent or as a capsule, chosen in the settings
   // (#2233) and followed here while the call runs.
   const [nameStyle] = useNameStyle();
+  const [nameSize] = useNameSize();
 
   /*
    * The view is remembered, because it is a preference about how somebody
@@ -1740,6 +1742,8 @@ export const InCallView: FC<InCallViewProps> = ({
                       : nameStyle
                     : undefined
                 }
+                // How big the names are (#245), video call or not.
+                data-oriso-name-size={orisoEnabled ? nameSize : undefined}
               >
                 {/* The living backdrop. Behind everything, announced to
                 nobody: it carries no information, and reading it out would be
