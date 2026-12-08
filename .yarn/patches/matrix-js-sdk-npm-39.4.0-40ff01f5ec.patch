@@ -46,10 +46,10 @@ index 7acfaffedb35d4208577427665452f9a925db9b9..77c0eb89ab8ff62894c3e9bcdc1a6c89
    }
  }
 diff --git a/lib/matrixrtc/MembershipManager.js b/lib/matrixrtc/MembershipManager.js
-index 1b9b991ad98b846288ec2cd7433b53170fa1424a..e151f2beb5037a0641ce0342a6e1f543f1f38039 100644
+index 1b9b991ad98b846288ec2cd7433b53170fa1424a..f49458b85f472fde7a37f515865a5ef07d41d4c1 100644
 --- a/lib/matrixrtc/MembershipManager.js
 +++ b/lib/matrixrtc/MembershipManager.js
-@@ -245,8 +245,11 @@ export class MembershipManager extends TypedEventEmitter {
+@@ -245,8 +245,15 @@ export class MembershipManager extends TypedEventEmitter {
          return; // No-op
        }
        _this.callIntent = callIntent;
@@ -58,12 +58,25 @@ index 1b9b991ad98b846288ec2cd7433b53170fa1424a..e151f2beb5037a0641ce0342a6e1f543
 +      // ORISO patch: let the scheduler loop send the new intent. Sending it
 +      // here, outside the loop, could cross a re-join and leave the queue with
 +      // only a delayed-event restart, which reads as status "Unknown" forever.
-+      // A join that is still in progress already sends the new intent.
++      // The resend repeats the current expiry; it does not count an expiry
++      // iteration. A join or update still in flight resends once it lands.
++      // A non-retryable error of the resend now ends the loop via onError,
++      // like any other failed membership update.
++      _this.resendPending = true;
 +      _this.scheduler.resendMembership();
      })();
    }
  
-@@ -445,7 +448,17 @@ export class MembershipManager extends TypedEventEmitter {
+@@ -265,6 +272,8 @@ export class MembershipManager extends TypedEventEmitter {
+     _defineProperty(this, "activated", false);
+     _defineProperty(this, "logger", void 0);
+     _defineProperty(this, "callIntent", void 0);
++    /** ORISO patch: a new call intent still has to go out in a membership event. */
++    _defineProperty(this, "resendPending", false);
+     _defineProperty(this, "leavePromiseResolvers", void 0);
+     _defineProperty(this, "_ownMembership", void 0);
+     // scheduler
+@@ -445,7 +454,14 @@ export class MembershipManager extends TypedEventEmitter {
          if (_this3.state.hasMemberStateEvent) {
            // This action was scheduled because the previous delayed event was cancelled
            // due to lack of https://github.com/element-hq/synapse/pull/17810
@@ -72,16 +85,80 @@ index 1b9b991ad98b846288ec2cd7433b53170fa1424a..e151f2beb5037a0641ce0342a6e1f543
 +          // Without one, the queue holds only the restart and the status
 +          // getter reports "Unknown" although the membership is fine.
 +          var restart = createInsertActionUpdate(MembershipActionType.RestartDelayedEvent, _this3.delayedLeaveEventRestartMs);
-+          if (!_this3.scheduler.actions.some(a => a.type === MembershipActionType.UpdateExpiry)) {
-+            restart.insert.push({
-+              ts: _this3.computeNextExpiryActionTs(_this3.state.expireUpdateIterations),
-+              type: MembershipActionType.UpdateExpiry
-+            });
++          if ("insert" in restart && !_this3.scheduler.actions.some(a => a.type === MembershipActionType.UpdateExpiry)) {
++            restart.insert.push(_this3.expiryUpdateAction());
 +          }
 +          return restart;
          } else {
            // This action was scheduled because we are in the process of joining
            return createInsertActionUpdate(MembershipActionType.SendJoinEvent);
+@@ -593,6 +609,7 @@ export class MembershipManager extends TypedEventEmitter {
+   sendJoinEvent() {
+     var _this7 = this;
+     return _asyncToGenerator(function* () {
++      var sentIntent = _this7.callIntent;
+       return yield _this7.clientSendMembership(_this7.makeMyMembership(_this7.membershipEventExpiryMs)).then(() => {
+         _this7.setAndEmitProbablyLeft(false);
+         _this7.state.startTime = Date.now();
+@@ -600,6 +617,8 @@ export class MembershipManager extends TypedEventEmitter {
+         _this7.state.expireUpdateIterations = 1;
+         _this7.state.hasMemberStateEvent = true;
+         _this7.resetRateLimitCounter(MembershipActionType.SendJoinEvent);
++        // ORISO patch: the intent may have changed while this event was in flight.
++        _this7.resendPending = _this7.callIntent !== sentIntent;
+         // An UpdateExpiry action might be left over from a previous join event.
+         // We can reach sendJoinEvent when the delayed leave event gets send by the HS.
+         // The branch where we might have a leftover UpdateExpiry action is:
+@@ -616,10 +635,7 @@ export class MembershipManager extends TypedEventEmitter {
+           {
+             ts: Date.now(),
+             type: MembershipActionType.RestartDelayedEvent
+-          }, {
+-            ts: _this7.computeNextExpiryActionTs(_this7.state.expireUpdateIterations),
+-            type: MembershipActionType.UpdateExpiry
+-          }]
++          }, _this7.expiryUpdateAction()]
+         };
+       }).catch(e => {
+         var update = _this7.actionUpdateFromErrors(e, MembershipActionType.SendJoinEvent, "sendStateEvent");
+@@ -628,19 +644,32 @@ export class MembershipManager extends TypedEventEmitter {
+       });
+     })();
+   }
++  /**
++   * ORISO patch: the next expiry update. Right away while a new call intent
++   * still has to go out, otherwise at the regular time for the current
++   * iteration.
++   */
++  expiryUpdateAction() {
++    return {
++      ts: this.resendPending ? Date.now() : this.computeNextExpiryActionTs(this.state.expireUpdateIterations),
++      type: MembershipActionType.UpdateExpiry
++    };
++  }
+   updateExpiryOnJoinedEvent() {
+     var _this8 = this;
+     return _asyncToGenerator(function* () {
+-      var nextExpireUpdateIteration = _this8.state.expireUpdateIterations + 1;
++      // ORISO patch: a resend for a new call intent repeats the current expiry
++      // instead of counting another iteration, so toggling the camera does not
++      // push the next refresh out.
++      var sentIntent = _this8.callIntent;
++      var nextExpireUpdateIteration = _this8.resendPending ? _this8.state.expireUpdateIterations : _this8.state.expireUpdateIterations + 1;
+       return yield _this8.clientSendMembership(_this8.makeMyMembership(_this8.membershipEventExpiryMs * nextExpireUpdateIteration)).then(() => {
+         // Success, we reset retries and schedule update.
+         _this8.resetRateLimitCounter(MembershipActionType.UpdateExpiry);
+         _this8.state.expireUpdateIterations = nextExpireUpdateIteration;
++        _this8.resendPending = _this8.callIntent !== sentIntent;
+         return {
+-          insert: [{
+-            ts: _this8.computeNextExpiryActionTs(nextExpireUpdateIteration),
+-            type: MembershipActionType.UpdateExpiry
+-          }]
++          insert: [_this8.expiryUpdateAction()]
+         };
+       }).catch(e => {
+         var update = _this8.actionUpdateFromErrors(e, MembershipActionType.UpdateExpiry, "sendStateEvent");
 diff --git a/lib/matrixrtc/MembershipManagerActionScheduler.js b/lib/matrixrtc/MembershipManagerActionScheduler.js
 index 767f8af9f10e427c90e6aba12e618a93743e52a2..dc6382e58bd86a2b49b0596f7f70c0eef07d5505 100644
 --- a/lib/matrixrtc/MembershipManagerActionScheduler.js
@@ -156,7 +233,7 @@ index 4e7b2b30067c76182c6d845ef215d6b61ca39d70..b9390e243c5501bd57ec91d1d1e6e81e
  
      /**
 diff --git a/src/matrixrtc/MembershipManager.ts b/src/matrixrtc/MembershipManager.ts
-index f31b2647721f587e0e74fe2e5e698951cfc9066c..a5bc9c7d672c103e8cec54383df434cffda4a083 100644
+index f31b2647721f587e0e74fe2e5e698951cfc9066c..289d4b523d61ea7918ceab9a5a1bd4bedc3b2d20 100644
 --- a/src/matrixrtc/MembershipManager.ts
 +++ b/src/matrixrtc/MembershipManager.ts
 @@ -35,7 +35,7 @@ import {
@@ -168,7 +245,16 @@ index f31b2647721f587e0e74fe2e5e698951cfc9066c..a5bc9c7d672c103e8cec54383df434cf
  import { TypedEventEmitter } from "../models/typed-event-emitter.ts";
  import { UnsupportedDelayedEventsEndpointError } from "../errors.ts";
  import {
-@@ -315,8 +315,11 @@ export class MembershipManager
+@@ -195,6 +195,8 @@ export class MembershipManager
+     private activated = false;
+     private readonly logger: Logger;
+     protected callIntent: RTCCallIntent | undefined;
++    /** ORISO patch: a new call intent still has to go out in a membership event. */
++    private resendPending = false;
+ 
+     public isActivated(): boolean {
+         return this.activated;
+@@ -315,8 +317,15 @@ export class MembershipManager
              return; // No-op
          }
          this.callIntent = callIntent;
@@ -177,40 +263,111 @@ index f31b2647721f587e0e74fe2e5e698951cfc9066c..a5bc9c7d672c103e8cec54383df434cf
 +        // ORISO patch: let the scheduler loop send the new intent. Sending it
 +        // here, outside the loop, could cross a re-join and leave the queue with
 +        // only a delayed-event restart, which reads as status "Unknown" forever.
-+        // A join that is still in progress already sends the new intent.
++        // The resend repeats the current expiry; it does not count an expiry
++        // iteration. A join or update still in flight resends once it lands.
++        // A non-retryable error of the resend now ends the loop via onError,
++        // like any other failed membership update.
++        this.resendPending = true;
 +        this.scheduler.resendMembership();
      }
  
      /**
-@@ -506,10 +509,24 @@ export class MembershipManager
+@@ -506,10 +515,20 @@ export class MembershipManager
                  if (this.state.hasMemberStateEvent) {
                      // This action was scheduled because the previous delayed event was cancelled
                      // due to lack of https://github.com/element-hq/synapse/pull/17810
 -                    return createInsertActionUpdate(
--                        MembershipActionType.RestartDelayedEvent,
--                        this.delayedLeaveEventRestartMs,
--                    );
 +                    // ORISO patch: keep the membership's expiry updates scheduled too.
 +                    // Without one, the queue holds only the restart and the status
 +                    // getter reports "Unknown" although the membership is fine.
-+                    const restart: { insert: Action[] } = {
-+                        insert: [
-+                            {
-+                                ts: Date.now() + this.delayedLeaveEventRestartMs,
-+                                type: MembershipActionType.RestartDelayedEvent,
-+                            },
-+                        ],
-+                    };
-+                    if (!this.scheduler.actions.some((a) => a.type === MembershipActionType.UpdateExpiry)) {
-+                        restart.insert.push({
-+                            ts: this.computeNextExpiryActionTs(this.state.expireUpdateIterations),
-+                            type: MembershipActionType.UpdateExpiry,
-+                        });
++                    const restart = createInsertActionUpdate(
+                         MembershipActionType.RestartDelayedEvent,
+                         this.delayedLeaveEventRestartMs,
+                     );
++                    if (
++                        "insert" in restart &&
++                        !this.scheduler.actions.some((a) => a.type === MembershipActionType.UpdateExpiry)
++                    ) {
++                        restart.insert.push(this.expiryUpdateAction());
 +                    }
 +                    return restart;
                  } else {
                      // This action was scheduled because we are in the process of joining
                      return createInsertActionUpdate(MembershipActionType.SendJoinEvent);
+@@ -685,6 +704,7 @@ export class MembershipManager
+     };
+ 
+     private async sendJoinEvent(): Promise<ActionUpdate> {
++        const sentIntent = this.callIntent;
+         return await this.clientSendMembership(this.makeMyMembership(this.membershipEventExpiryMs))
+             .then(() => {
+                 this.setAndEmitProbablyLeft(false);
+@@ -693,6 +713,8 @@ export class MembershipManager
+                 this.state.expireUpdateIterations = 1;
+                 this.state.hasMemberStateEvent = true;
+                 this.resetRateLimitCounter(MembershipActionType.SendJoinEvent);
++                // ORISO patch: the intent may have changed while this event was in flight.
++                this.resendPending = this.callIntent !== sentIntent;
+                 // An UpdateExpiry action might be left over from a previous join event.
+                 // We can reach sendJoinEvent when the delayed leave event gets send by the HS.
+                 // The branch where we might have a leftover UpdateExpiry action is:
+@@ -709,10 +731,7 @@ export class MembershipManager
+                         ...actionsWithoutUpdateExpiry,
+                         // To check if the delayed event is still there or got removed by inserting the stateEvent, we need to restart it.
+                         { ts: Date.now(), type: MembershipActionType.RestartDelayedEvent },
+-                        {
+-                            ts: this.computeNextExpiryActionTs(this.state.expireUpdateIterations),
+-                            type: MembershipActionType.UpdateExpiry,
+-                        },
++                        this.expiryUpdateAction(),
+                     ],
+                 };
+             })
+@@ -723,8 +742,26 @@ export class MembershipManager
+             });
+     }
+ 
++    /**
++     * ORISO patch: the next expiry update. Right away while a new call intent
++     * still has to go out, otherwise at the regular time for the current
++     * iteration.
++     */
++    private expiryUpdateAction(): Action {
++        return {
++            ts: this.resendPending ? Date.now() : this.computeNextExpiryActionTs(this.state.expireUpdateIterations),
++            type: MembershipActionType.UpdateExpiry,
++        };
++    }
++
+     private async updateExpiryOnJoinedEvent(): Promise<ActionUpdate> {
+-        const nextExpireUpdateIteration = this.state.expireUpdateIterations + 1;
++        // ORISO patch: a resend for a new call intent repeats the current expiry
++        // instead of counting another iteration, so toggling the camera does not
++        // push the next refresh out.
++        const sentIntent = this.callIntent;
++        const nextExpireUpdateIteration = this.resendPending
++            ? this.state.expireUpdateIterations
++            : this.state.expireUpdateIterations + 1;
+         return await this.clientSendMembership(
+             this.makeMyMembership(this.membershipEventExpiryMs * nextExpireUpdateIteration),
+         )
+@@ -732,14 +769,8 @@ export class MembershipManager
+                 // Success, we reset retries and schedule update.
+                 this.resetRateLimitCounter(MembershipActionType.UpdateExpiry);
+                 this.state.expireUpdateIterations = nextExpireUpdateIteration;
+-                return {
+-                    insert: [
+-                        {
+-                            ts: this.computeNextExpiryActionTs(nextExpireUpdateIteration),
+-                            type: MembershipActionType.UpdateExpiry,
+-                        },
+-                    ],
+-                };
++                this.resendPending = this.callIntent !== sentIntent;
++                return { insert: [this.expiryUpdateAction()] };
+             })
+             .catch((e) => {
+                 const update = this.actionUpdateFromErrors(e, MembershipActionType.UpdateExpiry, "sendStateEvent");
 diff --git a/src/matrixrtc/MembershipManagerActionScheduler.ts b/src/matrixrtc/MembershipManagerActionScheduler.ts
 index 10572dfec995aa7d8a054628426eebc42a4cc5cf..7aacb06d0a507207e969e0ee8dd5832af9b62535 100644
 --- a/src/matrixrtc/MembershipManagerActionScheduler.ts

@@ -38,6 +38,25 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve };
 }
 
+interface Internals {
+  state: {
+    expireUpdateIterations: number;
+    startTime: number;
+    hasMemberStateEvent: boolean;
+  };
+  scheduler: { actions: { type: string; ts: number }[] };
+  computeNextExpiryActionTs: (iteration: number) => number;
+}
+const internals = (manager: MembershipManager): Internals =>
+  manager as unknown as Internals;
+
+const intentsSent = (
+  client: Record<string, ReturnType<typeof vi.fn>>,
+): unknown[] =>
+  client.sendStateEvent.mock.calls.map(
+    ([, , content]) => (content as Record<string, unknown>)["m.call.intent"],
+  );
+
 const me = {
   sender: "@me:x",
   deviceId: "ME",
@@ -79,7 +98,12 @@ function setup(): {
     _unstable_updateDelayedEvent: vi.fn().mockResolvedValue({}),
   };
   const manager = new MembershipManager(
-    { delayedLeaveEventRestartMs: 4_000, delayedLeaveEventDelayMs: 18_000 },
+    {
+      delayedLeaveEventRestartMs: 4_000,
+      delayedLeaveEventDelayMs: 18_000,
+      // Short expiry, so a regular expiry update happens within the test.
+      membershipEventExpiryMs: 60_000,
+    },
     { roomId: "!room:x", getVersion: (): string => "10" },
     client as never,
     { application: "m.call", id: "" },
@@ -135,34 +159,97 @@ describe("MembershipManager call intent update (ORISO patch)", () => {
 
     expect(manager.status).toBe(Status.Connected);
     // ... and the new intent still reached the room.
-    expect(
-      client.sendStateEvent.mock.calls.map(
-        ([, , content]) =>
-          (content as Record<string, unknown>)["m.call.intent"],
-      ),
-    ).toContain("video");
-    expect(
-      (
-        manager as unknown as { scheduler: { actions: { type: string }[] } }
-      ).scheduler.actions.map((a) => a.type),
-    ).toContain(MembershipActionType.UpdateExpiry);
+    expect(intentsSent(client)).toContain("video");
+    expect(internals(manager).scheduler.actions.map((a) => a.type)).toContain(
+      MembershipActionType.UpdateExpiry,
+    );
   });
 
-  it("sends the new intent in a membership event", async () => {
+  it("lets a re-join that crosses the intent update send its own join event", async () => {
+    const { manager, client, heldStateEvent, heldDelayedEvent } = setup();
+    await joined(manager);
+
+    // The intent update is held in flight when the re-join arrives.
+    const intentEvent = heldStateEvent();
+    await manager.updateCallIntent("video");
+    await vi.advanceTimersByTimeAsync(10);
+    const newDelayed = heldDelayedEvent();
+    await manager.onRTCSessionMemberUpdate([]);
+    intentEvent.resolve({ event_id: "$intent" });
+    await vi.advanceTimersByTimeAsync(10);
+    const sentBefore = client.sendStateEvent.mock.calls.length;
+    newDelayed.resolve({ delay_id: "unused" });
+    await vi.advanceTimersByTimeAsync(50);
+
+    // Sent outside the scheduler, the intent update marked the membership as
+    // present again, so the re-join skipped its join event.
+    expect(client.sendStateEvent.mock.calls.length).toBeGreaterThan(sentBefore);
+    expect(intentsSent(client).at(-1)).toBe("video");
+    await manager.onRTCSessionMemberUpdate([me]);
+    expect(manager.status).toBe(Status.Connected);
+  });
+
+  it("keeps an expiry update queued when the delayed leave is re-created for an existing membership", async () => {
+    const { manager, heldDelayedEvent } = setup();
+    await joined(manager);
+
+    // Our own membership briefly looks missing: the manager re-joins and
+    // first re-creates the delayed leave event ...
+    const newDelayed = heldDelayedEvent();
+    await manager.onRTCSessionMemberUpdate([]);
+    await vi.advanceTimersByTimeAsync(10);
+    // ... while a membership event of ours lands.
+    internals(manager).state.hasMemberStateEvent = true;
+    newDelayed.resolve({ delay_id: "unused" });
+    await vi.advanceTimersByTimeAsync(10);
+
+    const types = internals(manager).scheduler.actions.map((a) => a.type);
+    expect(types).toContain(MembershipActionType.RestartDelayedEvent);
+    expect(types).toContain(MembershipActionType.UpdateExpiry);
+    await manager.onRTCSessionMemberUpdate([me]);
+    expect(manager.status).toBe(Status.Connected);
+  });
+
+  it("sends an intent that changed while the join event was in flight", async () => {
+    const { manager, client, heldStateEvent } = setup();
+    await joined(manager);
+
+    // The membership looks missing, so the manager sends a new join event.
+    const joinEvent = heldStateEvent();
+    await manager.onRTCSessionMemberUpdate([]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(client.sendStateEvent).toHaveBeenCalledTimes(2);
+    // The intent changes while that join event is in flight.
+    await manager.onRTCSessionMemberUpdate([me]);
+    await manager.updateCallIntent("video");
+    joinEvent.resolve({ event_id: "$join" });
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(intentsSent(client).at(-1)).toBe("video");
+    expect(manager.status).toBe(Status.Connected);
+  });
+
+  it("sends the new intent without counting an expiry iteration", async () => {
     const { manager, client } = setup();
     await joined(manager);
+    // A regular expiry update first (iteration 2).
+    await vi.advanceTimersByTimeAsync(60_000);
+    const { expireUpdateIterations } = internals(manager).state;
+    expect(expireUpdateIterations).toBe(2);
     const sent = client.sendStateEvent.mock.calls.length;
 
     await manager.updateCallIntent("video");
     await vi.advanceTimersByTimeAsync(100);
 
-    const intents = client.sendStateEvent.mock.calls
-      .slice(sent)
-      .map(
-        ([, , content]) =>
-          (content as Record<string, unknown>)["m.call.intent"],
-      );
-    expect(intents).toContain("video");
+    expect(intentsSent(client).slice(sent)).toEqual(["video"]);
     expect(manager.status).toBe(Status.Connected);
+    // Toggling the camera must not push the next refresh out.
+    expect(internals(manager).state.expireUpdateIterations).toBe(2);
+    const next = internals(manager).scheduler.actions.filter(
+      (a) => a.type === MembershipActionType.UpdateExpiry,
+    );
+    expect(next.map((a) => a.ts)).toEqual([
+      internals(manager).computeNextExpiryActionTs(2),
+    ]);
   });
 });
