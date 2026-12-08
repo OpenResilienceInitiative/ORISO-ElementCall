@@ -39,6 +39,41 @@ const barButtons = (): string[] =>
     .map((button) => button.dataset.testid ?? "");
 
 describe("the ORISO control bar", () => {
+  // Upstream element-hq/element-call#4013: while the mute handler runs, a
+  // second click must not reach it.
+  it("holds the microphone and camera buttons while they switch", () => {
+    const onToggleAudio = vi.fn();
+    const onToggleVideo = vi.fn();
+    render(
+      <OrisoToolbar
+        {...props({
+          onToggleAudio,
+          audioBusy: true,
+          onToggleVideo,
+          videoBusy: true,
+        })}
+      />,
+    );
+    const mic = screen.getByTestId("incall_mute");
+    const camera = screen.getByTestId("incall_videomute");
+    for (const button of [mic, camera]) {
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute("aria-busy", "true");
+    }
+    fireEvent.click(mic);
+    fireEvent.click(camera);
+    expect(onToggleAudio).not.toHaveBeenCalled();
+    expect(onToggleVideo).not.toHaveBeenCalled();
+  });
+
+  it("does not mark idle microphone and camera buttons busy", () => {
+    render(<OrisoToolbar {...props()} />);
+    for (const id of ["incall_mute", "incall_videomute"]) {
+      expect(screen.getByTestId(id)).toBeEnabled();
+      expect(screen.getByTestId(id)).not.toHaveAttribute("aria-busy");
+    }
+  });
+
   it("holds microphone, camera, hand, notes and ⋮, in that order", () => {
     render(<OrisoToolbar {...props()} />);
     expect(barButtons()).toEqual([

@@ -361,6 +361,8 @@ export const InCallView: FC<InCallViewProps> = ({
   const videoEnabled = useBehavior(muteStates.video.enabled$);
   const toggleAudio = useBehavior(muteStates.audio.toggle$);
   const toggleVideo = useBehavior(muteStates.video.toggle$);
+  const audioSyncing = useBehavior(muteStates.audio.syncing$);
+  const videoSyncing = useBehavior(muteStates.video.syncing$);
   const setAudioEnabled = useBehavior(muteStates.audio.setEnabled$);
 
   // This function incorrectly assumes that there is a camera and microphone, which is not always the case.
@@ -1530,7 +1532,7 @@ export const InCallView: FC<InCallViewProps> = ({
       disableTooltip={isPopupMode}
       onClick={toggleAudio ?? undefined}
       onTouchEnd={onControlsTouchEnd}
-      disabled={toggleAudio === null || mediaError !== null}
+      disabled={toggleAudio === null || mediaError !== null || audioSyncing}
       data-testid="incall_mute"
     />,
     <VideoButton
@@ -1539,7 +1541,7 @@ export const InCallView: FC<InCallViewProps> = ({
       disableTooltip={isPopupMode}
       onClick={toggleVideo ?? undefined}
       onTouchEnd={onControlsTouchEnd}
-      disabled={toggleVideo === null || mediaError !== null}
+      disabled={toggleVideo === null || mediaError !== null || videoSyncing}
       data-testid="incall_videomute"
     />,
   );
@@ -1658,9 +1660,11 @@ export const InCallView: FC<InCallViewProps> = ({
             compact={orisoMobile}
             audioMuted={!audioEnabled || mediaError !== null}
             onToggleAudio={mediaError === null ? toggleAudio : null}
+            audioBusy={audioSyncing}
             showVideo={!orisoAudioOnly}
             videoMuted={!videoEnabled || mediaError !== null}
             onToggleVideo={mediaError === null ? toggleVideo : null}
+            videoBusy={videoSyncing}
             handRaised={localHandRaised}
             onToggleHand={
               supportsReactions && !isPopupMode
