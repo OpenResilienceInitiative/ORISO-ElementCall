@@ -6,7 +6,7 @@ Please see LICENSE in the repository root for full details.
 */
 
 import { renderHook } from "@testing-library/react";
-import { afterEach, test, vitest } from "vitest";
+import { afterEach, expect, test, vitest } from "vitest";
 import {
   RoomEvent as MatrixRoomEvent,
   MatrixEvent,
@@ -19,6 +19,8 @@ import { ReactionsReader, REACTION_ACTIVE_TIME_MS } from "./ReactionsReader";
 import {
   alice,
   aliceRtcMember,
+  bob,
+  bobRtcMember,
   local,
   localRtcMember,
 } from "../utils/test-fixtures";
@@ -594,4 +596,98 @@ test("that reactions cannot be spammed", () => {
       );
     });
   });
+});
+
+/*
+ * A hand raised and lowered again stays down when the people in the call
+ * change: the lookup on a membership change used to find the old 🖐️ and
+ * ignore the later lowering, so the hand came back with its old timer
+ * (dev.oriso.org, 3 Dec 2026).
+ */
+function handReaction(id: string, key: string, ts: number): MatrixEvent {
+  return new MatrixEvent({
+    event_id: id,
+    sender: localRtcMember.userId,
+    type: EventType.Reaction,
+    origin_server_ts: ts,
+    content: {
+      "m.relates_to": { event_id: localRtcMember.eventId, key },
+    },
+  });
+}
+
+function readerWithRelations(events: MatrixEvent[]): Record<string, unknown> {
+  const { rtcSession } = getBasicRTCSession([local, alice]);
+  vitest
+    .mocked(rtcSession.room.relations.getChildEventsForEvent)
+    .mockReturnValue({ getRelations: () => events } as never);
+  const reader = new ReactionsReader(testScope(), rtcSession.asMockedSession());
+  let hands: Record<string, unknown> = {};
+  reader.raisedHands$.subscribe((v) => (hands = v)).unsubscribe();
+  return hands;
+}
+
+test("a raised and lowered hand stays down on a membership change", () => {
+  expect(
+    readerWithRelations([
+      handReaction("$raise", "🖐️", 1000),
+      handReaction("$lower", LoweredHandReactionKey, 2000),
+    ]),
+  ).toEqual({});
+});
+
+test("a hand raised again after lowering is up, with the new time", () => {
+  const hands = readerWithRelations([
+    handReaction("$raise", "🖐️", 1000),
+    handReaction("$lower", LoweredHandReactionKey, 2000),
+    handReaction("$again", "🖐️", 3000),
+  ]);
+  expect(Object.values(hands)).toEqual([
+    expect.objectContaining({ reactionEventId: "$again" }),
+  ]);
+});
+
+test("a raised hand is found on a membership change", () => {
+  expect(
+    Object.keys(readerWithRelations([handReaction("$raise", "🖐️", 1000)])),
+  ).toEqual([`${localRtcMember.userId}:${localRtcMember.deviceId}`]);
+});
+
+test("a raised hand stays up, without a new chime, while others join and leave", () => {
+  const { rtcSession, rtcMemberships$ } = getBasicRTCSession([
+    local,
+    alice,
+    bob,
+  ]);
+  vitest
+    .mocked(rtcSession.room.relations.getChildEventsForEvent)
+    .mockReturnValue({
+      getRelations: () => [handReaction("$raise", "🖐️", 1000)],
+    } as never);
+  const reader = new ReactionsReader(testScope(), rtcSession.asMockedSession());
+  const counts: number[] = [];
+  const sub = reader.raisedHands$.subscribe((v) =>
+    counts.push(Object.keys(v).length),
+  );
+  rtcMemberships$.next([localRtcMember, aliceRtcMember, bobRtcMember]);
+  rtcMemberships$.next([localRtcMember, bobRtcMember]);
+  sub.unsubscribe();
+  // Never down to 0 and up again: the chime plays on every rise.
+  expect(counts.every((c) => c === 1)).toBe(true);
+});
+
+test("the raised hand of somebody who left goes away", () => {
+  const { rtcSession, rtcMemberships$ } = getBasicRTCSession([local, alice]);
+  vitest
+    .mocked(rtcSession.room.relations.getChildEventsForEvent)
+    .mockReturnValue({
+      getRelations: () => [handReaction("$raise", "🖐️", 1000)],
+    } as never);
+  const reader = new ReactionsReader(testScope(), rtcSession.asMockedSession());
+  let hands: Record<string, unknown> = {};
+  const sub = reader.raisedHands$.subscribe((v) => (hands = v));
+  expect(Object.keys(hands)).toHaveLength(1);
+  rtcMemberships$.next([aliceRtcMember]);
+  sub.unsubscribe();
+  expect(hands).toEqual({});
 });

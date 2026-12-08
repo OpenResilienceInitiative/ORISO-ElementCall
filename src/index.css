@@ -103,6 +103,9 @@ body,
 }
 
 #root {
+  /* #208: no taller than the part of the frame the person can see, when the
+     host's viewport cuts it (`followVisibleFrame`). Unset otherwise. */
+  max-block-size: var(--oriso-visible-h, none);
   display: flex;
   flex-direction: column;
   /* The root should be a separate stacking context so that portalled elements
@@ -212,6 +215,14 @@ indicator stays flat against the tile background. */
 #root > [data-overlay-container] {
   position: relative;
   height: 100%;
+}
+
+/* #209: a menu opened by a tap or a click focuses into itself for screen
+   readers, without drawing a ring where nobody pressed a key
+   (`focusOnOpen`). Opened by the keyboard, it keeps its ring. */
+[data-focus-quiet]:focus,
+[data-focus-quiet]:focus-visible {
+  outline: none !important;
 }
 
 /* normalize.css sets the focus rings on buttons in Firefox to an unusual custom

@@ -82,6 +82,12 @@ interface UserMediaTileProps extends TileProps {
   primaryButton?: ReactNode;
   menuStart?: ReactNode;
   menuEnd?: ReactNode;
+  /**
+   * What the `⋮` offers under the Einzelgespräch's circle (#209), where
+   * pinning, the video fit and "always show" change nothing: the circle is
+   * the whole stage and has no camera in it. Nothing here means no `⋮`.
+   */
+  menuInCircle?: ReactNode;
 }
 
 const UserMediaTile: FC<UserMediaTileProps> = ({
@@ -93,6 +99,7 @@ const UserMediaTile: FC<UserMediaTileProps> = ({
   primaryButton,
   menuStart,
   menuEnd,
+  menuInCircle,
   className,
   focusUrl,
   displayName,
@@ -189,17 +196,12 @@ const UserMediaTile: FC<UserMediaTileProps> = ({
     },
     [pins, vm.id],
   );
-  const menu = (
+  // A half (or the whole) of the Einzelgespräch's circle (#209).
+  const inCircle = orisoShape?.focusX !== undefined;
+  const actions = inCircle ? (
+    menuInCircle
+  ) : (
     <>
-      {roleLine !== null && (
-        <div
-          className={styles.menuHeader}
-          data-testid="participant_menu_header"
-        >
-          <span className={styles.menuHeaderName}>{shownName}</span>
-          <span className={styles.menuHeaderRole}>{roleLine}</span>
-        </div>
-      )}
       {pins.toggle !== null && (
         <ToggleMenuItem
           Icon={PinIcon}
@@ -216,6 +218,27 @@ const UserMediaTile: FC<UserMediaTileProps> = ({
         onSelect={onSelectFitContain}
       />
       {menuEnd}
+    </>
+  );
+  /*
+   * #209: under the circle the `⋮` used to offer only entries that did
+   * nothing there — pin, video fit, "always show" — and so did nothing
+   * useful. Without a real action for this viewer it is not drawn at all.
+   */
+  const hasMenu =
+    actions !== null && actions !== undefined && actions !== false;
+  const menu = (
+    <>
+      {roleLine !== null && (
+        <div
+          className={styles.menuHeader}
+          data-testid="participant_menu_header"
+        >
+          <span className={styles.menuHeaderName}>{shownName}</span>
+          <span className={styles.menuHeaderRole}>{roleLine}</span>
+        </div>
+      )}
+      {actions}
     </>
   );
 
@@ -257,7 +280,8 @@ const UserMediaTile: FC<UserMediaTileProps> = ({
       mxcAvatarUrl={mxcAvatarUrl}
       focusable={focusable}
       primaryButton={
-        primaryButton ?? (
+        primaryButton ??
+        (hasMenu && (
           <Menu
             open={menuOpen}
             onOpenChange={setMenuOpen}
@@ -284,7 +308,7 @@ const UserMediaTile: FC<UserMediaTileProps> = ({
           >
             {menu}
           </Menu>
-        )
+        ))
       }
       raisedHandTime={handRaised ?? undefined}
       currentReaction={reaction ?? undefined}
@@ -313,6 +337,7 @@ const UserMediaTile: FC<UserMediaTileProps> = ({
     />
   );
 
+  if (!hasMenu) return tile;
   return (
     <ContextMenu
       title={shownName}
@@ -353,6 +378,14 @@ const LocalUserMediaTile: FC<LocalUserMediaTileProps> = ({
     [vm, latestAlwaysShow],
   );
 
+  const profile = onOpenProfile && (
+    <MenuItem
+      Icon={UserProfileIcon}
+      label={t("common.profile")}
+      onSelect={onOpenProfile}
+    />
+  );
+
   return (
     <UserMediaTile
       ref={ref}
@@ -379,15 +412,10 @@ const LocalUserMediaTile: FC<LocalUserMediaTileProps> = ({
           onSelect={onSelectAlwaysShow}
         />
       }
-      menuEnd={
-        onOpenProfile && (
-          <MenuItem
-            Icon={UserProfileIcon}
-            label={t("common.profile")}
-            onSelect={onOpenProfile}
-          />
-        )
-      }
+      menuEnd={profile}
+      // Under the circle: my profile, if the call can open it — the rest
+      // changes nothing there (#209).
+      menuInCircle={profile}
       focusable={focusable}
       {...props}
     />
@@ -423,6 +451,35 @@ const RemoteUserMediaTile: FC<RemoteUserMediaTileProps> = ({
   const onCommitLocalVolume = useCallback(() => vm.commitLocalVolume(), [vm]);
 
   const VolumeIcon = locallyMuted ? VolumeOffIcon : VolumeOnIcon;
+  /*
+   * #209: under the Einzelgespräch's circle anybody can mute the other
+   * person, or turn them down — for themselves. That is what Element Call can
+   * do without the server; muting somebody for everybody would be moderation
+   * the platform does not have, so the `⋮` holds only these.
+   */
+  const listening = (
+    <>
+      <ToggleMenuItem
+        Icon={MicOffIcon}
+        label={t("video_tile.mute_for_me")}
+        checked={locallyMuted}
+        onSelect={onSelectMute}
+      />
+      {/* TODO: Figure out how to make this slider keyboard accessible */}
+      <MenuItem as="div" Icon={VolumeIcon} label={null} onSelect={null}>
+        <Slider
+          className={styles.volumeSlider}
+          label={t("video_tile.volume")}
+          value={localVolume}
+          onValueChange={onChangeLocalVolume}
+          onValueCommit={onCommitLocalVolume}
+          min={0}
+          max={1}
+          step={0.01}
+        />
+      </MenuItem>
+    </>
+  );
 
   return (
     <UserMediaTile
@@ -431,29 +488,8 @@ const RemoteUserMediaTile: FC<RemoteUserMediaTileProps> = ({
       waitingForMedia={waitingForMedia}
       locallyMuted={locallyMuted}
       mirror={false}
-      menuStart={
-        <>
-          <ToggleMenuItem
-            Icon={MicOffIcon}
-            label={t("video_tile.mute_for_me")}
-            checked={locallyMuted}
-            onSelect={onSelectMute}
-          />
-          {/* TODO: Figure out how to make this slider keyboard accessible */}
-          <MenuItem as="div" Icon={VolumeIcon} label={null} onSelect={null}>
-            <Slider
-              className={styles.volumeSlider}
-              label={t("video_tile.volume")}
-              value={localVolume}
-              onValueChange={onChangeLocalVolume}
-              onValueCommit={onCommitLocalVolume}
-              min={0}
-              max={1}
-              step={0.01}
-            />
-          </MenuItem>
-        </>
-      }
+      menuStart={listening}
+      menuInCircle={listening}
       {...props}
     />
   );

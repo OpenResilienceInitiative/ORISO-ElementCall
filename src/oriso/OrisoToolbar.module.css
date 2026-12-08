@@ -165,7 +165,8 @@ Please see LICENSE in the repository root for full details.
   max-block-size: max(
     0px,
     calc(
-      100dvh - var(--oriso-header-h, 64px) - var(--oriso-footer-h, 60px) - 16px
+      var(--oriso-visible-h, 100dvh) - var(--oriso-header-h, 64px) -
+        var(--oriso-footer-h, 60px) - 16px
     )
   );
   overflow: auto;
@@ -178,8 +179,14 @@ Please see LICENSE in the repository root for full details.
     0 14px 32px rgb(0 0 0 / 20%);
 }
 
+/* The title gets padding of its own, so a keyboard's focus ring has room
+   around the text and follows the menu's rounded corners (#209): it used
+   to sit flush on the letters as a hard rectangle. Same place for the
+   text: 12px and 16px from the card's edge, as before. */
 .roomTitle {
-  margin: 12px 16px;
+  margin: 8px 8px;
+  padding: 4px 8px;
+  border-radius: 12px;
   font-size: calc(17px * var(--font-scale, 1));
   font-weight: 600;
   line-height: 1.3;
@@ -343,6 +350,10 @@ Please see LICENSE in the repository root for full details.
   outline-offset: -4px;
 }
 
+.roomTitle:focus-visible {
+  outline-offset: 0;
+}
+
 .danger {
   color: var(--oriso-critical, #b1005e);
 }
@@ -386,16 +397,20 @@ Please see LICENSE in the repository root for full details.
   }
 }
 
-/* A phone in full screen (5b/5d, S9): one white bar across the width, the
-   hang-up round at its end. The call menu is in the header there. */
+/* A phone in full screen (5b/5d, S9): one bar with the hang-up round at its
+   end, the call menu in the header. As wide as its buttons, centred — not
+   across the whole width with the buttons pushed apart (Frank, 3 Dec: closer
+   together, room left and right). */
 .toolbar[data-compact] {
-  inline-size: 100%;
+  inline-size: max-content;
+  max-inline-size: 100%;
+  margin-inline: auto;
   box-sizing: border-box;
 }
 
 .toolbar[data-compact] .bar {
-  flex: 1;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 4px;
   block-size: 72px;
   padding: 8px 8px 8px 12px;
   border-radius: 36px;
@@ -422,7 +437,7 @@ Please see LICENSE in the repository root for full details.
   max-block-size: max(
     0px,
     calc(
-      100dvh - var(--oriso-menu-anchor-bottom, 80px) -
+      var(--oriso-visible-h, 100dvh) - var(--oriso-menu-anchor-bottom, 80px) -
         var(--oriso-footer-h, 0px) - 16px
     )
   );
@@ -439,7 +454,10 @@ Please see LICENSE in the repository root for full details.
     z-index: 40;
     max-block-size: max(
       0px,
-      calc(100dvh - var(--oriso-menu-anchor-bottom, 80px) - 16px)
+      calc(
+        var(--oriso-visible-h, 100dvh) - var(--oriso-menu-anchor-bottom, 80px) -
+          16px
+      )
     );
   }
 }
@@ -486,11 +504,33 @@ Please see LICENSE in the repository root for full details.
   color: var(--cpd-color-icon-primary);
 }
 
+/*
+ * Standard contrast keeps the call's soft depth: the bar floats on a
+ * shadow, as the app's own floating bars do, and the ⋮ has a quiet ring.
+ * The hard outlines are the medium and high contrast look only — drawn
+ * always, the standard call read as high contrast (Frank, 3 Dec).
+ */
 [data-oriso-follow-host] .bar {
-  box-shadow: inset 0 0 0 1px var(--cpd-color-border-interactive-secondary);
+  box-shadow:
+    0 4px 8px 3px rgb(0 0 0 / 12%),
+    0 1px 3px rgb(0 0 0 / 20%);
+}
+
+/* On a dark canvas a shadow does not show: the bar is a surface above it. */
+:global(.cpd-theme-dark) [data-oriso-follow-host] .bar {
+  background: var(--cpd-color-bg-subtle-secondary);
 }
 
 [data-oriso-follow-host] .mobileTrigger {
+  border-color: var(--cpd-color-border-interactive-secondary);
+}
+
+body[data-oriso-contrast-level] [data-oriso-follow-host] .bar {
+  background: var(--cpd-color-bg-canvas-default);
+  box-shadow: inset 0 0 0 1px var(--cpd-color-border-interactive-secondary);
+}
+
+body[data-oriso-contrast-level] [data-oriso-follow-host] .mobileTrigger {
   border-color: var(--cpd-color-border-interactive-primary);
 }
 
@@ -547,6 +587,15 @@ Please see LICENSE in the repository root for full details.
 [data-oriso-follow-host] .menu {
   background: var(--cpd-color-bg-canvas-default);
   color: var(--cpd-color-text-primary);
+  box-shadow: 0 14px 32px rgb(0 0 0 / 20%);
+}
+
+:global(.cpd-theme-dark) [data-oriso-follow-host] .menu {
+  background: var(--cpd-color-bg-subtle-secondary);
+}
+
+body[data-oriso-contrast-level] [data-oriso-follow-host] .menu {
+  background: var(--cpd-color-bg-canvas-default);
   box-shadow:
     inset 0 0 0 1px var(--cpd-color-border-interactive-primary),
     0 14px 32px rgb(0 0 0 / 20%);

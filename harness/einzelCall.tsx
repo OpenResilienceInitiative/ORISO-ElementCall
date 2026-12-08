@@ -44,6 +44,17 @@ Please see LICENSE in the repository root for full details.
  *                                 (ORISO-Frontend#1134). Left out, the page
  *                                 keeps its older fixed look
  *   ?contrast=medium|high         the person's contrast level with ?scheme
+ *   ?alone=1                      only me, waiting for the other person (#210):
+ *                                 the whole circle and the waiting line
+ *   ?arrive=<ms>                  with ?alone=1, the other person arrives
+ *                                 after that long and the circle splits
+ *   ?waited=<s>                   with ?alone=1, how long I have waited already
+ *                                 ("seit 2:05" in the waiting line); with
+ *                                 ?call=video my own picture is the stage
+ *   ?remoteCamera=phone|laptop    with ?call=video, the other person's camera
+ *                                 is on: an upright phone (9:16), shown whole
+ *                                 in the landscape stage, or a laptop (16:9),
+ *                                 which fills it (`videoFit.ts`)
  *   ?mobile=1                     the phone's full screen (S9, 5d): compact
  *                                 header with ⋮, short bar; on the video stage
  *                                 my own picture is a circle at the bottom left
@@ -57,6 +68,8 @@ import {
   useState,
 } from "react";
 import useMeasure from "react-use-measure";
+import { Track } from "livekit-client";
+import { type TrackReference } from "@livekit/components-core";
 import { createRoot } from "react-dom/client";
 import { BehaviorSubject } from "rxjs";
 import { animated } from "@react-spring/web";
@@ -71,13 +84,18 @@ import i18n from "i18next";
 import { initReactI18next, useTranslation } from "react-i18next";
 
 import { Grid, type TileProps } from "../src/grid/Grid";
-import { makeEinzelgespraechLayout } from "../src/grid/EinzelgespraechLayout";
+import { makeEinzelgespraechLayouts } from "../src/grid/EinzelgespraechLayout";
+import { OrisoWaitingContext } from "../src/oriso/waitingAlone";
 import {
   defaultPipAlignment,
   defaultSpotlightAlignment,
 } from "../src/grid/CallLayout";
-import { type OneOnOneLayout } from "../src/state/layout-types";
+import {
+  type GridLayout,
+  type OneOnOneLayout,
+} from "../src/state/layout-types";
 import { MediaView } from "../src/tile/MediaView";
+import { videoNotesWidth } from "../src/oriso/videoNotesWidth";
 import { EncryptionStatus } from "../src/state/MediaViewModel";
 import {
   OrisoShapeStore,
@@ -110,6 +128,7 @@ import "../src/index.css";
 import { getUrlParams } from "../src/UrlParams";
 import { applyBrandTheme } from "../src/oriso/theme/applyBrandTheme";
 import { type LegibilityReport, legibility } from "../src/oriso/legibleText";
+import { followVisibleFrame } from "../src/oriso/visibleFrame";
 
 // German, as the call runs for ORISO's people; English where a key is missing.
 void i18n.use(initReactI18next).init({
@@ -150,6 +169,12 @@ const invite = params.get("invite") === "1";
 const names = params.get("names");
 const noArtwork = params.get("artwork") === "none";
 const mobile = params.get("mobile") === "1";
+const remoteCamera = params.get("remoteCamera");
+const startsAlone = params.get("alone") === "1";
+const arriveAfter = params.get("arrive");
+// #210: how long I have been waiting alone already, in seconds.
+const waitedFor = Number(params.get("waited") ?? "0");
+const waitingSince = Date.now() - waitedFor * 1000;
 
 /*
  * ORISO-Frontend#1134: with `?scheme=` the page follows the person's scheme
@@ -232,19 +257,116 @@ function resolved(id: string): { name: string; identity: OrisoIdentity } {
 const seat = (
   id: string,
   talking: boolean,
+  micOff = false,
 ): {
   id: string;
-  media$: BehaviorSubject<{ id: string; speaking$: BehaviorSubject<boolean> }>;
+  media$: BehaviorSubject<{
+    id: string;
+    speaking$: BehaviorSubject<boolean>;
+    audioEnabled$: BehaviorSubject<boolean>;
+  }>;
 } => ({
   id,
-  media$: new BehaviorSubject({ id, speaking$: new BehaviorSubject(talking) }),
+  media$: new BehaviorSubject({
+    id,
+    speaking$: new BehaviorSubject(talking),
+    audioEnabled$: new BehaviorSubject(!micOff),
+  }),
 });
 
 const model = {
   type: "one-on-one",
-  remote: seat("remote", speaking === "first"),
-  local: seat("local", speaking === "second"),
+  remote: seat("remote", speaking === "first", muted === "first"),
+  local: seat("local", speaking === "second", muted === "second"),
 } as unknown as OneOnOneLayout;
+/** #210: the same me, before the other person is there. */
+const aloneModel = {
+  type: "grid",
+  grid: [model.local],
+  setVisibleTiles: () => {},
+} as unknown as GridLayout;
+
+/*
+ * The other person's camera, for `?remoteCamera=`: a painted picture, upright
+ * like a phone held in the hand or wide like a laptop's, so the stage can be
+ * seen with a real picture shape. Same minimal track reference as
+ * `pointer.tsx`.
+ */
+function cameraStream(width: number, height: number): MediaStream {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+  const paint = (): void => {
+    ctx.fillStyle = "#c9c2b8";
+    ctx.fillRect(0, 0, width, height);
+    const unit = Math.min(width, height);
+    const cx = width / 2;
+    const cy = height * 0.42;
+    ctx.fillStyle = "#3d5a73";
+    ctx.beginPath();
+    ctx.ellipse(cx, height, unit * 0.45, unit * 0.38, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#d9a27e";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, unit * 0.17, unit * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#2d2c28";
+    ctx.font = `600 ${Math.round(unit * 0.05)}px Inter, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText(`Kamera ${width}×${height}`, cx, height * 0.08);
+    requestAnimationFrame(paint);
+  };
+  requestAnimationFrame(paint);
+  return canvas.captureStream(15);
+}
+
+function cameraRef(width: number, height: number): TrackReference {
+  const stream = cameraStream(width, height);
+  const source = Track.Source.Camera;
+  const track = {
+    kind: "video",
+    source,
+    attach(el: HTMLMediaElement): HTMLMediaElement {
+      el.srcObject = stream;
+      void el.play().catch(() => {});
+      return el;
+    },
+    detach(el: HTMLMediaElement): HTMLMediaElement {
+      el.srcObject = null;
+      return el;
+    },
+  };
+  const publication = {
+    trackSid: "TR_camera",
+    source,
+    kind: "video",
+    isMuted: false,
+    isSubscribed: true,
+    track,
+    dimensions: { width, height },
+  };
+  const participant = {
+    sid: "PA_remote",
+    identity: "remote",
+    isLocal: false,
+    on(): unknown {
+      return participant;
+    },
+    off(): unknown {
+      return participant;
+    },
+    getTrackPublication: (): unknown => publication,
+  };
+  return { participant, publication, source } as unknown as TrackReference;
+}
+
+const remoteCameraRef =
+  videoStage && remoteCamera === "phone"
+    ? cameraRef(720, 1280)
+    : videoStage && remoteCamera === "laptop"
+      ? cameraRef(1280, 720)
+      : undefined;
 
 function Tile({
   ref,
@@ -265,11 +387,11 @@ function Tile({
       style={style}
       targetWidth={targetWidth}
       targetHeight={targetHeight}
-      video={undefined}
+      video={tile.id === "remote" ? remoteCameraRef : undefined}
       videoFit="cover"
       mirror={false}
       userId={`@${tile.id}:oriso.test`}
-      videoEnabled={false}
+      videoEnabled={tile.id === "remote" && remoteCameraRef !== undefined}
       unencryptedWarning={false}
       encryptionStatus={EncryptionStatus.Okay}
       nameTagLeadingIcon={
@@ -400,11 +522,26 @@ const speaker =
 
 /** ORISO-Frontend's share button (`.element-call-share`): 32px, 2px in. */
 function HostShareButton(): React.ReactNode {
-  return (
-    <span
-      aria-hidden="true"
-      data-testid="host-share-button"
-      style={{
+  // As ORISO-Frontend `.element-call-share`: on a phone right of the ⋮, in the
+  // header's 44px slot, drawn in "difference" so it reads on either tone.
+  const style: React.CSSProperties = mobile
+    ? {
+        position: "absolute",
+        top: 12,
+        right: chrome === "call" ? 16 + 44 + 8 : 16 + 96,
+        width: 44,
+        height: 44,
+        boxSizing: "border-box",
+        borderRadius: "50%",
+        border: `1px solid rgb(255 255 255 / ${hostContrastLevel === "standard" ? 25 : 45}%)`,
+        color: "#fff",
+        mixBlendMode: "difference",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 100,
+      }
+    : {
         position: "absolute",
         top: 2,
         left: 2,
@@ -413,8 +550,15 @@ function HostShareButton(): React.ReactNode {
         borderRadius: "50%",
         background: "rgb(0 0 0 / 60%)",
         zIndex: 100,
-      }}
-    />
+      };
+  return (
+    <span aria-hidden="true" data-testid="host-share-button" style={style}>
+      {mobile && (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M18 16.1c-.8 0-1.4.3-2 .8l-7.1-4.2c.1-.2.1-.5.1-.7s0-.5-.1-.7L16 7.2c.5.5 1.2.8 2 .8 1.7 0 3-1.3 3-3s-1.3-3-3-3-3 1.3-3 3c0 .2 0 .5.1.7L8 9.8C7.5 9.3 6.8 9 6 9c-1.7 0-3 1.3-3 3s1.3 3 3 3c.8 0 1.5-.3 2-.8l7.1 4.2c-.1.2-.1.4-.1.6 0 1.6 1.3 2.9 2.9 2.9s2.9-1.3 2.9-2.9-1.2-2.9-2.8-2.9z" />
+        </svg>
+      )}
+    </span>
   );
 }
 
@@ -477,7 +621,7 @@ function useHarnessTitle(): string {
     : t("oriso.view_one_on_one");
 }
 
-function Header(): React.ReactNode {
+function Header({ alone }: { alone: boolean }): React.ReactNode {
   const title = useHarnessTitle();
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -499,7 +643,8 @@ function Header(): React.ReactNode {
       title={title}
       encrypted
       meta={
-        videoStage && !mobile ? undefined : (
+        // #210: as InCallView, no duration while I wait for the other one.
+        (videoStage && !mobile) || alone ? undefined : (
           <span>{formatCallDuration(now - startedAt + 724_000)}</span>
         )
       }
@@ -532,11 +677,12 @@ function Header(): React.ReactNode {
         )
       }
       onWindow={chrome === "call" ? (): void => {} : null}
-      hostShare={hostShare}
+      hostShare={hostShare ? (mobile ? "header" : "corner") : null}
       fullscreen={false}
       // R27: condensed in the middle of a desktop header, the 1:1 included.
+      // #210: nobody to name while I wait alone.
       speaker={
-        mobile ? undefined : (
+        mobile || alone ? undefined : (
           <WaveBand
             variant="header"
             tone={hostScheme ?? (video ? "dark" : "light")}
@@ -548,8 +694,25 @@ function Header(): React.ReactNode {
   );
 }
 
+/*
+ * The height the call really has, as main.tsx keeps it (#208): the frame's
+ * visible part when a host (an iPhone's 100vh frame) cuts it, else the window.
+ */
+function useViewHeight(): number {
+  const [visible, setVisible] = useState<number | null>(null);
+  const [inner, setInner] = useState(window.innerHeight);
+  useEffect(() => followVisibleFrame(window, setVisible), []);
+  useEffect(() => {
+    const onResize = (): void => setInner(window.innerHeight);
+    window.addEventListener("resize", onResize);
+    return (): void => window.removeEventListener("resize", onResize);
+  }, []);
+  return visible ?? inner;
+}
+
 function Call(): React.ReactNode {
   const shapes = useMemo(() => new OrisoShapeStore(), []);
+  const viewHeight = useViewHeight();
   const [notesOpen, setNotesOpen] = useState(notesParam !== null);
   const docked = notesOpen && notesLayout === "docked";
   const compact = window.innerWidth <= 400;
@@ -558,10 +721,14 @@ function Call(): React.ReactNode {
   // card's width, or the in-view card's height plus 12px of air.
   const width =
     window.innerWidth -
-    (docked ? (videoStage ? 312 + 16 : 352 + 32) : 0) -
+    (docked
+      ? videoStage
+        ? videoNotesWidth(window.innerWidth) + 16
+        : 352 + 32
+      : 0) -
     (videoStage ? 2 * (mobile ? 12 : 20) : 0);
   const height =
-    window.innerHeight -
+    viewHeight -
     FOOTER_BLOCK -
     HEADER_BLOCK -
     (notesOpen && !docked && notesBounds.height > 0
@@ -583,10 +750,21 @@ function Call(): React.ReactNode {
         videoStage ? { inline: "start", block: "end" } : defaultPipAlignment,
       ),
     };
-    return videoStage
-      ? makeOneOnOneLayout({ ...inputs, fillStage: true })
-      : makeEinzelgespraechLayout(inputs);
+    const einzel = makeEinzelgespraechLayouts(inputs);
+    return {
+      pair: videoStage
+        ? makeOneOnOneLayout({ ...inputs, fillStage: true })
+        : einzel.pair,
+      alone: einzel.alone,
+    };
   }, [bounds$]);
+  // #210: alone until the other person arrives (?alone=1&arrive=<ms>).
+  const [alone, setAlone] = useState(startsAlone);
+  useEffect(() => {
+    if (!startsAlone || arriveAfter === null) return;
+    const timer = setTimeout(() => setAlone(false), Number(arriveAfter));
+    return (): void => clearTimeout(timer);
+  }, []);
   const stage = useMemo(
     () => ({
       identities: new Map(),
@@ -594,8 +772,18 @@ function Call(): React.ReactNode {
       enabled: true,
       audioOnly: callKind === "audio",
       rectangular: videoStage,
+      // #210: alone with my camera on, my picture is the stage.
+      ownFull: videoStage && alone,
     }),
-    [],
+    [alone],
+  );
+  const waitingContext = useMemo(
+    () => ({
+      video: videoStage,
+      since: alone ? waitingSince : null,
+      inviteRequest,
+    }),
+    [alone],
   );
   const gutter = videoStage ? (mobile ? 12 : 20) : 0;
   return (
@@ -612,8 +800,8 @@ function Call(): React.ReactNode {
               "--oriso-footer-h": `${FOOTER_BLOCK}px`,
               ...(videoStage && {
                 "--oriso-stage-gutter": `${gutter}px`,
-                "--oriso-video-notes-width": "312px",
-                "--oriso-video-notes-inset": `${312 + 16}px`,
+                "--oriso-video-notes-width": `${videoNotesWidth(window.innerWidth)}px`,
+                "--oriso-video-notes-inset": `${videoNotesWidth(window.innerWidth) + 16}px`,
               }),
             } as CSSProperties
           }
@@ -621,17 +809,19 @@ function Call(): React.ReactNode {
           {chrome === "host" && <HostCornerButtons />}
           {hostShare && <HostShareButton />}
           {/* #2233 (D2): no atmosphere for two people. */}
-          {(showHeader || mobile) && <Header />}
-          <Grid
-            className={styles.scrollingGrid}
-            style={{
-              marginBlockEnd:
-                window.innerHeight - FOOTER_BLOCK - HEADER_BLOCK - height,
-            }}
-            model={model}
-            Layout={layout.scrolling}
-            Tile={Tile as never}
-          />
+          {(showHeader || mobile) && <Header alone={alone} />}
+          <OrisoWaitingContext value={waitingContext}>
+            <Grid
+              className={styles.scrollingGrid}
+              style={{
+                marginBlockEnd:
+                  viewHeight - FOOTER_BLOCK - HEADER_BLOCK - height,
+              }}
+              model={alone ? aloneModel : model}
+              Layout={alone ? layout.alone.scrolling : layout.pair.scrolling}
+              Tile={Tile as never}
+            />
+          </OrisoWaitingContext>
           <div className={classNames(styles.footer, styles.orisoFooter)}>
             <Footer
               notesOpen={notesOpen}
@@ -680,7 +870,7 @@ createRoot(document.getElementById("root")!).render(
         data-oriso-follow-host={
           (hostScheme === null ? video : followsHost) || undefined
         }
-        style={{ height: "100vh" }}
+        style={{ height: "100%" }}
       >
         <Call />
         {shareFailed !== null && (

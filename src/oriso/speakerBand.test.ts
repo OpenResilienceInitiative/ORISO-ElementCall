@@ -35,11 +35,10 @@ const ALL_VIEWS: StageView[] = [
 ];
 
 describe("where the speaker band goes (R27)", () => {
-  it("sits under the phone's header in every view, the 1:1 included", () => {
+  it("is not drawn on a phone in full screen, in any view (Frank, 3 Dec)", () => {
+    // The stage says who speaks; the band took a third of a small screen.
     for (const view of ALL_VIEWS)
-      expect(speakerBandPlace({ ...desktop, mobile: true, view })).toBe(
-        "phone",
-      );
+      expect(speakerBandPlace({ ...desktop, mobile: true, view })).toBeNull();
   });
 
   it("sits in the desktop header, condensed, in every view but a Kreis that names the speaker", () => {
@@ -54,18 +53,6 @@ describe("where the speaker band goes (R27)", () => {
     expect(
       speakerBandPlace({ ...desktop, view: "kreis", kreisNamesSpeaker: false }),
     ).toBe("header");
-  });
-
-  it("keeps the band on a phone's Kreis even when the centre names the speaker", () => {
-    // 5b: the phone's band is part of its header, the same in every view.
-    expect(
-      speakerBandPlace({
-        ...desktop,
-        mobile: true,
-        view: "kreis",
-        kreisNamesSpeaker: true,
-      }),
-    ).toBe("phone");
   });
 
   it("is in the minimised call (pip), where there is no header", () => {
@@ -88,6 +75,25 @@ describe("where the speaker band goes (R27)", () => {
       speakerBandPlace({ ...desktop, enabled: false, pip: true }),
     ).toBeNull();
     expect(speakerBandPlace({ ...desktop, headerShown: false })).toBeNull();
+  });
+
+  it("is not drawn while I wait alone, on any screen (#210)", () => {
+    // It could only ever name me: "Beratung spricht" to the counsellor
+    // waiting for the guest.
+    for (const place of [
+      { ...desktop, view: "einzelgespraech" as const },
+      { ...desktop, mobile: true, view: "einzelgespraech" as const },
+      { ...desktop, pip: true },
+    ])
+      expect(speakerBandPlace({ ...place, alone: true })).toBeNull();
+    // And it is back once somebody else is there.
+    expect(
+      speakerBandPlace({
+        ...desktop,
+        view: "einzelgespraech",
+        alone: false,
+      }),
+    ).toBe("header");
   });
 });
 
