@@ -32,6 +32,11 @@ import {
   switchMap,
   tap,
   timer,
+  connect,
+  debounceTime,
+  merge,
+  skip,
+  take,
 } from "rxjs";
 import { type Logger } from "matrix-js-sdk/lib/logger";
 import { deepCompare } from "matrix-js-sdk/lib/utils";
@@ -69,6 +74,9 @@ import { type LocalMediaEncryptionState } from "../../../e2ee/matrixKeyProvider.
 import { and$ } from "../../../utils/observable.ts";
 
 const MEDIA_ENCRYPTION_WAIT_MS = 15_000;
+
+/** How long the camera must be left alone before a toggle updates the call intent. */
+const CAMERA_TOGGLE_QUIET_MS = 1000;
 
 export enum TransportState {
   /** Not even a transport is available to the LocalMembership */
@@ -627,9 +635,23 @@ export const createLocalMembership$ = ({
       }
     });
 
+  // The camera state for the call intent. The first value counts at once; a
+  // burst of camera toggles after that comes out as one change, once the
+  // camera has been left alone for a second, instead of one membership state
+  // event per click (#225).
+  const videoEnabledForIntent$ = muteStates.video.enabled$.pipe(
+    distinctUntilChanged(),
+    connect((enabled$) =>
+      merge(
+        enabled$.pipe(take(1)),
+        enabled$.pipe(skip(1), debounceTime(CAMERA_TOGGLE_QUIET_MS)),
+      ),
+    ),
+  );
+
   const callIntent$ = scope.behavior(
     combineLatest([
-      muteStates.video.enabled$,
+      videoEnabledForIntent$,
       homeserverConnected.combined$,
       ownMembershipPresent$,
     ]).pipe(
