@@ -61,6 +61,11 @@ import {
   type EmphasisMemory,
   speakerEmphasis$,
 } from "../oriso/useOrisoEmphasis";
+import {
+  emphasisLevel$,
+  pageVisible$,
+  paramsForLevel,
+} from "../oriso/emphasisLoad";
 import { shownNameOnStage, useOrisoStage } from "../oriso/useOrisoIdentities";
 import { trioShapes } from "../oriso/trio";
 import { useMediaQuery } from "../useMediaQuery";
@@ -441,21 +446,34 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       [pinned],
     );
     const emphasisStore = use(OrisoShapesContext).emphasis;
+    /*
+     * As much emphasis as this device can afford (`emphasisLoad.ts`): none
+     * at all while nobody can see the page, and simpler, down to the
+     * outline alone, when the page keeps blocking.
+     */
+    const level = useObservableEagerState(useInitial(() => emphasisLevel$()));
+    const visible = useObservableEagerState(useInitial(() => pageVisible$()));
+    const emphasisParams = useMemo(
+      () => paramsForLevel(level, EMPHASIS_DEFAULTS),
+      [level],
+    );
     const [stress, setStress] = useState<Stress>(NO_STRESS);
     /** The Kreis's growth cap, read when publishing (see `kreis` below). */
     const growCap = useRef(1);
     const emphasisMemory = useRef<EmphasisMemory>({ state: INITIAL_EMPHASIS });
     const lastFrame = useRef<EmphasisFrame | null>(null);
+    const growFactor = useRef(emphasisParams.growFactor);
+    growFactor.current = emphasisParams.growFactor;
     const publishForms = useCallback(
-      (frame: EmphasisFrame): void => {
-        const grow = Math.min(EMPHASIS_DEFAULTS.growFactor, growCap.current);
+      (frame: EmphasisFrame, instant = false): void => {
+        const grow = Math.min(growFactor.current, growCap.current);
         emphasisStore.publish(
           new Map(
             [...frame.people].map(([id, e]) => [
               id,
               {
                 scale: Number((1 + (grow - 1) * e.level).toFixed(4)),
-                durationMs: e.durationMs,
+                durationMs: instant ? 0 : e.durationMs,
               },
             ]),
           ),
@@ -471,19 +489,27 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
     const viewNow = useRef(view);
     viewNow.current = view;
     const stressNow = useRef(stress);
+    /** Back from hidden: the first frame jumps rather than animating. */
+    const resumed = useRef(false);
     useEffect(() => {
+      if (!visible) {
+        resumed.current = true;
+        return;
+      }
       const sub = speakerEmphasis$(speaking$, pinned$, {
+        params: emphasisParams,
         memory: emphasisMemory.current,
       }).subscribe((frame) => {
         lastFrame.current = frame;
-        publishForms(frame);
+        publishForms(frame, resumed.current);
+        resumed.current = false;
         const next = stressOf(frame);
         if (sameStressFor(viewNow.current, stressNow.current, next)) return;
         stressNow.current = next;
         setStress(next);
       });
       return (): void => sub.unsubscribe();
-    }, [speaking$, pinned$, publishForms]);
+    }, [speaking$, pinned$, publishForms, emphasisParams, visible]);
     // A view that reads the other half starts from the latest frame.
     useEffect(() => {
       if (!lastFrame.current) return;

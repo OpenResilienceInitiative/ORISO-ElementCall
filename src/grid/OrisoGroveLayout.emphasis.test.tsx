@@ -27,12 +27,14 @@ Please see LICENSE in the repository root for full details.
  *   Hain,  6 people: 89 renders,  89 packs, 536 slot changes a minute
  */
 import { act, render } from "@testing-library/react";
-import { BehaviorSubject } from "rxjs";
+import { BehaviorSubject, type Observable } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ReactNode, useEffect } from "react";
 
 import type * as KreisModule from "../oriso/kreis";
 import type * as LayoutModule from "../oriso/layout";
+import type * as EmphasisLoadModule from "../oriso/emphasisLoad";
+import { type EmphasisLevel } from "../oriso/emphasisLoad";
 
 const counts = { renders: 0, plans: 0, packs: 0 };
 
@@ -70,6 +72,20 @@ vi.mock("../oriso/layout", async (original) => {
   };
 });
 
+/** The device's load, as the test decides it (`emphasisLoad.ts`). */
+const load = {
+  level$: new BehaviorSubject<EmphasisLevel>("full"),
+  visible$: new BehaviorSubject(true),
+};
+vi.mock("../oriso/emphasisLoad", async (original) => {
+  const real = await original<typeof EmphasisLoadModule>();
+  return {
+    ...real,
+    emphasisLevel$: (): Observable<EmphasisLevel> => load.level$,
+    pageVisible$: (): Observable<boolean> => load.visible$,
+  };
+});
+
 const { makeOrisoGroveLayout } = await import("./OrisoGroveLayout");
 const { OrisoViewContext } = await import("../oriso/useOrisoView");
 const { OrisoShapeStore, OrisoShapesContext } =
@@ -79,6 +95,8 @@ const { conversationScript, scriptIds } =
 const { EMPHASIS_DEFAULTS } = await import("../oriso/speakerEmphasis");
 
 beforeEach(() => {
+  load.level$.next("full");
+  load.visible$.next(true);
   vi.useFakeTimers({
     toFake: [
       "setTimeout",
@@ -278,5 +296,61 @@ describe("the forms' own size", () => {
     });
     expect(s.store.get("p1")?.scale).toBe(1);
     expect(counts.packs).toBe(1);
+  });
+});
+
+describe("under load (emphasisLoad)", () => {
+  const speak = (s: Stage, id: string, ms: number): void => {
+    act(() => {
+      s.speaking.get(id)!.next(true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  };
+
+  it("does nothing while the page is hidden", () => {
+    const s = stage("kreis", 4);
+    act(() => load.visible$.next(false));
+    const before = s.store.get("p1");
+    speak(s, "p1", 3000);
+    // Not a single new frame: the entry is the one from before hiding.
+    expect(s.store.get("p1")).toBe(before);
+    expect(before?.scale ?? 1).toBe(1);
+  });
+
+  it("jumps to where the conversation is when the page shows again", () => {
+    const s = stage("kreis", 4);
+    speak(s, "p1", 3000);
+    expect(s.store.get("p1")).toMatchObject({
+      scale: EMPHASIS_DEFAULTS.growFactor,
+      durationMs: EMPHASIS_DEFAULTS.growMs,
+    });
+    act(() => load.visible$.next(false));
+    act(() => {
+      s.speaking.get("p1")!.next(false);
+    });
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
+    act(() => load.visible$.next(true));
+    // The first frame after showing again is drawn at once, not animated.
+    expect(s.store.get("p1")?.durationMs).toBe(0);
+  });
+
+  it("shows only the outline at the lowest level, without re-planning", () => {
+    const s = stage("kreis", 4);
+    act(() => load.level$.next("outline"));
+    speak(s, "p1", 3000);
+    expect(s.store.get("p1")?.scale).toBe(1);
+    expect(counts.plans).toBe(0);
+  });
+
+  it("lets a grown form settle back when the level drops mid-turn", () => {
+    const s = stage("kreis", 4);
+    speak(s, "p1", 3000);
+    expect(s.store.get("p1")?.scale).toBe(EMPHASIS_DEFAULTS.growFactor);
+    act(() => load.level$.next("outline"));
+    expect(s.store.get("p1")?.scale).toBe(1);
   });
 });
