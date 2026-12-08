@@ -41,7 +41,7 @@ const barButtons = (): string[] =>
 describe("the ORISO control bar", () => {
   // Upstream element-hq/element-call#4013: while the mute handler runs, a
   // second click must not reach it.
-  it("holds the microphone and camera buttons while they switch", () => {
+  it("announces busy microphone and camera buttons but keeps them usable", () => {
     const onToggleAudio = vi.fn();
     const onToggleVideo = vi.fn();
     render(
@@ -57,13 +57,15 @@ describe("the ORISO control bar", () => {
     const mic = screen.getByTestId("incall_mute");
     const camera = screen.getByTestId("incall_videomute");
     for (const button of [mic, camera]) {
-      expect(button).toBeDisabled();
+      // Enabled, so a keyboard user keeps focus; a second click is queued by
+      // MuteStates and undoes the first.
+      expect(button).toBeEnabled();
       expect(button).toHaveAttribute("aria-busy", "true");
     }
     fireEvent.click(mic);
     fireEvent.click(camera);
-    expect(onToggleAudio).not.toHaveBeenCalled();
-    expect(onToggleVideo).not.toHaveBeenCalled();
+    expect(onToggleAudio).toHaveBeenCalledOnce();
+    expect(onToggleVideo).toHaveBeenCalledOnce();
   });
 
   it("does not mark idle microphone and camera buttons busy", () => {

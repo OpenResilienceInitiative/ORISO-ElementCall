@@ -120,7 +120,7 @@ describe("MuteState", () => {
 
 // Ported from upstream element-hq/element-call#4013 (4606373e)
 describe("MuteState syncing", () => {
-  test("should ignore toggle while syncing but still process set requests", async () => {
+  test("a second toggle while syncing undoes the first once the handler returns", async () => {
     const deviceStub = {
       available$: constant(
         new Map<string, DeviceLabel>([
@@ -170,13 +170,13 @@ describe("MuteState syncing", () => {
     expect(handler).toHaveBeenNthCalledWith(1, true);
     expect(muteState.syncing$.value).toBe(true);
 
-    // Toggle requests are ignored while syncing.
-    toggle!();
-    await flushPromises();
-    expect(handler).toHaveBeenCalledTimes(1);
+    // Push-to-talk and the host's DeviceMute use set, which stays available.
+    expect(setEnabled).not.toBeNull();
 
-    // setEnabled still updates latest desired state while syncing (push-to-talk).
-    setEnabled!(false);
+    // A second click while the first is still running is queued: it flips
+    // the desired state back to off (it is not computed from the device's
+    // stale state), and the handler is not called twice at once.
+    toggle!();
     await flushPromises();
     expect(handler).toHaveBeenCalledTimes(1);
 

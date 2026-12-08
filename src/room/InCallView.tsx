@@ -1532,7 +1532,8 @@ export const InCallView: FC<InCallViewProps> = ({
       disableTooltip={isPopupMode}
       onClick={toggleAudio ?? undefined}
       onTouchEnd={onControlsTouchEnd}
-      disabled={toggleAudio === null || mediaError !== null || audioSyncing}
+      disabled={toggleAudio === null || mediaError !== null}
+      aria-busy={audioSyncing || undefined}
       data-testid="incall_mute"
     />,
     <VideoButton
@@ -1541,7 +1542,8 @@ export const InCallView: FC<InCallViewProps> = ({
       disableTooltip={isPopupMode}
       onClick={toggleVideo ?? undefined}
       onTouchEnd={onControlsTouchEnd}
-      disabled={toggleVideo === null || mediaError !== null || videoSyncing}
+      disabled={toggleVideo === null || mediaError !== null}
+      aria-busy={videoSyncing || undefined}
       data-testid="incall_videomute"
     />,
   );

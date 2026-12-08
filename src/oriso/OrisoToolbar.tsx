@@ -690,8 +690,9 @@ interface ToolbarButtonProps {
   state: "off" | "live" | "raised" | "open";
   onClick: (() => void) | null;
   /**
-   * Waiting for the last click to take effect: disabled, so that a quick
-   * second click cannot leave the button and the track apart.
+   * Waiting for the last click to take effect. Announced to assistive
+   * technology only: the button stays enabled (and keeps focus), because a
+   * second click is queued and undoes the first.
    */
   busy?: boolean;
   pressed?: boolean;
@@ -726,7 +727,7 @@ const ToolbarButton: FC<ToolbarButtonProps> = ({
     aria-expanded={expanded}
     aria-controls={expanded ? controls : undefined}
     aria-busy={busy || undefined}
-    disabled={onClick === null || busy}
+    disabled={onClick === null}
     onClick={onClick ?? undefined}
     onTouchEnd={onTouchEnd}
     data-testid={testId}

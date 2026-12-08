@@ -119,13 +119,17 @@ export class MuteState<Label, Selected> {
 
           // Assume the default value only once devices are actually connected
           let enabled = enabledByDefault;
+          // What the person last asked for. A toggle flips this, not the
+          // device's current state: while the handler is still switching, a
+          // second click must undo the first, not repeat it.
+          let latestDesired = enabledByDefault;
           const set$ = new Subject<boolean>();
           const toggle$ = new Subject<void>();
           const syncing$ = new BehaviorSubject(false);
-          const desired$ = merge(set$, toggle$.pipe(map(() => !enabled)));
+          const desired$ = merge(set$, toggle$.pipe(map(() => !latestDesired)));
           const enabled$ = new Observable<boolean>((subscriber) => {
             subscriber.next(enabled);
-            let latestDesired = enabledByDefault;
+            latestDesired = enabled;
 
             const sync = async (): Promise<void> => {
               if (enabled === latestDesired) {
@@ -169,13 +173,10 @@ export class MuteState<Label, Selected> {
 
           return {
             set: (enabled: boolean): void => set$.next(enabled),
-            // A toggle while the handler runs would be computed from the state
-            // before it, so it is dropped. A set (push-to-talk, the host's
-            // DeviceMute) still updates the desired state.
-            toggle: (): void => {
-              if (syncing$.value) return;
-              toggle$.next();
-            },
+            // Never dropped: a toggle while the handler runs flips the desired
+            // state, and the sync loop brings the device there once the
+            // running call returns.
+            toggle: (): void => toggle$.next(),
             enabled$,
             syncing$,
           };
