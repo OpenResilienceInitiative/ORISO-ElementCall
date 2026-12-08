@@ -515,6 +515,29 @@ describe("Start connection states", () => {
     // The room is disposed after it stopped, which ends its E2EE worker.
     await vi.waitFor(() => expect(fakeLivekitRoom.dispose).toHaveBeenCalled());
   });
+
+  it("does not leave an unhandled rejection when disposing the room throws", async () => {
+    setupTest();
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      fakeLivekitRoom.dispose.mockImplementation(() => {
+        throw new TypeError("room.dispose is not a function");
+      });
+      const connection = setupRemoteConnection();
+      await connection.start();
+
+      testScope.end();
+      await vi.waitFor(() =>
+        expect(fakeLivekitRoom.dispose).toHaveBeenCalled(),
+      );
+      // Give a rejected promise the turn it needs to be reported.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
+  });
 });
 
 describe("remote participants", () => {

@@ -297,13 +297,11 @@ export class Connection {
         )
         // The scope is over, so the room is never connected again. Disposing
         // it ends its E2EE worker, which otherwise keeps every participant's
-        // media keys alive after the call (livekit-client >= 2.24).
-        .finally(async () =>
-          room
-            .dispose()
-            .catch((e: unknown) =>
-              this.logger.warn("Failed to dispose the LiveKit room", e),
-            ),
+        // media keys alive after the call (livekit-client >= 2.24). Inside
+        // `then`, a synchronous throw from dispose() is caught below too.
+        .then(async () => room.dispose())
+        .catch((e: unknown) =>
+          this.logger.warn("Failed to dispose the LiveKit room", e),
         );
     });
   }
