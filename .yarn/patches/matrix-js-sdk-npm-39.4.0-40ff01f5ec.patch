@@ -45,6 +45,70 @@ index 7acfaffedb35d4208577427665452f9a925db9b9..77c0eb89ab8ff62894c3e9bcdc1a6c89
      });
    }
  }
+diff --git a/lib/matrixrtc/MembershipManager.js b/lib/matrixrtc/MembershipManager.js
+index 1b9b991ad98b846288ec2cd7433b53170fa1424a..e151f2beb5037a0641ce0342a6e1f543f1f38039 100644
+--- a/lib/matrixrtc/MembershipManager.js
++++ b/lib/matrixrtc/MembershipManager.js
+@@ -245,8 +245,11 @@ export class MembershipManager extends TypedEventEmitter {
+         return; // No-op
+       }
+       _this.callIntent = callIntent;
+-      // Kick off a new membership event as a result.
+-      yield _this.sendJoinEvent();
++      // ORISO patch: let the scheduler loop send the new intent. Sending it
++      // here, outside the loop, could cross a re-join and leave the queue with
++      // only a delayed-event restart, which reads as status "Unknown" forever.
++      // A join that is still in progress already sends the new intent.
++      _this.scheduler.resendMembership();
+     })();
+   }
+ 
+@@ -445,7 +448,17 @@ export class MembershipManager extends TypedEventEmitter {
+         if (_this3.state.hasMemberStateEvent) {
+           // This action was scheduled because the previous delayed event was cancelled
+           // due to lack of https://github.com/element-hq/synapse/pull/17810
+-          return createInsertActionUpdate(MembershipActionType.RestartDelayedEvent, _this3.delayedLeaveEventRestartMs);
++          // ORISO patch: keep the membership's expiry updates scheduled too.
++          // Without one, the queue holds only the restart and the status
++          // getter reports "Unknown" although the membership is fine.
++          var restart = createInsertActionUpdate(MembershipActionType.RestartDelayedEvent, _this3.delayedLeaveEventRestartMs);
++          if (!_this3.scheduler.actions.some(a => a.type === MembershipActionType.UpdateExpiry)) {
++            restart.insert.push({
++              ts: _this3.computeNextExpiryActionTs(_this3.state.expireUpdateIterations),
++              type: MembershipActionType.UpdateExpiry
++            });
++          }
++          return restart;
+         } else {
+           // This action was scheduled because we are in the process of joining
+           return createInsertActionUpdate(MembershipActionType.SendJoinEvent);
+diff --git a/lib/matrixrtc/MembershipManagerActionScheduler.js b/lib/matrixrtc/MembershipManagerActionScheduler.js
+index 767f8af9f10e427c90e6aba12e618a93743e52a2..dc6382e58bd86a2b49b0596f7f70c0eef07d5505 100644
+--- a/lib/matrixrtc/MembershipManagerActionScheduler.js
++++ b/lib/matrixrtc/MembershipManagerActionScheduler.js
+@@ -103,6 +103,22 @@ export class ActionScheduler {
+       _this.logger.debug("Leave MembershipManager ActionScheduler loop (no more actions)");
+     })();
+   }
++  /**
++   * ORISO patch: send our membership again from inside the loop (for a new
++   * call intent) by moving the next expiry update to now. Does nothing while
++   * no expiry update is scheduled, i.e. while joining or leaving: those send
++   * the current membership anyway.
++   */
++  resendMembership() {
++    var _this$wakeup0;
++    if (!this._actions.some(a => a.type === MembershipActionType.UpdateExpiry)) return;
++    (_this$wakeup0 = this.wakeup) === null || _this$wakeup0 === void 0 || _this$wakeup0.call(this, {
++      replace: [...this._actions.filter(a => a.type !== MembershipActionType.UpdateExpiry), {
++        ts: Date.now(),
++        type: MembershipActionType.UpdateExpiry
++      }]
++    });
++  }
+   initiateJoin() {
+     var _this$wakeup;
+     (_this$wakeup = this.wakeup) === null || _this$wakeup === void 0 || _this$wakeup.call(this, {
 diff --git a/src/matrixrtc/MatrixRTCSession.ts b/src/matrixrtc/MatrixRTCSession.ts
 index 4e7b2b30067c76182c6d845ef215d6b61ca39d70..b9390e243c5501bd57ec91d1d1e6e81eee3c0e0f 100644
 --- a/src/matrixrtc/MatrixRTCSession.ts
@@ -91,3 +155,86 @@ index 4e7b2b30067c76182c6d845ef215d6b61ca39d70..b9390e243c5501bd57ec91d1d1e6e81e
      }
  
      /**
+diff --git a/src/matrixrtc/MembershipManager.ts b/src/matrixrtc/MembershipManager.ts
+index f31b2647721f587e0e74fe2e5e698951cfc9066c..a5bc9c7d672c103e8cec54383df434cffda4a083 100644
+--- a/src/matrixrtc/MembershipManager.ts
++++ b/src/matrixrtc/MembershipManager.ts
+@@ -35,7 +35,7 @@ import {
+     type SessionConfig,
+     slotDescriptionToId,
+ } from "./MatrixRTCSession.ts";
+-import { ActionScheduler, type ActionUpdate } from "./MembershipManagerActionScheduler.ts";
++import { type Action, ActionScheduler, type ActionUpdate } from "./MembershipManagerActionScheduler.ts";
+ import { TypedEventEmitter } from "../models/typed-event-emitter.ts";
+ import { UnsupportedDelayedEventsEndpointError } from "../errors.ts";
+ import {
+@@ -315,8 +315,11 @@ export class MembershipManager
+             return; // No-op
+         }
+         this.callIntent = callIntent;
+-        // Kick off a new membership event as a result.
+-        await this.sendJoinEvent();
++        // ORISO patch: let the scheduler loop send the new intent. Sending it
++        // here, outside the loop, could cross a re-join and leave the queue with
++        // only a delayed-event restart, which reads as status "Unknown" forever.
++        // A join that is still in progress already sends the new intent.
++        this.scheduler.resendMembership();
+     }
+ 
+     /**
+@@ -506,10 +509,24 @@ export class MembershipManager
+                 if (this.state.hasMemberStateEvent) {
+                     // This action was scheduled because the previous delayed event was cancelled
+                     // due to lack of https://github.com/element-hq/synapse/pull/17810
+-                    return createInsertActionUpdate(
+-                        MembershipActionType.RestartDelayedEvent,
+-                        this.delayedLeaveEventRestartMs,
+-                    );
++                    // ORISO patch: keep the membership's expiry updates scheduled too.
++                    // Without one, the queue holds only the restart and the status
++                    // getter reports "Unknown" although the membership is fine.
++                    const restart: { insert: Action[] } = {
++                        insert: [
++                            {
++                                ts: Date.now() + this.delayedLeaveEventRestartMs,
++                                type: MembershipActionType.RestartDelayedEvent,
++                            },
++                        ],
++                    };
++                    if (!this.scheduler.actions.some((a) => a.type === MembershipActionType.UpdateExpiry)) {
++                        restart.insert.push({
++                            ts: this.computeNextExpiryActionTs(this.state.expireUpdateIterations),
++                            type: MembershipActionType.UpdateExpiry,
++                        });
++                    }
++                    return restart;
+                 } else {
+                     // This action was scheduled because we are in the process of joining
+                     return createInsertActionUpdate(MembershipActionType.SendJoinEvent);
+diff --git a/src/matrixrtc/MembershipManagerActionScheduler.ts b/src/matrixrtc/MembershipManagerActionScheduler.ts
+index 10572dfec995aa7d8a054628426eebc42a4cc5cf..7aacb06d0a507207e969e0ee8dd5832af9b62535 100644
+--- a/src/matrixrtc/MembershipManagerActionScheduler.ts
++++ b/src/matrixrtc/MembershipManagerActionScheduler.ts
+@@ -126,6 +126,22 @@ export class ActionScheduler {
+         this.logger.debug("Leave MembershipManager ActionScheduler loop (no more actions)");
+     }
+ 
++    /**
++     * ORISO patch: send our membership again from inside the loop (for a new
++     * call intent) by moving the next expiry update to now. Does nothing while
++     * no expiry update is scheduled, i.e. while joining or leaving: those send
++     * the current membership anyway.
++     */
++    public resendMembership(): void {
++        if (!this._actions.some((a) => a.type === MembershipActionType.UpdateExpiry)) return;
++        this.wakeup?.({
++            replace: [
++                ...this._actions.filter((a) => a.type !== MembershipActionType.UpdateExpiry),
++                { ts: Date.now(), type: MembershipActionType.UpdateExpiry },
++            ],
++        });
++    }
++
+     public initiateJoin(): void {
+         this.wakeup?.({ replace: [{ ts: Date.now(), type: MembershipActionType.SendDelayedEvent }] });
+     }
