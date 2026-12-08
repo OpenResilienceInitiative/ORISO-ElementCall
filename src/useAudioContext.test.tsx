@@ -89,12 +89,20 @@ export const testAudioContext = {
   createGain: vi.fn().mockReturnValue(gainNode),
   createStereoPanner: vi.fn().mockReturnValue(panNode),
   close: vi.fn().mockResolvedValue(undefined),
+  state: "running" as AudioContextState,
+  suspend: vi.fn(async function (this: { state: AudioContextState }) {
+    this.state = "suspended";
+  }),
+  resume: vi.fn(async function (this: { state: AudioContextState }) {
+    this.state = "running";
+  }),
 };
 export const TestAudioContextConstructor = vi.fn(() => testAudioContext);
 
 let user: UserEvent;
 beforeEach(() => {
   vi.stubGlobal("AudioContext", TestAudioContextConstructor);
+  testAudioContext.state = "running";
   user = userEvent.setup();
 });
 
@@ -177,4 +185,34 @@ test("will use the pan if earpiece is selected", async () => {
     soundEffectVolumeSetting.getValue() * 0.1,
     0,
   );
+});
+
+/*
+ * A running AudioContext keeps the audio thread and the output device busy
+ * whether or not it plays anything; a call holds several of them for its
+ * whole length (#225). Between sounds they rest.
+ */
+test("rests the context while no sound plays", async () => {
+  const { findByText } = render(
+    <MediaDevicesContext value={mockMediaDevices({})}>
+      <TestComponentWrapper />
+    </MediaDevicesContext>,
+  );
+  await findByText("Valid sound");
+  expect(testAudioContext.suspend).toHaveBeenCalled();
+  expect(testAudioContext.state).toBe("suspended");
+});
+
+test("wakes the context to play a sound and rests it afterwards", async () => {
+  const { findByText } = render(
+    <MediaDevicesContext value={mockMediaDevices({})}>
+      <TestComponentWrapper />
+    </MediaDevicesContext>,
+  );
+  await user.click(await findByText("Valid sound"));
+  expect(testAudioContext.resume).toHaveBeenCalled();
+  expect(testAudioContext.resume.mock.invocationCallOrder[0]).toBeLessThan(
+    testAudioContext.createBufferSource.mock.invocationCallOrder[0],
+  );
+  await vi.waitFor(() => expect(testAudioContext.state).toBe("suspended"));
 });

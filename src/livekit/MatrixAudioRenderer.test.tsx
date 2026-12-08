@@ -318,6 +318,13 @@ it("should not setup audioContext gain and pan if there is no need to.", () => {
   expect(testAudioContext.pan.pan.value).toEqual(0);
 });
 
+it("creates no AudioContext when nothing needs one (#225)", () => {
+  // Remote audio plays through <audio> elements unless the earpiece mode
+  // pans it; an unused context would still run all call long.
+  renderTestComponent([{ userId: "@bob", deviceId: "DEV0" }], ["@bob:DEV0"]);
+  expect(TestAudioContextConstructor).not.toHaveBeenCalled();
+});
+
 it("should setup audioContext gain and pan", () => {
   vi.spyOn(MediaDevicesContext, "useEarpieceAudioConfig").mockReturnValue({
     pan: 1,
@@ -327,6 +334,7 @@ it("should setup audioContext gain and pan", () => {
   renderTestComponent([{ userId: "@bob", deviceId: "DEV0" }], ["@bob:DEV0"]);
 
   const audioTrack = tracks[0].publication.track! as RemoteAudioTrack;
+  expect(TestAudioContextConstructor).toHaveBeenCalledOnce();
   expect(audioTrack.setAudioContext).toHaveBeenCalled();
   expect(audioTrack.setWebAudioPlugins).toHaveBeenCalled();
 

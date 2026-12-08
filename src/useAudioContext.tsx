@@ -6,7 +6,7 @@ Please see LICENSE in the repository root for full details.
 */
 
 import { logger } from "matrix-js-sdk/lib/logger";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useObservableEagerState } from "observable-hooks";
 
 import {
@@ -129,6 +129,11 @@ export function useAudioContext<S extends string>(
   const [soundEffectVolume] = useSetting(soundEffectVolumeSetting);
   const [audioContext, setAudioContext] = useState<AudioContext>();
   const [audioBuffers, setAudioBuffers] = useState<Record<S, AudioBuffer>>();
+  // Sounds playing through the context right now. A running context keeps
+  // the audio thread and the output device busy whether or not it plays
+  // anything, and a call holds several of these for its whole length, so the
+  // context rests between sounds and wakes to play one (#225).
+  const playing = useRef(0);
 
   useEffect(() => {
     const sounds = props.sounds;
@@ -139,6 +144,7 @@ export function useAudioContext<S extends string>(
       // We want low latency for these effects.
       latencyHint: props.latencyHint,
     });
+    playing.current = 0;
 
     // We want to clone the content of our preloaded
     // sound buffers into this context. The context may
@@ -150,6 +156,7 @@ export function useAudioContext<S extends string>(
         buffers[name] = audioBuffer;
       }
       setAudioBuffers(buffers as Record<S, AudioBuffer>);
+      if (playing.current === 0) await ctx.suspend();
     })().catch((ex) => {
       logger.debug("Failed to setup audio context", ex);
     });
@@ -189,30 +196,58 @@ export function useAudioContext<S extends string>(
     return null;
   }
 
+  const wake = async (): Promise<void> => {
+    playing.current++;
+    if (audioContext.state === "suspended")
+      await audioContext.resume().catch((ex) => {
+        logger.debug("Failed to resume audio context", ex);
+      });
+  };
+  const rest = (): void => {
+    playing.current = Math.max(0, playing.current - 1);
+    if (playing.current === 0 && audioContext.state === "running")
+      audioContext.suspend().catch((ex) => {
+        logger.debug("Failed to suspend audio context", ex);
+      });
+  };
+
   return {
     playSound: async (name): Promise<void> => {
       if (!audioBuffers[name]) {
         logger.debug(`Tried to play a sound that wasn't buffered (${name})`);
         return;
       }
-      return playSound(
-        audioContext,
-        audioBuffers[name],
-        soundEffectVolume * earpieceVolume,
-        earpiecePan,
-      );
+      await wake();
+      try {
+        return await playSound(
+          audioContext,
+          audioBuffers[name],
+          soundEffectVolume * earpieceVolume,
+          earpiecePan,
+        );
+      } finally {
+        rest();
+      }
     },
     playSoundLooping: (name, delayS: number): (() => Promise<void>) => {
       if (!audioBuffers[name]) {
         throw Error(`Tried to play a sound that wasn't buffered (${name})`);
       }
-      return playSoundLooping(
+      void wake();
+      const stop = playSoundLooping(
         audioContext,
         audioBuffers[name],
         soundEffectVolume * earpieceVolume,
         earpiecePan,
         delayS,
       );
+      return async (): Promise<void> => {
+        try {
+          await stop();
+        } finally {
+          rest();
+        }
+      };
     },
     soundDuration: Object.fromEntries(
       Object.entries(audioBuffers).map(([k, v]) => [

@@ -120,17 +120,21 @@ export function LivekitRoomAudioRenderer({
   const { pan: stereoPan, volume: volumeFactor } = useEarpieceAudioConfig();
   const shouldUseAudioContext = stereoPan !== 0;
 
-  // initialize the potentially used audio context.
+  // The audio context, only while the earpiece mode needs it: a context that
+  // exists runs all call long and keeps the audio thread and the output
+  // device awake, even if no track goes through it (#225).
   const [audioContext, setAudioContext] = useState<AudioContext | undefined>(
     undefined,
   );
   useEffect(() => {
+    if (!shouldUseAudioContext) return;
     const ctx = new AudioContext();
     setAudioContext(ctx);
     return (): void => {
       void ctx.close();
+      setAudioContext(undefined);
     };
-  }, []);
+  }, [shouldUseAudioContext]);
   const audioNodes = useMemo(
     () => ({
       gain: audioContext?.createGain(),
