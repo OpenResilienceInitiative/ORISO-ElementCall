@@ -251,8 +251,13 @@ export class Connection {
     // Mark as stopped before disconnecting so that a connect() aborted by the
     // disconnect sees the flag and does not report the abort as an error.
     this.stopped = true;
-    await this.livekitRoom.disconnect();
-    this._state$.next(ConnectionState.Stopped);
+    try {
+      await this.livekitRoom.disconnect();
+    } finally {
+      // Report Stopped even if disconnect() rejects: the flag above makes
+      // every later stop() return early, so nothing else would emit it.
+      this._state$.next(ConnectionState.Stopped);
+    }
   }
 
   private readonly client: OpenIDClientParts;

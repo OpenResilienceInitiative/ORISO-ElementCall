@@ -379,6 +379,17 @@ describe("Start connection states", () => {
     expect(connectedState).toEqual(ConnectionState.LivekitConnected);
   });
 
+  it("reports Stopped even if disconnecting fails", async () => {
+    setupTest();
+    const connection = setupRemoteConnection();
+    await connection.start();
+    fakeLivekitRoom.disconnect.mockRejectedValueOnce(new Error("boom"));
+
+    await expect(connection.stop()).rejects.toThrow("boom");
+
+    expect(connection.state$.value).toEqual(ConnectionState.Stopped);
+  });
+
   it("stopping while connecting does not report an error", async () => {
     setupTest();
     const connection = setupRemoteConnection();
