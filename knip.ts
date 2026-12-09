@@ -25,6 +25,7 @@ export default {
     "harness/spotlight.tsx",
     "harness/selectionRing.tsx",
     "harness/pointer.tsx",
+    "harness/callGlass.tsx",
     "harness/pointer.shots.mjs",
     "harness/pointerLive.ts",
     "harness/pointerLive.check.mjs",

@@ -23,14 +23,22 @@ describe("standard contrast keeps the call's soft depth", () => {
   const toolbar = readFileSync("src/oriso/OrisoToolbar.module.css", "utf8");
 
   it("floats the bar on a shadow, and outlines it only with more contrast", () => {
-    const standard = rulesFor(toolbar, "[data-oriso-follow-host] .bar").join();
-    expect(standard).toMatch(/box-shadow:[^;]*0 4px 8px/);
-    expect(standard).not.toMatch(/inset/);
+    // Since #250 the bar takes the shared glass tokens: the soft shadow is
+    // the host's glass shadow, the 1px outline the contrast level's.
+    const glass = readFileSync("src/oriso/glass.css", "utf8");
+    expect(rulesFor(toolbar, ".bar").join()).toMatch(
+      /box-shadow:\s*var\(--oriso-glass-shadow\)/,
+    );
+    const standard = rulesFor(glass, "[data-oriso-follow-host]").join();
+    const shadow = /--oriso-glass-shadow:([^;]*);/.exec(standard)?.[1] ?? "";
+    expect(shadow).toMatch(/0 16px 24px/);
+    expect(shadow).not.toMatch(/border-interactive/);
     const contrast = rulesFor(
-      toolbar,
-      "body[data-oriso-contrast-level] [data-oriso-follow-host] .bar",
+      glass,
+      "body[data-oriso-contrast-level], body[data-oriso-contrast-level] [data-oriso-follow-host]",
     ).join();
     expect(contrast).toMatch(/inset 0 0 0 1px/);
+    expect(contrast).toMatch(/border-interactive-primary/);
   });
 
   it("draws no outline around the menu at standard contrast", () => {

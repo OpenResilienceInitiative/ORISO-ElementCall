@@ -760,7 +760,7 @@ const HandButton: FC<{
         </span>
       )}
       {open &&
-        (() => {
+        ((): ReactNode => {
           const panel = (
             <InteractionPanel
               ref={panelRef}
