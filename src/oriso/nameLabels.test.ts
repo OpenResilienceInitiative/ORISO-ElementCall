@@ -174,6 +174,9 @@ describe("the Kreis: names outside the ring, beside their form", () => {
   });
 
   /*
+   * Each limit is the largest count at which every count from two up has
+   * no overlap, measured for every count (#248 verification).
+   *
    * As far as one ring has room for one line of names, every name at the
    * same step (Frank, 9 Dec 2026). Past these counts the seats are closer
    * together than a capsule is wide or high, even showing only the number;
@@ -192,7 +195,7 @@ describe("the Kreis: names outside the ring, beside their form", () => {
     [LAPTOP, 1, 24],
     [LAPTOP, 1.25, 18],
     [LAPTOP, 1.5, 15],
-    [PHONE, 1, 14],
+    [PHONE, 1, 15],
     [PHONE, 1.25, 12],
     [PHONE, 1.5, 9],
   ];
@@ -392,17 +395,17 @@ describe("the Hain: names on the lower edge of the form", () => {
     [LAPTOP, 1, 40],
     [LAPTOP, 1.25, 40],
     [LAPTOP, 1.5, 38],
-    [PHONE, 1, 28],
-    [PHONE, 1.25, 18],
-    [PHONE, 1.5, 12],
+    [PHONE, 1, 29],
+    [PHONE, 1.25, 19],
+    [PHONE, 1.5, 13],
   ];
   // A raised hand keeps its symbol even in a compact capsule: with every
   // third hand up, the grove's rows hold fewer names.
   const GROVE_FITS_HANDS: typeof GROVE_FITS = [
     [LAPTOP, 1, 40],
     [LAPTOP, 1.25, 32],
-    [LAPTOP, 1.5, 20],
-    [PHONE, 1, 14],
+    [LAPTOP, 1.5, 21],
+    [PHONE, 1, 15],
     [PHONE, 1.25, 11],
     [PHONE, 1.5, 8],
   ];
