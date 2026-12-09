@@ -15,10 +15,10 @@ Please see LICENSE in the repository root for full details.
  * resend that pair of people stays black and silent until somebody else joins
  * or leaves. The patch sends the current key to new devices again.
  *
- * It also shares the current key with the second person of a call instead of
- * rotating it. In a call of two the current key has carried only the
- * remaining person's media since the last leave (a leave always rotates), so
- * the joiner learns nothing new, and nobody waits for a new key.
+ * It also never rotates on a join (docs/adr/0001-share-current-media-key-on-join.md):
+ * a newcomer gets the current key, which has carried media only since the
+ * last leave, because every leave still rotates. Nobody waits for a new key
+ * and nobody's video freezes when somebody joins.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RTCEncryptionManager } from "matrix-js-sdk/lib/matrixrtc/RTCEncryptionManager";
@@ -192,7 +192,7 @@ describe("RTCEncryptionManager key re-share (ORISO patch)", () => {
   });
 });
 
-describe("RTCEncryptionManager share-on-join in a call of two (ORISO patch)", () => {
+describe("RTCEncryptionManager share-on-join (ORISO patch, ADR 0001)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -209,6 +209,8 @@ describe("RTCEncryptionManager share-on-join in a call of two (ORISO patch)", ()
       targets: (targets as Target[]).map((t) => t.deviceId),
     };
   };
+  const indicesSent = (sendKey: ReturnType<typeof vi.fn>): number[] =>
+    sendKey.mock.calls.map(([, index]) => index as number);
 
   it("gives the second person the current key, however old it is", async () => {
     const { manager, sendKey, setMembers } = setup(10_000);
@@ -222,7 +224,7 @@ describe("RTCEncryptionManager share-on-join in a call of two (ORISO patch)", ()
     expect(lastSend(sendKey)).toEqual({ index: 0, targets: ["B"] });
   });
 
-  it("still rotates for everybody when a third person joins", async () => {
+  it("gives a third person the current key too, without rotating", async () => {
     const { manager, sendKey, setMembers } = setup(10_000);
     setMembers([membership("@me:x", "ME"), membership("@b:x", "B")]);
     manager.onMembershipsUpdate();
@@ -235,29 +237,50 @@ describe("RTCEncryptionManager share-on-join in a call of two (ORISO patch)", ()
     ]);
     manager.onMembershipsUpdate();
     await vi.advanceTimersByTimeAsync(0);
-    expect(lastSend(sendKey)).toEqual({ index: 1, targets: ["ME", "B", "C"] });
+    expect(lastSend(sendKey)).toEqual({ index: 0, targets: ["C"] });
+    await vi.advanceTimersByTimeAsync(60_000); // re-shares included
+    expect(new Set(indicesSent(sendKey))).toEqual(new Set([0]));
   });
 
-  it("does not treat two others as a call of two while our own membership is missing", async () => {
+  it("never gives a newcomer a key older than the last leave", async () => {
+    const { manager, sendKey, setMembers } = setup(10_000);
+    const me = membership("@me:x", "ME");
+    const b = membership("@b:x", "B");
+    setMembers([me, b, membership("@c:x", "C")]);
+    manager.onMembershipsUpdate();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    // C leaves: every leave rotates, for everybody who stays.
+    setMembers([me, b]);
+    manager.onMembershipsUpdate();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lastSend(sendKey)).toEqual({ index: 1, targets: ["ME", "B"] });
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    // D joins later and gets the key from after C's leave, not C's key.
+    setMembers([me, b, membership("@d:x", "D")]);
+    manager.onMembershipsUpdate();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(lastSend(sendKey)).toEqual({ index: 1, targets: ["D"] });
+  });
+
+  it("rotates when our own membership goes missing, and a newcomer gets the new key", async () => {
     const { manager, sendKey, setMembers } = setup(10_000);
     setMembers([membership("@me:x", "ME"), membership("@b:x", "B")]);
     manager.onMembershipsUpdate();
     await vi.advanceTimersByTimeAsync(60_000);
 
     // Our own membership is briefly gone (the delayed leave fired during a
-    // network blip). That rotates, and the new key then carries B's and our
-    // media until we are back.
+    // network blip): that counts as a leave and rotates.
     setMembers([membership("@b:x", "B")]);
     manager.onMembershipsUpdate();
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(lastSend(sendKey).index).toBe(1);
+    expect(indicesSent(sendKey)).toContain(1);
 
-    // C joins before our membership is back: [B, C] is not a call of two, so
-    // C must not get the key that carried B's and our media.
     setMembers([membership("@b:x", "B"), membership("@c:x", "C")]);
     manager.onMembershipsUpdate();
     await vi.advanceTimersByTimeAsync(0);
-    expect(lastSend(sendKey)).toEqual({ index: 2, targets: ["B", "C"] });
+    expect(lastSend(sendKey)).toEqual({ index: 1, targets: ["C"] });
   });
 
   it("still rotates when the other person leaves", async () => {
