@@ -311,7 +311,10 @@ unconditionally select the container so we can use cqmin units */
   position: relative;
 }
 
-.media.oriso[data-oriso-own-circle="true"] .nameTag > .name {
+.media.oriso[data-oriso-own-circle="true"] .nameTag > .name,
+.media.oriso .nameFull,
+.media.oriso[data-oriso-name-compact="true"] .nameTag > svg[data-muted="true"],
+.media.oriso[data-oriso-name-compact="true"] .orisoHand > span {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -904,19 +907,12 @@ unconditionally select the container so we can use cqmin units */
 
 /*
  * Less than the whole name: the short form shows, the full name is kept
- * for screen readers (visually hidden, not `display: none`) and comes back
- * on hover, on keyboard focus (the tile's `⋮`) and while the person speaks.
+ * for screen readers (visually hidden by the rule for my own circle's name,
+ * not `display: none`) and comes back on hover, on keyboard focus (the
+ * tile's `⋮`) and while the person speaks. A compact capsule (#245: two
+ * numbers that would still meet) hides its muted microphone and its raised
+ * hand's time the same way; the hand's symbol and its label stay.
  */
-.media.oriso .nameFull {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .media.oriso:is(:hover, :focus-within, [data-oriso-speaking="true"])
   .nameShown {
   display: none;
@@ -938,4 +934,8 @@ unconditionally select the container so we can use cqmin units */
  */
 .media.oriso[data-oriso-name-tier]:is(:hover, :focus-within) {
   z-index: 9 !important;
+}
+
+.media.oriso[data-oriso-name-compact="true"] .orisoHand {
+  gap: 0;
 }

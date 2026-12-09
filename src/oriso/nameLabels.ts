@@ -59,6 +59,12 @@ export interface NameAnchor {
 export interface NameLabel extends NameFit {
   place: NamePlace;
   anchor?: NameAnchor;
+  /**
+   * A number so crowded that even it meets its neighbour: the muted
+   * microphone and the raised hand's time are kept for screen readers only
+   * (the stylesheet hides them visually); the hand itself stays in sight.
+   */
+  compact?: boolean;
 }
 
 export interface LabelForm {
@@ -81,10 +87,52 @@ export interface LabelStatus {
 const HAND_PX = 14 + 3 + 5 * 7 + 6 + 1 + 6;
 /** The muted microphone and its gap. */
 const MUTED_PX = 15 + 6;
+/** The raised hand without its time, in a compact capsule. */
+const HAND_COMPACT_PX = 14 + 6 + 1 + 6;
 
 /** How much wider than its name a capsule is with this status in it. */
 export function statusWidth(status: LabelStatus | undefined): number {
   return (status?.hand ? HAND_PX : 0) + (status?.muted ? MUTED_PX : 0);
+}
+
+/** What stands beside this label's name as drawn: a compact one drops the microphone. */
+export function labelStatusWidth(
+  label: Pick<NameLabel, "compact">,
+  status: LabelStatus | undefined,
+): number {
+  return label.compact ? compactWidth(status) : statusWidth(status);
+}
+
+/** A compact capsule's status: the hand without its time, no microphone. */
+function compactWidth(status: LabelStatus | undefined): number {
+  return status?.hand ? HAND_COMPACT_PX : 0;
+}
+
+/**
+ * Two numbers that still meet: whichever carries a status drops the muted
+ * microphone and the hand's time from view (`compact`), the last width a
+ * capsule can give up.
+ */
+function compactNumbers(
+  fits: readonly NameFit[],
+  compact: boolean[],
+  extra: number[],
+  status: readonly (LabelStatus | undefined)[],
+  box: (i: number) => LabelForm,
+  gap: number,
+  changed: (i: number) => void,
+): void {
+  for (let i = 0; i < fits.length; i++)
+    for (let j = i + 1; j < fits.length; j++) {
+      if (fits[i].tier !== "number" || fits[j].tier !== "number") continue;
+      if (!meet(box(i), box(j), gap)) continue;
+      for (const k of [i, j])
+        if (!compact[k] && (status[k]?.muted || status[k]?.hand)) {
+          compact[k] = true;
+          extra[k] = compactWidth(status[k]);
+          changed(k);
+        }
+    }
 }
 
 /** The gap between a form's edge and a name standing outside it. */
@@ -258,26 +306,30 @@ function fitAll(
       extra[i],
     ),
   );
-  settle(
-    names,
-    fits,
-    (i) =>
-      labelBox(
-        forms[i],
-        { place },
-        capsuleWidth(fits[i].text, scale, extra[i]),
-        scale,
-      ),
-    CAPSULE_GAP * scale,
-  );
-  return fits.map((fit) => ({ ...fit, place }));
+  const box = (i: number): LabelForm =>
+    labelBox(
+      forms[i],
+      { place },
+      capsuleWidth(fits[i].text, scale, extra[i]),
+      scale,
+    );
+  const gap = CAPSULE_GAP * scale;
+  settle(names, fits, box, gap);
+  const compact = forms.map(() => false);
+  compactNumbers(fits, compact, extra, status, box, gap, () => {});
+  return fits.map((fit, i) => ({
+    ...fit,
+    place,
+    ...(compact[i] ? { compact: true } : {}),
+  }));
 }
 
 /**
  * The Kreis's names: outside the ring, each on the line from the ring's
  * centre through its form — to the right on the right, above at the top.
  * Each shows as much of itself as fits without reaching another form or
- * the stage's edge; then the capsules that still meet step down.
+ * the stage's edges (`stageWidth`, and `stageTop`..`stageBottom`); then
+ * the capsules that still meet step down.
  */
 export function kreisLabels(
   forms: readonly LabelForm[],
@@ -285,6 +337,8 @@ export function kreisLabels(
   stageWidth: number,
   scale = 1,
   status: readonly (LabelStatus | undefined)[] = [],
+  stageBottom = Infinity,
+  stageTop = 0,
 ): NameLabel[] {
   const n = Math.max(1, forms.length);
   const cx = forms.reduce((s, f) => s + f.x + f.width / 2, 0) / n;
@@ -299,9 +353,50 @@ export function kreisLabels(
     return Math.hypot(dx, dy) < 1 ? Math.PI / 2 : Math.atan2(dy, dx);
   });
   // How far a capsule is pushed out beyond the first row of names: on a
-  // crowded ring, every other number stands one row further out.
+  // crowded ring, numbers that would meet stand a row further out.
   const push = forms.map(() => 0);
-  const boxFor = (i: number, fit: NameFit): LabelForm => {
+  /*
+   * A capsule's anchor and box for its text and row. A capsule past the
+   * stage's edge — only a number can be, the longer forms step down rather
+   * than leave — moves in along that edge, and every check below sees it
+   * where it is then drawn.
+   */
+  const placeFor = (
+    i: number,
+    fit: NameFit,
+  ): { anchor: NameAnchor; box: LabelForm } => {
+    const width = capsuleWidth(fit.text, scale, extra[i]);
+    const anchor = ringAnchor(forms[i], angles[i], width, height, push[i]);
+    const box = labelBox(forms[i], { place: "ring", anchor }, width, scale);
+    const sx =
+      box.x < 0
+        ? -box.x
+        : box.x + width > stageWidth
+          ? stageWidth - box.x - width
+          : 0;
+    const sy =
+      box.y < stageTop
+        ? stageTop - box.y
+        : box.y + height > stageBottom
+          ? stageBottom - box.y - height
+          : 0;
+    if (sx === 0 && sy === 0) return { anchor, box };
+    return {
+      anchor: {
+        ...anchor,
+        dx: Math.round(anchor.dx + sx),
+        dy: Math.round(anchor.dy + sy),
+      },
+      box: { ...box, x: box.x + sx, y: box.y + sy },
+    };
+  };
+  const free = (i: number, b: LabelForm): boolean =>
+    b.x >= 0 &&
+    b.x + b.width <= stageWidth &&
+    b.y >= stageTop &&
+    b.y + b.height <= stageBottom &&
+    forms.every((g, j) => j === i || !meet(b, g, gap));
+  const unshifted = (i: number, fit: NameFit): LabelForm => {
     const width = capsuleWidth(fit.text, scale, extra[i]);
     return labelBox(
       forms[i],
@@ -313,45 +408,42 @@ export function kreisLabels(
       scale,
     );
   };
-  const free = (i: number, b: LabelForm): boolean =>
-    b.x >= 0 &&
-    b.x + b.width <= stageWidth &&
-    forms.every((g, j) => j === i || !meet(b, g, gap));
   const fits = forms.map((_, i) => {
     const name = names[i] ?? "";
     let fit = nameFit(name, Infinity, scale, extra[i]);
-    while (fit.tier !== "number" && !free(i, boxFor(i, fit)))
+    while (fit.tier !== "number" && !free(i, unshifted(i, fit)))
       fit = stepDown(name, fit);
     return fit;
   });
-  // Each capsule's place, worked out again only when its text or row
-  // changes: the pairs below ask for it hundreds of times on a full ring.
-  const boxes = fits.map((fit, i) => boxFor(i, fit));
+  // Each capsule's place, worked out again only when its text, status or
+  // row changes: the pairs below ask for it hundreds of times on a full ring.
+  const placed = fits.map((fit, i) => placeFor(i, fit));
   const refresh = (i: number): void => {
-    boxes[i] = boxFor(i, fits[i]);
+    placed[i] = placeFor(i, fits[i]);
   };
-  settle(names, fits, (i) => boxes[i], gap, refresh);
-  // Two numbers that still meet: the later one moves a row further out.
-  for (let round = 0; round < 2; round++)
+  const box = (i: number): LabelForm => placed[i].box;
+  settle(names, fits, box, gap, refresh);
+  const compact = forms.map(() => false);
+  compactNumbers(fits, compact, extra, status, box, gap, refresh);
+  // Numbers that still meet: the later one moves a row further out, up to
+  // three rows from the ring.
+  for (let round = 0; round < 3; round++) {
+    let moved = false;
     for (let i = 0; i < fits.length; i++)
       for (let j = i + 1; j < fits.length; j++)
-        if (push[i] === push[j] && meet(boxes[i], boxes[j], gap)) {
+        if (meet(box(i), box(j), gap) && push[j] < 3 * (height + gap)) {
           push[j] += height + gap;
           refresh(j);
+          moved = true;
         }
-  return fits.map((fit, i) => {
-    const width = capsuleWidth(fit.text, scale, extra[i]);
-    const anchor = ringAnchor(forms[i], angles[i], width, height, push[i]);
-    // A number that still does not fit moves in from the stage's edge.
-    const b = labelBox(forms[i], { place: "ring", anchor }, width, scale);
-    const shift =
-      b.x < 0 ? -b.x : b.x + width > stageWidth ? stageWidth - b.x - width : 0;
-    return {
-      ...fit,
-      place: "ring" as const,
-      anchor: { ...anchor, dx: Math.round(anchor.dx + shift) },
-    };
-  });
+    if (!moved) break;
+  }
+  return fits.map((fit, i) => ({
+    ...fit,
+    place: "ring" as const,
+    anchor: placed[i].anchor,
+    ...(compact[i] ? { compact: true } : {}),
+  }));
 }
 
 /** The Hain's names: on each form's lower edge. */

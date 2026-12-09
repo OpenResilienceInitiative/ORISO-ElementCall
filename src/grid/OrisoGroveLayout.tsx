@@ -541,7 +541,15 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         const status = placed.map((p) => statusOf(p.mediaId));
         const labels =
           view === "kreis"
-            ? kreisLabels(forms, names, stage.width, scale, status)
+            ? kreisLabels(
+                forms,
+                names,
+                stage.width,
+                scale,
+                status,
+                stage.offsetY + stage.height,
+                stage.offsetY,
+              )
             : groveLabels(forms, names, scale, status, stage.width);
         placed.forEach((p, i) =>
           map.set(p.mediaId, { ...p.shape, nameLabel: labels[i] }),
@@ -567,6 +575,8 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       seats,
       view,
       stage.width,
+      stage.height,
+      stage.offsetY,
       scale,
       identities,
       enabled,

@@ -35,6 +35,10 @@ describe("the short name", () => {
   it("leaves a name that is already short", () => {
     expect(shortName("Ida")).toBe("Ida");
   });
+
+  it("leaves a bare number as it is, without a leading space", () => {
+    expect(shortName("432")).toBe("432");
+  });
 });
 
 describe("the number alone", () => {
@@ -45,7 +49,13 @@ describe("the number alone", () => {
   it("is the initials where there is no number", () => {
     expect(numberName("Mehmet Yılmaz")).toBe("MY");
     expect(numberName("Beratung · Frau Keller")).toBe("FK");
-    expect(numberName("Ida")).toBe("I");
+  });
+
+  it("tells two one-word names apart by their first three letters", () => {
+    // "A" was both Anna and Andreas (#248 review).
+    expect(numberName("Anna")).toBe("Ann");
+    expect(numberName("Andreas")).toBe("And");
+    expect(numberName("Ida")).toBe("Ida");
   });
 });
 
