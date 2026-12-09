@@ -82,7 +82,7 @@ import {
 } from "../../reactions";
 import { shallowEquals } from "../../utils/array";
 import { type MediaDevices } from "../MediaDevices";
-import { type Behavior } from "../Behavior";
+import { type Behavior, constant } from "../Behavior";
 import { E2eeType } from "../../e2ee/e2eeType";
 import {
   MatrixKeyProvider,
@@ -146,7 +146,6 @@ import {
   type OrisoCallType,
   type StagePlan,
   stagePlan,
-  isGroupPlan,
 } from "../../oriso/stageViews.ts";
 import { cameraOnInOneOnOne$ } from "../../oriso/oneOnOneCamera.ts";
 import {
@@ -1185,16 +1184,13 @@ export function createCallViewModel$(
     ),
   );
   /*
-   * ORISO (B11): whether a group's own stage shows a remote share (beside
-   * the people, `sharePlan`) instead of the spotlight: whenever the stage
-   * plan is a group's. Derived here, from the first frame and as people
-   * arrive, rather than set by the view afterwards (review on #252).
+   * ORISO (B11): a remote share never sends the call to the spotlight. A
+   * group's own stage shows it beside the people (`sharePlan`); up to two
+   * people the 1:1's grid mode shows it beside the two of them
+   * (`orisoOneOnOneStage$`), which InCallView kept forcing back to anyway,
+   * so a spotlight frame only flashed in between (reviews on #252).
    */
-  const screenShareInGrid$ = scope.behavior(
-    options.orisoDesign === true
-      ? orisoPlan$.pipe(map(isGroupPlan), distinctUntilChanged())
-      : of(false),
-  );
+  const screenShareInGrid$ = constant(options.orisoDesign === true);
   const { setGridMode, gridMode$ } = createLayoutModeSwitch(
     scope,
     windowMode$,

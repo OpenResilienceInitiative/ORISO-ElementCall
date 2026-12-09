@@ -754,10 +754,9 @@ describe.each([
   });
 
   /*
-   * B11, re-review on #252: the flag follows the stage plan in the view
-   * model. While the plan is a 1:1 (up to two people) a share goes to the
-   * spotlight; from the third person the group's stage shows it, without a
-   * flash of the other first.
+   * B11, reviews on #252: up to two people the plan is a 1:1 and the share
+   * sits in the 1:1's own layout beside the two of them; from the third
+   * person the group's stage shows it. Grid mode throughout.
    */
   it("moves a running share onto the group's stage as people arrive one by one (B11)", () => {
     withTestScheduler(({ behavior, expectObservable }) => {
@@ -803,7 +802,38 @@ describe.each([
     });
   });
 
-  it("keeps a two-person group's share in the spotlight, with no flash (B11)", () => {
+  it("never passes through spotlight mode when a group shrinks to two during a share (B11)", () => {
+    // InCallView sends fewer than three people back to grid mode (#2233 D2),
+    // so a spotlight mode here flashed for one render before that. Two
+    // people keep the 1:1's own layout for the share, in grid mode.
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: behavior("ab", {
+            a: [aliceSharingScreen, bobParticipant],
+            b: [aliceSharingScreen],
+          }),
+          rtcMembers$: behavior("ab", {
+            a: [localRtcMember, aliceRtcMember, bobRtcMember],
+            b: [localRtcMember, aliceRtcMember],
+          }),
+          windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
+        },
+        (vm) => {
+          expectObservable(vm.gridMode$.pipe(distinctUntilChanged())).toBe(
+            "a",
+            { a: "grid" },
+          );
+        },
+        { orisoDesign: true, orisoCallType: "group" },
+      );
+    });
+  });
+
+  it("gives a two-person group's share the 1:1's layout, in grid mode (B11)", () => {
+    // Two people are a 1:1: the share sits beside the two of them in the
+    // 1:1's own layout. The mode stays grid, so InCallView has nothing to
+    // send back and nothing flashes.
     withTestScheduler(({ behavior, expectObservable }) => {
       withCallViewModel(
         {
@@ -812,6 +842,7 @@ describe.each([
           windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
         },
         (vm) => {
+          expectObservable(vm.gridMode$).toBe("a", { a: "grid" });
           expectObservable(
             summarizeLayout$(vm.layout$).pipe(map((l) => l.type)),
           ).toBe("a", { a: "spotlight-landscape" });
