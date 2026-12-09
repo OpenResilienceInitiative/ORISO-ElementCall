@@ -593,10 +593,15 @@ unconditionally select the container so we can use cqmin units */
   );
 }
 
-.media.oriso .nameTag > svg,
-.media.oriso .orisoHand > svg {
+.media.oriso .nameTag > svg {
   inline-size: calc(15px * var(--oriso-name-scale, 1));
   block-size: calc(15px * var(--oriso-name-scale, 1));
+}
+
+/* The raised hand's own 14px (the width `kreisNames` plans for it). */
+.media.oriso .orisoHand > svg {
+  inline-size: calc(14px * var(--oriso-name-scale, 1));
+  block-size: calc(14px * var(--oriso-name-scale, 1));
 }
 
 .media.oriso .nameTag .muteIcon {

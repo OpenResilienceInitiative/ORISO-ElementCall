@@ -220,3 +220,30 @@ describe("a shared screen in the ORISO design (#2233, R25)", () => {
     );
   });
 });
+
+/*
+ * The name size (#245) reaches the names through one custom property; a
+ * typo in either selector would switch the setting off without a sound.
+ */
+describe("the name size", () => {
+  it("sets the factor for 'Groß' and 'Sehr groß'", () => {
+    const at = (size: string): string[] =>
+      bodiesWhere(
+        (sel) => sel.trim() === `[data-oriso-name-size="${size}"] .media.oriso`,
+      );
+    expect(at("gross").join()).toMatch(/--oriso-name-scale:\s*1\.25/);
+    expect(at("sehrGross").join()).toMatch(/--oriso-name-scale:\s*1\.5/);
+  });
+
+  it("scales the capsule's type and height with it", () => {
+    const capsule = bodiesWhere(
+      (sel) => sel.trim() === ".media.oriso .nameTag",
+    ).join();
+    expect(capsule).toMatch(
+      /font-size:\s*calc\(12px \* var\(--oriso-name-scale, 1\)\)/,
+    );
+    expect(capsule).toMatch(
+      /block-size:\s*calc\(26px \* var\(--oriso-name-scale, 1\)\)/,
+    );
+  });
+});
