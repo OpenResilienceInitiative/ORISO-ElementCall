@@ -476,6 +476,45 @@ describe("calm pointers (#234)", () => {
     expect(screen.getByTestId("oriso-pointer-layer").dataset.jump).toBe("true");
   });
 
+  it("lets the speaker take a slot when they start, all slots full", () => {
+    const { pointers$ } = setup({
+      maxPointers: 3,
+      speakerUserId: "@dana:oriso.org",
+    });
+    act(() =>
+      pointers$.next(
+        at(["anna", 0.1, 0.1], ["ben", 0.2, 0.2], ["cem", 0.3, 0.3]),
+      ),
+    );
+    act(() =>
+      pointers$.next(
+        at(
+          ["anna", 0.1, 0.1],
+          ["ben", 0.2, 0.2],
+          ["cem", 0.3, 0.3],
+          ["dana", 0.4, 0.4],
+        ),
+      ),
+    );
+    // Dana has the floor: she takes Anna's slot, the least recently active.
+    expect(users()).toEqual([
+      "@ben:oriso.org",
+      "@cem:oriso.org",
+      "@dana:oriso.org",
+    ]);
+  });
+
+  it("short of CPU, the one slot goes to the speaker when they start", () => {
+    const { pointers$ } = setup({
+      constrained: true,
+      speakerUserId: "@anna:oriso.org",
+    });
+    act(() => pointers$.next(at(["ben", 0.2, 0.2])));
+    expect(users()).toEqual(["@ben:oriso.org"]);
+    act(() => pointers$.next(at(["ben", 0.2, 0.2], ["anna", 0.1, 0.1])));
+    expect(users()).toEqual(["@anna:oriso.org"]);
+  });
+
   it("short of CPU with nobody speaking: the most recent pointer", () => {
     const { pointers$ } = setup({ constrained: true });
     act(() => pointers$.next(at(["anna", 0.1, 0.1], ["ben", 0.2, 0.2])));

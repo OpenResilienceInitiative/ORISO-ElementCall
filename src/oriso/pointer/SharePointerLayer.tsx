@@ -165,6 +165,11 @@ interface Pointing {
  * every message swapped one out and names flashed). The one exception is
  * `prefer`, the speaker: when they start, they take the slot of the least
  * recently active — once, and they keep it, so nothing churns.
+ *
+ * Slots are each viewer's own: two people can see a different three when
+ * more point than fit. A sender holding still is dropped by the channel
+ * after its time-to-live only when other traffic arrives; until then its
+ * drop just fades (`POINTER_IDLE_MS`) and keeps its slot.
  */
 function usePointing(
   pointers$: PointerChannel["pointers$"],
