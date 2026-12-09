@@ -313,6 +313,11 @@ unconditionally select the container so we can use cqmin units */
 
 .media.oriso[data-oriso-own-circle="true"] .nameTag > .name,
 .media.oriso .nameFull,
+.media.oriso[data-oriso-name-place="beside"][data-oriso-speaking="true"]:not(
+    :hover,
+    :focus-within
+  )
+  .nameFull,
 .media.oriso[data-oriso-name-compact="true"] .nameTag > svg[data-muted="true"],
 .media.oriso[data-oriso-name-compact="true"] .orisoHand > span {
   position: absolute;
@@ -930,7 +935,8 @@ unconditionally select the container so we can use cqmin units */
 /*
  * Beside a shared screen (B11) every name has its own place up to the next
  * person, and a speaker's full name would reach into the neighbour's: there
- * the speaker keeps the name that fits (the ring shows who speaks). Hover
+ * the speaker keeps the name that fits (the ring shows who speaks); its
+ * full name stays hidden with the other visually-hidden text above. Hover
  * and focus still show it in full, on request.
  */
 .media.oriso[data-oriso-name-place="beside"][data-oriso-speaking="true"]:not(
@@ -939,19 +945,6 @@ unconditionally select the container so we can use cqmin units */
   )
   .nameShown {
   display: inline;
-}
-
-.media.oriso[data-oriso-name-place="beside"][data-oriso-speaking="true"]:not(
-    :hover,
-    :focus-within
-  )
-  .nameFull {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
 }
 
 /*
