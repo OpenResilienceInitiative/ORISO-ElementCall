@@ -52,7 +52,8 @@ const STATUSES: Readonly<
   hands2: handsAt(2),
 };
 const KINDS = Object.entries(STATUSES);
-const COUNTS = [3, 6, 9, 12, 14, 16, 18, 20, 24, 28, 32, 40];
+/** Every count from two to forty: sampling skipped limits (#248 verification). */
+const COUNTS = Array.from({ length: 39 }, (_, i) => i + 2);
 
 /** Every label of a view at the same step (Frank, 9 Dec: "Harmonie"). */
 function tiers(labels: readonly NameLabel[]): string[] {
@@ -111,6 +112,16 @@ function meet(a: Box, b: Box): boolean {
   return a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
 }
 
+/** The face: the middle of the form's upper part. */
+function faceOf(g: LabelForm): Box {
+  return {
+    l: g.x + g.width * 0.2,
+    r: g.x + g.width * 0.8,
+    t: g.y + g.height * 0.1,
+    b: g.y + g.height * 0.6,
+  };
+}
+
 function overlaps(list: readonly Box[]): number {
   let n = 0;
   for (let i = 0; i < list.length; i++)
@@ -153,15 +164,7 @@ describe("the Kreis: names outside the ring, beside their form", () => {
     const caps = boxes(forms, labels, 1);
     forms.forEach((f, i) =>
       forms.forEach((_, j) => {
-        const g = forms[j];
-        // The face: the middle of the form's upper part.
-        const face = {
-          l: g.x + g.width * 0.2,
-          r: g.x + g.width * 0.8,
-          t: g.y + g.height * 0.1,
-          b: g.y + g.height * 0.6,
-        };
-        expect({ i, j, meets: meet(caps[i], face) }).toEqual({
+        expect({ i, j, meets: meet(caps[i], faceOf(forms[j])) }).toEqual({
           i,
           j,
           meets: false,
@@ -171,6 +174,9 @@ describe("the Kreis: names outside the ring, beside their form", () => {
   });
 
   /*
+   * Each limit is the largest count at which every count from two up has
+   * no overlap, measured for every count (#248 verification).
+   *
    * As far as one ring has room for one line of names, every name at the
    * same step (Frank, 9 Dec 2026). Past these counts the seats are closer
    * together than a capsule is wide or high, even showing only the number;
@@ -179,7 +185,7 @@ describe("the Kreis: names outside the ring, beside their form", () => {
   const KREIS_FITS: readonly (readonly [typeof LAPTOP, number, number])[] = [
     [LAPTOP, 1, 32],
     [LAPTOP, 1.25, 24],
-    [LAPTOP, 1.5, 20],
+    [LAPTOP, 1.5, 22],
     [PHONE, 1, 18],
     [PHONE, 1.25, 16],
     [PHONE, 1.5, 14],
@@ -187,9 +193,9 @@ describe("the Kreis: names outside the ring, beside their form", () => {
   // With every third hand up: a hand keeps its symbol even when compact.
   const KREIS_FITS_HANDS: typeof KREIS_FITS = [
     [LAPTOP, 1, 24],
-    [LAPTOP, 1.25, 20],
-    [LAPTOP, 1.5, 14],
-    [PHONE, 1, 14],
+    [LAPTOP, 1.25, 18],
+    [LAPTOP, 1.5, 15],
+    [PHONE, 1, 15],
     [PHONE, 1.25, 12],
     [PHONE, 1.5, 9],
   ];
@@ -210,6 +216,7 @@ describe("the Kreis: names outside the ring, beside their form", () => {
             scale,
             status,
             stage.height,
+            0,
           );
           expect({
             kind,
@@ -235,6 +242,7 @@ describe("the Kreis: names outside the ring, beside their form", () => {
               scale,
               status,
               stage.height,
+              0,
             );
             for (const b of boxes(forms, labels, scale, status))
               expect({
@@ -270,6 +278,7 @@ describe("the Kreis: names outside the ring, beside their form", () => {
               scale,
               statusFor(count),
               stage.height,
+              0,
             );
             expect({
               kind,
@@ -279,6 +288,63 @@ describe("the Kreis: names outside the ring, beside their form", () => {
               steps: tiers(labels).length,
             }).toEqual({ kind, stage: stage.width, scale, count, steps: 1 });
           }
+  });
+
+  it("keeps the lower-edge fallback on the stage when a seat has no neighbour", () => {
+    // Two people on a phone at the biggest size: the ring leaves no room
+    // beside them, so the names go on the forms' lower edge, and a full
+    // name with a hand in it is wider than the phone.
+    const forms = kreisForms(2, PHONE);
+    const status = handsAt(1)(2);
+    const labels = kreisLabels(
+      forms,
+      names(2),
+      PHONE.width,
+      1.5,
+      status,
+      PHONE.height,
+      0,
+    );
+    expect(labels.map((l) => l.place)).toEqual(["bottom", "bottom"]);
+    for (const b of boxes(forms, labels, 1.5, status)) {
+      expect(b.l).toBeGreaterThanOrEqual(0);
+      expect(b.r).toBeLessThanOrEqual(PHONE.width);
+    }
+  });
+
+  it("never puts a name over another person's face, as far as the ring has room", () => {
+    for (const [kind, statusFor] of KINDS)
+      for (const [stage, scale, most] of kind.startsWith("hands")
+        ? KREIS_FITS_HANDS
+        : KREIS_FITS)
+        for (const count of COUNTS) {
+          if (count > most) continue;
+          const forms = kreisForms(count, stage);
+          const status = statusFor(count);
+          const labels = kreisLabels(
+            forms,
+            names(count),
+            stage.width,
+            scale,
+            status,
+            stage.height,
+            0,
+          );
+          const caps = boxes(forms, labels, scale, status);
+          let covered = 0;
+          caps.forEach((c, i) =>
+            forms.forEach((g, j) => {
+              if (j !== i && meet(c, faceOf(g))) covered++;
+            }),
+          );
+          expect({ kind, stage: stage.width, scale, count, covered }).toEqual({
+            kind,
+            stage: stage.width,
+            scale,
+            count,
+            covered: 0,
+          });
+        }
   });
 
   it("leaves room for a raised hand beside the name", () => {
@@ -328,20 +394,20 @@ describe("the Hain: names on the lower edge of the form", () => {
   const GROVE_FITS: readonly (readonly [typeof LAPTOP, number, number])[] = [
     [LAPTOP, 1, 40],
     [LAPTOP, 1.25, 40],
-    [LAPTOP, 1.5, 40],
-    [PHONE, 1, 28],
-    [PHONE, 1.25, 18],
-    [PHONE, 1.5, 12],
+    [LAPTOP, 1.5, 38],
+    [PHONE, 1, 29],
+    [PHONE, 1.25, 19],
+    [PHONE, 1.5, 13],
   ];
   // A raised hand keeps its symbol even in a compact capsule: with every
   // third hand up, the grove's rows hold fewer names.
   const GROVE_FITS_HANDS: typeof GROVE_FITS = [
     [LAPTOP, 1, 40],
     [LAPTOP, 1.25, 32],
-    [LAPTOP, 1.5, 20],
-    [PHONE, 1, 14],
-    [PHONE, 1.25, 9],
-    [PHONE, 1.5, 6],
+    [LAPTOP, 1.5, 21],
+    [PHONE, 1, 15],
+    [PHONE, 1.25, 11],
+    [PHONE, 1.5, 8],
   ];
 
   it("keeps every capsule clear of every other, as far as the grove has room, with microphones off and hands up", () => {
@@ -353,7 +419,13 @@ describe("the Hain: names on the lower edge of the form", () => {
           if (count > most) continue;
           const forms = grove(count, stage);
           const status = statusFor(count);
-          const labels = groveLabels(forms, names(count), scale, status);
+          const labels = groveLabels(
+            forms,
+            names(count),
+            scale,
+            status,
+            stage.width,
+          );
           expect({
             kind,
             stage: stage.width,
