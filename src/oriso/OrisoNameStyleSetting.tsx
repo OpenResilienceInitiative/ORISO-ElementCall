@@ -88,7 +88,7 @@ export const OrisoNameStyleSetting: FC = () => {
               style={{ fontSize: `${12 * NAME_SCALE[size]}px` }}
               aria-hidden="true"
             >
-              {t("oriso.names_sample")}
+              {t("oriso.name_size_sample")}
             </span>
             <span>
               {size === "normal"
