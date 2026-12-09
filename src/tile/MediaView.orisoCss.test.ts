@@ -57,7 +57,7 @@ function rulesWhere(
   let rule: RegExpExecArray | null;
   while ((rule = pattern.exec(css)) !== null) {
     if (!body.test(rule[2])) continue;
-    for (const part of splitTop(rule[1])) {
+    for (const part of splitSelectors(rule[1])) {
       const selector = part.replace(/\s+/g, " ").trim();
       if (match(selector))
         found.push({
@@ -68,6 +68,71 @@ function rulesWhere(
     }
   }
   return found;
+}
+
+/** Split a selector list at its top-level commas, not those inside `:is()`. */
+function splitSelectors(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i] === "(") depth++;
+    else if (list[i] === ")") depth--;
+    else if (list[i] === "," && depth === 0) {
+      parts.push(list.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(list.slice(start));
+  return parts;
+}
+
+/**
+ * A selector's specificity, as far as this sheet needs it: ids, then
+ * classes, attributes and pseudo-classes, then types. `:is()` and `:not()`
+ * count as their most specific argument, `:where()` as nothing.
+ */
+function specificity(selector: string): [number, number, number] {
+  const total: [number, number, number] = [0, 0, 0];
+  const add = (s: [number, number, number]): void => {
+    total[0] += s[0];
+    total[1] += s[1];
+    total[2] += s[2];
+  };
+  let rest = selector;
+  const fn = /:(is|not|has|where)\(/;
+  let m: RegExpExecArray | null;
+  while ((m = fn.exec(rest)) !== null) {
+    let depth = 1;
+    let i = m.index + m[0].length;
+    for (; depth > 0; i++) {
+      if (rest[i] === "(") depth++;
+      else if (rest[i] === ")") depth--;
+    }
+    const inner = rest.slice(m.index + m[0].length, i - 1);
+    if (m[1] !== "where")
+      add(
+        splitSelectors(inner)
+          .map(specificity)
+          .reduce((a, b) => (compare(a, b) >= 0 ? a : b)),
+      );
+    rest = rest.slice(0, m.index) + " " + rest.slice(i);
+  }
+  rest = rest.replace(/\[[^\]]*\]/g, () => {
+    total[1]++;
+    return " ";
+  });
+  total[0] += (rest.match(/#[\w-]+/g) ?? []).length;
+  total[1] += (rest.match(/\.[\w-]+|:(?!:)[\w-]+/g) ?? []).length;
+  total[2] += (
+    rest.replace(/[.#:][\w-]+/g, " ").match(/(^|[\s>+~])[a-z][\w-]*/gi) ?? []
+  ).length;
+  return total;
+}
+
+function compare(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
 }
 
 /** Whether rule `a` wins over rule `b` where both match. */
