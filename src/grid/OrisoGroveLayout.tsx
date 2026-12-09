@@ -5,22 +5,16 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { useObservableEagerState } from "observable-hooks";
 import { useTranslation } from "react-i18next";
-import { combineLatest, distinctUntilChanged, map, of, switchMap } from "rxjs";
+import { combineLatest, map, of, switchMap } from "rxjs";
 
 import { type GridLayout as GridLayoutModel } from "../state/layout-types.ts";
 import { type GridTileViewModel } from "../state/TileViewModel.ts";
 import styles from "./OrisoGroveLayout.module.css";
-import { useInitial } from "../useInitial";
 import { type CallLayout } from "./CallLayout";
-import {
-  type DragCallback,
-  SPEAKING_LAYER,
-  useUpdateLayout,
-  useVisibleTiles,
-} from "./Grid";
+import { SPEAKING_LAYER, useUpdateLayout, useVisibleTiles } from "./Grid";
 import {
   groveBox,
   haloRoomFor,
@@ -48,7 +42,6 @@ import { KreisCentre } from "../oriso/KreisCentre";
 import { FIELD_RADIUS, type TileShape } from "../oriso/shape";
 import { type ShareName, sharePlan } from "../oriso/shareLayout";
 import { EMPTY_SHARE_ORDER, nextShareOrder } from "../oriso/shareOrder";
-import { stageBesideSpotlight } from "../oriso/spotlightRoom";
 
 /** A speaker's share of the grove, relative to a quiet participant's 1. */
 export const SPEAKING_WEIGHT = 1.6;
@@ -157,54 +150,17 @@ interface Seat {
  */
 export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
   minBounds$,
-  spotlightAlignment$,
 }) => ({
   scrollingOnTop: false,
 
-  // The spotlight tile — a screen share — lives in the fixed layer, exactly
-  // as it does upstream.
-  fixed: function OrisoGroveFixed({ ref, model, Slot }): ReactNode {
+  // B11: a shared screen is drawn in the scrolling layer, with the people,
+  // from the same plan as their places (`sharePlan`), so the fixed layer is
+  // empty. Composited over the whole stage, a full-size screen here was
+  // blended again for every camera frame underneath (+19 points of a core
+  // in the B6 rig).
+  fixed: function OrisoGroveFixed({ ref }): ReactNode {
     useUpdateLayout();
-    const alignment = useObservableEagerState(
-      useInitial(() =>
-        spotlightAlignment$.pipe(
-          distinctUntilChanged(
-            (a1, a2) => a1.block === a2.block && a1.inline === a2.inline,
-          ),
-        ),
-      ),
-    );
-
-    const onDragSpotlight: DragCallback = useCallback(
-      ({ xRatio, yRatio }) =>
-        spotlightAlignment$.next({
-          block: yRatio < 0.5 ? "start" : "end",
-          inline: xRatio < 0.5 ? "start" : "end",
-        }),
-      [],
-    );
-
-    return (
-      <div ref={ref} className={styles.fixed}>
-        {/*
-         * B11: a shared screen is drawn in the scrolling layer, with the
-         * people, from the same plan as their places. In this layer,
-         * composited over the whole stage, a software compositor blended the
-         * full-size screen again for every camera frame underneath (+19
-         * points of a core in the B6 rig).
-         */}
-        {model.spotlight && !shareOnStage(model.spotlight) && (
-          <Slot
-            className={styles.slot}
-            id="spotlight"
-            model={model.spotlight}
-            onDrag={onDragSpotlight}
-            data-block-alignment={alignment.block}
-            data-inline-alignment={alignment.inline}
-          />
-        )}
-      </div>
-    );
+    return <div ref={ref} className={styles.fixed} />;
   },
 
   scrolling: function OrisoGrove({ ref, model, Slot }): ReactNode {
@@ -220,7 +176,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
      */
     const sharing = shareOnStage(model.spotlight);
     const stage = useMemo(
-      () => stageBesideSpotlight(width, height, null),
+      () => ({ width, height, offsetY: 0 }),
       [width, height],
     );
 

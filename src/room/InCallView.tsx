@@ -25,7 +25,7 @@ import useMeasure from "react-use-measure";
 import { type MatrixRTCSession } from "matrix-js-sdk/lib/matrixrtc";
 import classNames from "classnames";
 import { BehaviorSubject, map } from "rxjs";
-import { useObservable, useObservableEagerState } from "observable-hooks";
+import { useObservable } from "observable-hooks";
 import { logger as rootLogger } from "matrix-js-sdk/lib/logger";
 import {
   ListBulletedIcon,
@@ -1113,13 +1113,9 @@ export const InCallView: FC<InCallViewProps> = ({
     onTouchEnd: onControlsTouchEnd,
   };
 
-  // A shared screen takes its band off the Kreis's stage (`OrisoGroveLayout`),
-  // so the centre is measured beside it, not on the whole grid (#2233 review).
-  const spotlightBlock = useObservableEagerState(spotlightAlignment$).block;
-  const kreisSpotlight =
-    layout.type === "grid" && layout.spotlight !== undefined
-      ? spotlightBlock
-      : null;
+  // B11: a shared screen takes the Kreis's own stage, and the grove draws no
+  // centre beside it, so the header names the speaker then.
+  const kreisSharing = layout.type === "grid" && layout.spotlight !== undefined;
   // R27: who speaks, in every view and in the minimised call.
   const speakerBand = speakerBandPlace({
     enabled: orisoEnabled,
@@ -1127,7 +1123,7 @@ export const InCallView: FC<InCallViewProps> = ({
     headerShown: orisoEnabled && showControls && windowMode !== "pip",
     mobile: orisoMobile,
     view: stageView,
-    kreisNamesSpeaker: kreisNamesSpeakerBeside(gridBounds, kreisSpotlight),
+    kreisNamesSpeaker: kreisNamesSpeakerBeside(gridBounds, kreisSharing),
     alone: waitingAlone,
   });
   // The Kacheln and the Felder scroll under the phone's header.

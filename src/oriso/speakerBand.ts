@@ -7,7 +7,6 @@ Please see LICENSE in the repository root for full details.
 
 import { type StageView } from "./ViewSwitcher";
 import { kreisCentreNamesSpeaker } from "./kreis";
-import { type SpotlightSide, stageBesideSpotlight } from "./spotlightRoom";
 
 /**
  * Where the wave band with the speaker's name goes (R27, design 5b).
@@ -82,10 +81,8 @@ export function speakerBandPlace(input: SpeakerBandInput): SpeakerBandPlace {
  */
 export function kreisNamesSpeakerBeside(
   grid: { width: number; height: number },
-  spotlight: SpotlightSide,
+  sharing: boolean,
 ): boolean {
-  if (spotlight !== null) return false;
-  return kreisCentreNamesSpeaker(
-    stageBesideSpotlight(grid.width, grid.height, spotlight),
-  );
+  if (sharing) return false;
+  return kreisCentreNamesSpeaker(grid);
 }

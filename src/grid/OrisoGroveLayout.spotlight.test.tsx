@@ -23,8 +23,6 @@ import { BehaviorSubject } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
 import { type ReactNode } from "react";
 
-import { sharePlan } from "../oriso/shareLayout";
-
 vi.mock("./Grid", () => ({
   // The grid's own bookkeeping, which needs a Grid around it. Neither does
   // anything this test can observe.
@@ -34,7 +32,6 @@ vi.mock("./Grid", () => ({
 }));
 
 const { makeOrisoGroveLayout } = await import("./OrisoGroveLayout");
-const { spotlightBlockSize } = await import("../oriso/spotlightRoom");
 const { OrisoViewContext } = await import("../oriso/useOrisoView");
 
 interface Rect {
@@ -102,7 +99,7 @@ const placedRects = (
     model: unknown;
     Slot: typeof Slot;
   }) => ReactNode;
-  render(
+  const { container } = render(
     <OrisoViewContext value={view}>
       <Scrolling
         ref={null}
@@ -115,11 +112,19 @@ const placedRects = (
       />
     </OrisoViewContext>,
   );
+  // The "+N" mark the grove draws for whoever has no place.
+  const mark = container.querySelector('[role="img"]')?.textContent ?? "";
+  drawnMore = mark.startsWith("+") ? Number(mark.slice(1)) : 0;
   return [...rects.values()];
 };
+/** The "+N" count the last `placedRects` drew. */
+let drawnMore = 0;
 
-/** The band the shared screen occupied in the corner, before B11. */
-const band = spotlightBlockSize(STAGE.width);
+/**
+ * The band the shared screen used to occupy in the corner before B11
+ * (upstream's 404x233 box at this stage's width).
+ */
+const band = 233;
 
 const overlaps = (a: Rect, b: Rect): boolean =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -140,9 +145,8 @@ describe.each(["kreis", "hain", "felder", "kacheln"] as const)(
         // Everybody up to a dozen; with forty on this small stage the
         // quietest are counted in "+N" rather than squeezing the screen,
         // and the drawn people plus that count are everybody.
-        const more = sharePlan(people, STAGE, view).more?.count ?? 0;
-        if (people <= 12) expect(more).toBe(0);
-        expect(rects.length - 1 + more).toBe(people);
+        if (people <= 12) expect(drawnMore).toBe(0);
+        expect(rects.length - 1 + drawnMore).toBe(people);
         // At least three quarters of the stage's width, where the corner
         // view gave it well under two thirds; forty people take more, and
         // still leave the screen well over half.

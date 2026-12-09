@@ -19,12 +19,6 @@ Please see LICENSE in the repository root for full details.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import {
-  SPOTLIGHT_ASPECT_RATIO,
-  SPOTLIGHT_INLINE_INSET_PX,
-  SPOTLIGHT_MAX_INLINE_PX,
-} from "../oriso/spotlightRoom";
-
 // Comments are stripped first: this rule's comment names the number it
 // replaced, which a naive parse would read as part of the declaration.
 const css = readFileSync(
@@ -110,41 +104,6 @@ describe("the scrolling fields sheet", () => {
     const sides = paddingSides(bodyOf(".sheet"));
     expect(sides).toHaveLength(4);
     for (const side of sides) expect(side).toBe("var(--oriso-halo-room)");
-  });
-});
-
-describe("the fixed screen-share slot", () => {
-  it("never asks for more width than the stage has", () => {
-    const body = bodyOf(".fixed > .slot");
-    expect(body).toMatch(/inline-size:\s*min\(/);
-    expect(body).toMatch(/100%/);
-    // A hard 404px inline size is what overflowed a phone.
-    expect(body).not.toMatch(/inline-size:\s*404px/);
-  });
-
-  it("keeps the proportions it had", () => {
-    // Clamping the width must not squash the shared screen.
-    expect(bodyOf(".fixed > .slot")).toMatch(/aspect-ratio:\s*404\s*\/\s*233/);
-  });
-
-  /*
-   * The two copies of this box's size, held to each other.
-   *
-   * `spotlightRoom.ts` reserves the band the forms must keep clear, and it
-   * cannot read this stylesheet — nor measure the box, because the box's
-   * position depends on the very calculation that would be doing the
-   * measuring. So it carries the numbers a second time, and the only thing
-   * stopping the two from drifting is this test: change the slot's width,
-   * its inset or its ratio here and the band goes wrong silently, which
-   * shows up as the overlap this was built to remove.
-   */
-  it("is the box `spotlightRoom.ts` reserves room for", () => {
-    const body = bodyOf(".fixed > .slot");
-    expect(body).toContain(`min(${SPOTLIGHT_MAX_INLINE_PX}px`);
-    expect(SPOTLIGHT_ASPECT_RATIO).toBe(404 / 233);
-    // `--cpd-space-3x`, which the slot is inset by on both inline sides.
-    expect(body).toMatch(/inset-inline:\s*var\(--cpd-space-3x\)/);
-    expect(SPOTLIGHT_INLINE_INSET_PX).toBe(12);
   });
 });
 
