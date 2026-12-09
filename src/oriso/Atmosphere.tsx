@@ -60,6 +60,44 @@ export const DEFAULT_ATMOSPHERE: AtmosphereName = "fluss";
 export const isAtmosphereName = (value: string): value is AtmosphereName =>
   (ATMOSPHERE_NAMES as readonly string[]).includes(value);
 
+/** What the device tells us about itself, for {@link pondRate}. */
+export interface DeviceHints {
+  /** A touch screen is the main pointer (`pointer: coarse`). */
+  coarsePointer: boolean;
+  /** Viewport width in CSS pixels. */
+  width: number;
+  /** `navigator.hardwareConcurrency`, if the browser says. */
+  cores?: number;
+  /** `navigator.deviceMemory` in GB, if the browser says. */
+  memoryGb?: number;
+}
+
+/**
+ * How often a second the backdrop may wake to move its colour.
+ *
+ * The masses drift so slowly that five wakes a second look the same as
+ * thirty, and each wake is work on the call's main thread. On a phone or a
+ * slow machine the call needs that thread more than the backdrop needs to
+ * move, so it moves even less there.
+ */
+export function pondRate(d: DeviceHints): number {
+  if (d.coarsePointer || d.width < 700) return 1;
+  if ((d.cores ?? 8) <= 4 || (d.memoryGb ?? 8) <= 4) return 2;
+  return 5;
+}
+
+function currentDeviceHints(): DeviceHints {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return {
+    coarsePointer:
+      typeof matchMedia === "function" &&
+      matchMedia("(pointer: coarse)").matches,
+    width: window.innerWidth,
+    cores: nav.hardwareConcurrency,
+    memoryGb: nav.deviceMemory,
+  };
+}
+
 export interface AtmosphereProps {
   palette: AtmosphereName;
   className?: string;
@@ -97,6 +135,12 @@ export const Atmosphere: React.FC<AtmosphereProps> = ({
   React.useEffect(() => {
     ref.current?.setAttribute("palette", palette);
   }, [palette]);
+
+  // Set before the element's first wake; it reads the attribute on every
+  // wake, so no restart is needed.
+  React.useEffect(() => {
+    ref.current?.setAttribute("rate", String(pondRate(currentDeviceHints())));
+  }, []);
 
   /*
    * Stop drifting if the preference changes WHILE the call is open.

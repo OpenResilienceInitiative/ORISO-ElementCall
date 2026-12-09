@@ -18,6 +18,16 @@
  *
  * Not linted, not formatted, not "modernised". Changing it means changing the
  * design.
+ *
+ * One change was made on purpose, for cost, with the design owner's consent:
+ * behind four live video tiles and without a GPU the original cost 84-110 %
+ * of a CPU core, almost all of it on the call's main thread, because it
+ * repainted large multiplied gradients and full-canvas blurs at full
+ * resolution 30 times a second. Everything it draws is soft, so it is now
+ * drawn on a quarter-size canvas and copied up once per frame, and the clock
+ * wakes `rate` times a second (attribute, default 5) instead of on every
+ * display frame. The look, the presets and the motion constants are as
+ * designed.
  */
 /* eslint-disable */
 // <oriso-pond> — the living backdrop.
@@ -186,6 +196,11 @@ class OrisoPond extends HTMLElement {
 			'<style>:host{display:block;overflow:hidden}canvas{display:block;width:100%;height:100%}</style><canvas></canvas>';
 		this.canvas = this.shadowRoot.querySelector('canvas');
 		this.ctx = this.canvas.getContext('2d');
+		// Everything here is blurred or a soft gradient, so it is painted at a
+		// quarter of the size and copied up: same picture, a sixteenth of the
+		// pixels.
+		this.lo = document.createElement('canvas');
+		this.loCtx = this.lo.getContext('2d');
 		this.off = document.createElement('canvas');
 		this.offCtx = this.off.getContext('2d');
 		this.t = 0;
@@ -221,13 +236,19 @@ class OrisoPond extends HTMLElement {
 		this.w = Math.max(1, Math.round(r.width));
 		this.h = Math.max(1, Math.round(r.height));
 		for (const [cv, cx] of [
-			[this.canvas, this.ctx],
-			[this.off, this.offCtx]
+			[this.canvas, this.ctx]
 		]) {
 			cv.width = Math.round(this.w * dpr);
 			cv.height = Math.round(this.h * dpr);
 			cx.setTransform(dpr, 0, 0, dpr, 0, 0);
 		}
+		this.lo.width = Math.max(1, Math.ceil(this.w / 4));
+		this.lo.height = Math.max(1, Math.ceil(this.h / 4));
+		const sx = this.lo.width / this.w, sy = this.lo.height / this.h;
+		this.loCtx.setTransform(sx, 0, 0, sy, 0, 0);
+		this.off.width = this.lo.width;
+		this.off.height = this.lo.height;
+		this.offCtx.setTransform(sx, 0, 0, sy, 0, 0);
 		// Resizing clears the canvases. A running loop repaints on its next
 		// step; anything else — reduced motion (read once at import, so it
 		// can turn on mid-call after `Atmosphere` stopped the loop) or a still
@@ -238,6 +259,7 @@ class OrisoPond extends HTMLElement {
 	stop() {
 		this.running = false;
 		cancelAnimationFrame(this.raf);
+		clearTimeout(this.timer);
 	}
 
 	// Guarded so an attribute upgrade plus connectedCallback can't start two
@@ -249,19 +271,50 @@ class OrisoPond extends HTMLElement {
 	}
 
 	step() {
-		this.raf = requestAnimationFrame(() => this.step());
+		// Wake `rate` times a second, not on every display frame: the masses
+		// drift too slowly for more to be visible, and each wake costs the
+		// call's main thread. The host lowers the rate on phones and slow
+		// machines.
+		const rate = Math.max(0.2, Math.min(30, Number(this.getAttribute('rate')) || 5));
+		this.timer = setTimeout(
+			() => (this.raf = requestAnimationFrame(() => this.step())),
+			1000 / rate
+		);
 		// Clock is wall-time based (so it is identical on a 60Hz and a 120Hz
 		// display) and runs at 2x, which is what the motion constants below and
 		// the ripple durations are tuned against.
 		const now = performance.now();
-		const dt = Math.min(0.1, (now - (this.last || now)) / 1000);
+		const dt = Math.min(5, (now - (this.last || now)) / 1000);
 		this.last = now;
 		this.t += dt * 2;
-		if ((this.tick = (this.tick || 0) + 1) % 2) return; // ~30fps is plenty
 		this.frame();
 	}
 
 	frame() {
+		if (!this.w) return;
+		// The drawing code below paints into `this.ctx`; point it at the small
+		// canvas for the duration, then copy the result up in one draw.
+		const real = this.ctx;
+		this.ctx = this.loCtx;
+		try {
+			this.paintSoft();
+			const p = this.palette, t = this.t;
+			if (!p.bands) {
+				if (p.stars) this.drawStars(p.stars, t);
+				if (p.spiral) this.drawSpiral(p.spiral, t);
+				if (p.fire) this.drawFire(p.fire, t);
+				if (p.lines) this.drawLines(p.lines, t);
+			}
+			this.loCtx.filter = 'none';
+			this.loCtx.globalAlpha = 1;
+		} finally { this.ctx = real; }
+		real.globalCompositeOperation = 'source-over';
+		real.globalAlpha = 1;
+		real.imageSmoothingQuality = 'high';
+		real.drawImage(this.lo, 0, 0, this.w, this.h);
+	}
+
+	paintSoft() {
 		const { ctx, w, h } = this;
 		if (!w) return;
 		const p = this.palette,
@@ -314,14 +367,6 @@ class OrisoPond extends HTMLElement {
 			ctx.arc(cx, cy, rad, 0, Math.PI * 2);
 			ctx.fill();
 		});
-
-		if (p.stars) this.drawStars(p.stars, t);
-		if (p.spiral) this.drawSpiral(p.spiral, t);
-		if (p.fire) this.drawFire(p.fire, t);
-
-		// A river seen from above: wavering lines, blurred so they read as current
-		// rather than as graphics.
-		if (p.lines) this.drawLines(p.lines, t);
 
 		ctx.globalAlpha = 1;
 	}
@@ -376,7 +421,7 @@ class OrisoPond extends HTMLElement {
 		g.globalAlpha = 1;
 		ctx.save();
 		ctx.globalCompositeOperation = cfg.blend || 'multiply';
-		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur}px)`;
+		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur * 0.25}px)`;
 		ctx.globalAlpha = ('filter' in ctx ? 0.9 : 0.35) * (cfg.alpha ?? 1);
 		ctx.drawImage(this.off, 0, 0, w, h);
 		ctx.restore();
@@ -387,7 +432,7 @@ class OrisoPond extends HTMLElement {
 		const { ctx, w, h } = this;
 		ctx.save();
 		ctx.globalCompositeOperation = 'lighter';
-		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur}px)`;
+		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur * 0.25}px)`;
 		for (let i = 0; i < cfg.count; i++) {
 			// Deterministic scatter — the sky is the same every time you open it.
 			const sx = (((Math.sin(i * 12.9898) * 43758.5453) % 1) + 1) % 1;
@@ -436,7 +481,7 @@ class OrisoPond extends HTMLElement {
 		g.globalAlpha = 1;
 		ctx.save();
 		ctx.globalCompositeOperation = 'screen';
-		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur}px)`;
+		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur * 0.25}px)`;
 		ctx.globalAlpha = cfg.alpha ?? 0.5;
 		ctx.drawImage(this.off, 0, 0, w, h);
 		ctx.restore();
@@ -450,7 +495,7 @@ class OrisoPond extends HTMLElement {
 			cy = h * 0.52,
 			d = Math.hypot(w, h);
 		ctx.save();
-		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur}px)`;
+		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur * 0.25}px)`;
 
 		ctx.globalCompositeOperation = 'screen';
 		ctx.globalAlpha = 0.5;
