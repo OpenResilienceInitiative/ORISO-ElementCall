@@ -18,8 +18,8 @@ Please see LICENSE in the repository root for full details.
  *                    no room beside them that is not somebody else's face
  *   Felder, Kacheln  inside the field, at its lower left
  *
- * Each name then shows as much of itself as its room allows (`nameFit`),
- * and two capsules that still meet step down further, the wider one first.
+ * All names of a view then show the same step — full, short or number —
+ * the longest at which every capsule clears the others (`oneStep`).
  *
  * Pure: forms are boxes on the stage, names the names the capsules carry,
  * `scale` the chosen name size (#245), `status` what else stands in a
@@ -183,7 +183,6 @@ export function ringAnchor(
   angle: number,
   width: number,
   height: number,
-  push = 0,
 ): NameAnchor {
   const ux = Math.cos(angle);
   const uy = Math.sin(angle);
@@ -214,8 +213,7 @@ export function ringAnchor(
     if (clear(mid)) hi = mid;
     else lo = mid;
   }
-  let out = Math.ceil(hi);
-  out += push;
+  const out = Math.ceil(hi);
   return {
     dx: Math.round(ux * out),
     dy: Math.round(uy * out),
@@ -302,31 +300,44 @@ function oneStep(
     const boxes = at.map((fit, i) => boxAt(i, fit, extra[i]));
     if (tier === "number" || clear(boxes)) {
       const compact = forms.map(() => false);
-      if (tier === "number")
+      const shrink = (k: number): void => {
+        if (compact[k] || !(status[k]?.muted || status[k]?.hand)) return;
+        compact[k] = true;
+        extra[k] = compactWidth(status[k]);
+        boxes[k] = boxAt(k, at[k], extra[k]);
+      };
+      if (tier === "number") {
+        // A capsule over another person's form first (#248 verification):
+        // a hand's time pushed it there, past the stage's edge.
+        boxes.forEach((b, k) => {
+          if (forms.some((g, j) => j !== k && meet(b, g, 0))) shrink(k);
+        });
         for (let i = 0; i < boxes.length; i++)
           for (let j = i + 1; j < boxes.length; j++) {
             // The wider one first; the other only if they still meet.
             const order = boxes[i].width >= boxes[j].width ? [i, j] : [j, i];
             for (const k of order) {
               if (!meet(boxes[i], boxes[j], gap)) break;
-              if (!compact[k] && (status[k]?.muted || status[k]?.hand)) {
-                compact[k] = true;
-                extra[k] = compactWidth(status[k]);
-                boxes[k] = boxAt(k, at[k], extra[k]);
-              }
+              shrink(k);
             }
           }
+      }
       return { fits: at, compact, boxes };
     }
   }
   throw new Error("unreachable: the number step always returns");
 }
 
-/** How wide a centred label on a form's lower edge may grow before it reaches another form. */
+/**
+ * How wide a centred label on a form's lower edge may grow before it
+ * reaches another form — and never wider than the stage, where a seat has
+ * no neighbour in its row (#248 verification: 396px on a 390px phone).
+ */
 function roomUnder(
   forms: readonly LabelForm[],
   i: number,
   scale: number,
+  stageWidth: number,
 ): number {
   const f = forms[i];
   const band = labelBox(f, { place: "bottom" }, 0, scale);
@@ -348,7 +359,7 @@ function roomUnder(
     const reach = Math.abs(gx - cx) - Math.sqrt(r * r - dy * dy) - 0.5;
     if (gx !== cx) half = Math.min(half, reach);
   }
-  return Math.max(0, 2 * half);
+  return Math.max(0, Math.min(2 * half, stageWidth));
 }
 
 /**
@@ -397,10 +408,11 @@ export function kreisLabels(
     stageTop,
   );
   /*
-   * On a narrow stage the ring leaves no room beside its side seats — a
-   * phone's three forms of 140px on 390px — and one step for everybody
-   * would make that every name's number. On the forms' lower edge, as in
-   * the Hain, the names may then show more; the longer step wins.
+   * Where the ring leaves no room beside its seats — a phone's three forms
+   * of 140px on 390px, or two people side by side at a bigger name size,
+   * on a laptop too — one step for everybody would make that every name's
+   * number. On the forms' lower edge, as in the Hain, the names may then
+   * show more; the longer step wins.
    */
   const rank = (labels: readonly NameLabel[]): number =>
     Math.max(0, ...labels.map((l) => TIERS.indexOf(l.tier)));
@@ -434,6 +446,7 @@ function ringLabels(
     const dy = f.y + f.height / 2 - cy;
     return Math.hypot(dx, dy) < 1 ? Math.PI / 2 : Math.atan2(dy, dx);
   });
+  const moved = forms.map(() => false);
   const anchors: NameAnchor[] = forms.map(() => ({
     dx: 0,
     dy: 0,
@@ -449,38 +462,11 @@ function ringLabels(
     const { sx, sy } = shiftInto(box, bounds);
     // Not rounded: half a pixel of rounding put capsules past the edge.
     anchors[i] = { ...anchor, dx: anchor.dx + sx, dy: anchor.dy + sy };
+    moved[i] = sx !== 0 || sy !== 0;
     return { ...box, x: box.x + sx, y: box.y + sy };
   };
-  const placedAt = (
-    i: number,
-    box: LabelForm,
-    fit: NameFit,
-    extra: number,
-  ): boolean => {
-    const width = capsuleWidth(fit.text, scale, extra);
-    const free = labelBox(
-      forms[i],
-      { place: "ring", anchor: ringAnchor(forms[i], angles[i], width, height) },
-      width,
-      scale,
-    );
-    // A capsule that had to move onto the stage does not fit at this step.
-    return free.x === box.x && free.y === box.y;
-  };
-  const extra = forms.map((_, i) => statusWidth(status[i]));
-  const texts: NameFit[] = forms.map(() => ({ tier: "full", text: "" }));
-  const result = oneStep(
-    forms,
-    names,
-    status,
-    scale,
-    (i, fit, e) => {
-      texts[i] = fit;
-      extra[i] = e;
-      return boxAt(i, fit, e);
-    },
-    (i, box) => placedAt(i, box, texts[i], extra[i]),
-  );
+  // A capsule that had to move onto the stage does not fit at this step.
+  const result = oneStep(forms, names, status, scale, boxAt, (i) => !moved[i]);
   // The anchors of the step that won, as its boxes were last placed.
   result.boxes.forEach((_, i) =>
     boxAt(
@@ -514,7 +500,7 @@ export function groveLabels(
     top: -Infinity,
     bottom: Infinity,
   };
-  const room = forms.map((_, i) => roomUnder(forms, i, scale));
+  const room = forms.map((_, i) => roomUnder(forms, i, scale, stageWidth));
   /*
    * How wide a capsule may be beside the others on its line: the distance
    * to the nearest neighbour whose name stands at the same height. Rows of

@@ -39,6 +39,53 @@ function bodiesWhere(match: (selector: string) => boolean): string[] {
   return bodies;
 }
 
+/**
+ * Each selector (one per comma) of every rule whose body matches `body`,
+ * with its specificity and its place in the sheet.
+ */
+interface Rule {
+  selector: string;
+  specificity: [number, number, number];
+  order: number;
+}
+function rulesWhere(
+  match: (selector: string) => boolean,
+  body: RegExp,
+): Rule[] {
+  const found: Rule[] = [];
+  const pattern = /([^{}]+)\{([^{}]*)\}/g;
+  let rule: RegExpExecArray | null;
+  while ((rule = pattern.exec(css)) !== null) {
+    if (!body.test(rule[2])) continue;
+    for (const part of splitTop(rule[1])) {
+      const selector = part.replace(/\s+/g, " ").trim();
+      if (match(selector))
+        found.push({
+          selector,
+          specificity: specificity(selector),
+          order: rule.index,
+        });
+    }
+  }
+  return found;
+}
+
+/** Whether rule `a` wins over rule `b` where both match. */
+function beats(a: Rule, b: Rule): boolean {
+  const c = compare(a.specificity, b.specificity);
+  return c > 0 || (c === 0 && a.order > b.order);
+}
+
+describe("the specificity helper", () => {
+  it("counts like the browser", () => {
+    expect(specificity(".media.oriso .nameFull")).toEqual([0, 3, 0]);
+    expect(
+      specificity('.media.oriso:is(:hover, [data-x="1"]) .nameTag > svg'),
+    ).toEqual([0, 4, 1]);
+    expect(specificity(".a:where(.b, .c) span")).toEqual([0, 1, 1]);
+  });
+});
+
 const reEnables = (): string[] =>
   bodiesWhere((selector) => selector.includes(".oriso")).flatMap((body, i) =>
     /pointer-events:\s*auto/.test(body) ? [String(i)] : [],
@@ -386,27 +433,52 @@ describe("a compact capsule", () => {
   const hidden = where((sel) =>
     sel.includes('[data-oriso-name-compact="true"] .orisoHand > span'),
   ).join();
-  const shown = where(
-    (sel) =>
-      sel.includes(":hover") &&
-      sel.includes('[data-oriso-name-compact="true"]') &&
-      sel.includes(".orisoHand > span"),
-  ).join();
 
   it("hides the microphone and the hand's time visually, not from screen readers", () => {
     expect(hidden).toMatch(/clip-path:\s*inset\(50%\)/);
     expect(hidden).not.toMatch(/display:\s*none|visibility:\s*hidden/);
   });
 
-  it("shows them again on hover and on focus", () => {
-    expect(shown).toMatch(/clip-path:\s*none/);
-    expect(
-      where(
+  /*
+   * The rules that hide and the rules that show again, for each part a
+   * compact capsule or a shortened name keeps for screen readers: a reveal
+   * that loses on specificity, or ties and comes first, shows nothing
+   * (#248 verification).
+   */
+  const PARTS: readonly (readonly [string, string])[] = [
+    ["the full name", ".nameFull"],
+    ["the muted microphone", '.nameTag > svg[data-muted="true"]'],
+    ["the hand's time", ".orisoHand > span"],
+  ];
+
+  for (const [part, target] of PARTS)
+    it(`shows ${part} again on hover and on focus, over the rule that hides it`, () => {
+      const hide = rulesWhere(
+        (sel) => sel.endsWith(target) && !/:hover|:focus/.test(sel),
+        /clip-path:\s*inset\(50%\)/,
+      );
+      const show = rulesWhere(
         (sel) =>
-          sel.includes(":focus-within") &&
-          sel.includes('[data-oriso-name-compact="true"]'),
-      ).length,
-    ).toBeGreaterThan(0);
+          sel.endsWith(target) &&
+          sel.includes(":hover") &&
+          sel.includes(":focus-within"),
+        /clip-path:\s*none/,
+      );
+      expect(hide.length).toBeGreaterThan(0);
+      expect(show.length).toBeGreaterThan(0);
+      for (const h of hide)
+        for (const s of show)
+          expect({ part, wins: beats(s, h) }).toEqual({ part, wins: true });
+    });
+
+  it("gives the hand's symbol its gap back when the time shows again", () => {
+    const back = where(
+      (sel) =>
+        sel.includes('[data-oriso-name-compact="true"]') &&
+        sel.includes(":hover") &&
+        sel.trim().endsWith(".orisoHand"),
+    ).join();
+    expect(back).toMatch(/gap:\s*3px/);
   });
 });
 
