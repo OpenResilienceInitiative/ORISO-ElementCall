@@ -52,13 +52,6 @@ import {
   stageBesideSpotlight,
 } from "../oriso/spotlightRoom";
 
-/**
- * B11: beside a shared screen whoever speaks grows a little, in place: the
- * Kreis into the gap its places keep, the Hain's touching forms a little
- * less. Nobody moves.
- */
-const SHARE_SPEAKER_GROW = { kreis: 1.25, hain: 1.15 } as const;
-
 /** A speaker's share of the grove, relative to a quiet participant's 1. */
 export const SPEAKING_WEIGHT = 1.6;
 
@@ -380,28 +373,23 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
 
       if (sharedPlan !== null) {
         /*
-         * B11: the shared screen first, the people beside it in this view's
-         * own look (see `sharePlan`). Who has no place gets no tile and is
-         * counted in the "+N" mark.
+         * B11: the shared screen first, the people in a strip beside it,
+         * round or rectangular as the view draws them (see `sharePlan`). Who
+         * has no place gets no tile and is counted in the "+N" mark.
          */
         const forms = sharedPlan.look === "forms";
-        const grow =
-          forms && (view === "kreis" || view === "hain")
-            ? SHARE_SPEAKER_GROW[view]
-            : 1;
         return sharedPlan.seats.flatMap((spot, i) => {
           if (!sharedPlan.shown[i]) return [];
           const seat = ordered[i];
           const shape = ownShape(seat.seed);
-          const g = seat.speaking ? grow : 1;
           return {
             id: seat.model.id,
             mediaId: seat.mediaId,
             model: seat.model,
-            x: spot.x - (spot.width * (g - 1)) / 2,
-            y: spot.y - (spot.height * (g - 1)) / 2,
-            width: spot.width * g,
-            height: spot.height * g,
+            x: spot.x,
+            y: spot.y,
+            width: spot.width,
+            height: spot.height,
             shape: forms
               ? { radius: shape.blob, tilt: Number(shape.tilt) }
               : {

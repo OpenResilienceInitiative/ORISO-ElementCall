@@ -6,35 +6,31 @@ Please see LICENSE in the repository root for full details.
 */
 
 /**
- * A shared screen in a group view (B11): the screen first, the people beside
- * it, each view in its own look.
+ * A shared screen in a group view (B11): one logic for every group view.
  *
- * Frank, 9 Dec 2026, after a draft that gave every view the same row of small
- * forms with a name beside each: use what makes each view what it is.
+ * Frank, 9 Dec 2026, after four views with four layouts: "simplify, find one
+ * overlying logic for the group views, or we program ourselves to death".
  *
- *   - Kreis: the people's round forms, as big as the room allows, around the
- *     screen: a column at the right, then one at the left, then a row below
- *     and one above. A name sits on the form's lower edge, short when the
- *     form is small; whoever speaks shows the full name and grows a little
- *     (the caller does that, in place, so nobody jumps).
- *   - Hain: the forms close together in a honeycomb at the screen's right,
- *     touching like the Hain's own cluster.
- *   - Felder: the moving rectangles in a column at the screen's right, big
- *     for a few people, smaller for more, and for many a list (a small
- *     picture and the name beside it), so a lot of people fit on one side.
- *   - Kacheln: tiles of one size in a block at the screen's right.
+ *   1. The screen first, as big as the stage allows.
+ *   2. The people in one strip at its right (on a tablet-shaped stage also
+ *      below it): one column, two if needed.
+ *   3. As big as possible: the plan takes the biggest people whose screen is
+ *      within 10 % of the biggest screen; for many people a list of small
+ *      pictures with the name beside each.
+ *   4. The screen never drops below 60 % of its widest; who does not fit
+ *      then is counted in "+N".
  *
- * For each view the sizes are a fixed list, so the layouts are a small known
- * set, pinned in `shareLayout.test.ts`. Of all the ways to place everybody
- * the plan takes the biggest screen, and among the ways within 10 % of it,
- * the biggest people.
+ * The view only decides the people's shape: round forms with the name on
+ * their lower edge (Kreis, Hain), or rectangles with the name inside
+ * (Felder, Kacheln). The sizes are a fixed list, so the layouts are a small
+ * known set, pinned in `shareLayout.test.ts`.
  *
  * On a phone the shared screen matters more than the faces. Upright, the
  * screen takes the full width at the top and the people sit below it in two
  * columns with their names. Turned sideways (full screen turns it), the screen
- * takes the height and the people sit beside it in one column. Who does not
- * fit is counted in a "+N" place; the caller orders the people (raised hand,
- * then speaking, then who spoke last), so the mark holds the quiet ones.
+ * takes the height and the people sit beside it in one column. The caller
+ * orders the people (raised hand, then speaking, then who spoke last), so the
+ * "+N" mark holds the quiet ones.
  *
  * Pure, so every client draws the same stage and the tests pin it.
  */
@@ -74,7 +70,7 @@ export interface SharePlan {
   /** Whether this is a phone's arrangement (the caller orders by recency). */
   tight: boolean;
   /** How the people are drawn: round forms, rectangles, a list, tiles. */
-  look: "forms" | "rectangles" | "list" | "tiles";
+  look: "forms" | "rectangles" | "list";
   /** The size of a form, or a rectangle's height, px. */
   size: number;
   /** How many rows and columns of people, on which side. */
@@ -98,30 +94,18 @@ export const SHARE_SCREEN_TOLERANCE = 0.9;
  */
 export const SHARE_SCREEN_MIN = 0.6;
 
-/** The Kreis's and the Hain's form sizes, biggest first, px. */
+/** The round forms' sizes (Kreis, Hain), biggest first, px. */
 export const SHARE_FORMS = [120, 104, 96, 88, 80, 72, 64, 56, 48, 44, 40];
-/** The Felder's rectangle widths (4:3), biggest first, px. */
+/** The rectangles' widths (Felder, Kacheln; 4:3), biggest first, px. */
 export const SHARE_RECTANGLES = [320, 280, 240, 208, 176, 152, 128];
 /** A list row: its picture (4:3) and its width with the name, px. */
 export const SHARE_LIST_ROW = { height: 32, picture: 44, width: 176 };
-/** The Kacheln's tile widths (4:3), biggest first, px. */
-export const SHARE_TILES = [200, 176, 152, 128, 112, 96, 80];
 
 /** Distance to the stage's edge, and between screen and people, px. */
 const MARGIN = 8;
 const GAP = 8;
-/**
- * The Kreis's forms sit this far apart (of a form), so whoever speaks can
- * grow into the gap without covering a neighbour.
- */
-const KREIS_SPACING = 1.22;
-/** The Hain's forms touch, a little closer than their own size. */
-const HAIN_SPACING = 0.98;
 /** Below this stage aspect the Felder and Kacheln may go below the screen. */
 const TABLET_ASPECT = 1.6;
-/** The most columns on a side, and rows above or below. */
-const MAX_COLUMNS = 3;
-const MAX_ROWS = 2;
 /** A phone's place: picture and name, and the step between rows. */
 const PHONE_FORM = 44;
 const PHONE_PITCH = 56;
@@ -180,22 +164,6 @@ function choose(
     .sort((a, b) => b.size - a.size || a.rank - b.rank)[0];
 }
 
-/** `count` spread evenly over `n` slots of a line `length` long. */
-function spread(
-  count: number,
-  from: number,
-  length: number,
-  pitch: number,
-  even: boolean,
-): number[] {
-  if (count === 0) return [];
-  const step = even
-    ? Math.max(pitch, Math.min(length / count, pitch * 1.6))
-    : pitch;
-  const start = from + (length - step * count) / 2;
-  return Array.from({ length: count }, (_, i) => start + i * step);
-}
-
 /** How many of `count` each band takes, in band order, evenly or in turn. */
 function share(count: number, capacity: number[], even: boolean): number[] {
   const take = capacity.map(() => 0);
@@ -215,208 +183,67 @@ function share(count: number, capacity: number[], even: boolean): number[] {
   return take;
 }
 
-/**
- * The Kreis: round forms around the screen. Columns right, then left, then
- * rows below and above, spread out along the screen's edges.
- */
-function kreisLayouts(
-  count: number,
-  width: number,
-  height: number,
-  oy: number,
-  aspect: number,
-): Layout[] {
-  const out: Layout[] = [];
-  for (const size of SHARE_FORMS) {
-    const pitch = Math.round(size * KREIS_SPACING);
-    // Room to the screen for a speaker who grows into the gap.
-    const edge = Math.max(GAP, pitch - size);
-    const perColumn = Math.floor((height - 2 * MARGIN) / pitch);
-    for (let columns = 0; columns <= 2 * MAX_COLUMNS; columns++)
-      for (let rows = 0; rows <= 2 * MAX_ROWS; rows++) {
-        const end = Math.ceil(columns / 2);
-        const start = columns - end;
-        const bottom = Math.ceil(rows / 2);
-        const top = rows - bottom;
-        const sideW = (n: number): number => (n === 0 ? 0 : n * pitch + edge);
-        const bandH = (n: number): number => (n === 0 ? 0 : n * pitch + edge);
-        const areaW = width - 2 * MARGIN - sideW(start) - sideW(end);
-        const areaH = height - 2 * MARGIN - bandH(top) - bandH(bottom);
-        const sw = fit(areaW, areaH, aspect);
-        if (sw <= 0) continue;
-        const sh = sw / aspect;
-        const perRow = Math.floor(sw / pitch);
-        const capacity = columns * perColumn + rows * perRow;
-        if (capacity < Math.min(count, 1)) continue;
-        // The screen with its columns, centred together.
-        const block = sideW(start) + sw + sideW(end);
-        const left = (width - block) / 2;
-        const screen: ShareBox = {
-          x: left + sideW(start),
-          y: oy + MARGIN + bandH(top) + (areaH - sh) / 2,
-          width: sw,
-          height: sh,
-        };
-        const lines: { kind: "row" | "column"; at: number; cap: number }[] = [];
-        for (let i = 0; i < end; i++)
-          lines.push({
-            kind: "column",
-            at: screen.x + sw + edge + i * pitch + (pitch - size) / 2,
-            cap: perColumn,
-          });
-        for (let i = 0; i < start; i++)
-          lines.push({
-            kind: "column",
-            at: screen.x - edge - (i + 1) * pitch + (pitch - size) / 2,
-            cap: perColumn,
-          });
-        for (let i = 0; i < bottom; i++)
-          lines.push({
-            kind: "row",
-            at: screen.y + sh + edge + i * pitch + (pitch - size) / 2,
-            cap: perRow,
-          });
-        for (let i = 0; i < top; i++)
-          lines.push({
-            kind: "row",
-            at: screen.y - edge - (i + 1) * pitch + (pitch - size) / 2,
-            cap: perRow,
-          });
-        const take = share(
-          Math.min(count, capacity),
-          lines.map((l) => l.cap),
-          true,
-        );
-        const places: ShareSeat[] = [];
-        lines.forEach((line, i) => {
-          const along =
-            line.kind === "column"
-              ? spread(take[i], oy + MARGIN, height - 2 * MARGIN, pitch, true)
-              : spread(take[i], screen.x, sw, pitch, true);
-          for (const a of along)
-            places.push({
-              x: line.kind === "column" ? line.at : a + (pitch - size) / 2,
-              y: line.kind === "column" ? a + (pitch - size) / 2 : line.at,
-              width: size,
-              height: size,
-              name: "bottom",
-              nameRoom: 0,
-            });
-        });
-        out.push({
-          screen,
-          places,
-          capacity,
-          size,
-          look: "forms",
-          bands: { top, bottom, start, end },
-          // Around: columns before rows, an even split before a lopsided one.
-          rank: rows * 10 + Math.abs(start - end),
-        });
+/** One kind of person in the strip: its box, and where its name goes. */
+interface Kind {
+  w: number;
+  h: number;
+  list: boolean;
+  name: ShareName;
+  look: SharePlan["look"];
+}
+
+/** Round forms (Kreis, Hain), the name on the form's lower edge. */
+const ROUND: Kind[] = SHARE_FORMS.map((s) => ({
+  w: s,
+  h: s,
+  list: false,
+  name: "bottom",
+  look: "forms",
+}));
+/** Rectangles (Felder, Kacheln, 4:3), the name inside. */
+const SQUARE: Kind[] = SHARE_RECTANGLES.map((w) => ({
+  w,
+  h: Math.round((w * 3) / 4),
+  list: false,
+  name: "inside",
+  look: "rectangles",
+}));
+/** For many: a list of small pictures, the name beside each. */
+const LIST: Kind = {
+  w: SHARE_LIST_ROW.width,
+  h: SHARE_LIST_ROW.height,
+  list: true,
+  name: "beside",
+  look: "list",
+};
+
+/** A person of `kind` at `x`, `y`. */
+function placeOf(kind: Kind, x: number, y: number): ShareSeat {
+  return kind.list
+    ? {
+        x,
+        y,
+        width: SHARE_LIST_ROW.picture,
+        height: kind.h,
+        name: "beside",
+        nameRoom: kind.w - SHARE_LIST_ROW.picture - GAP,
       }
-  }
-  return out;
+    : { x, y, width: kind.w, height: kind.h, name: kind.name, nameRoom: 0 };
 }
 
 /**
- * The Hain: the forms touching in a honeycomb at the screen's right, every
- * other column half a form lower, packed around the screen's middle.
+ * The one logic for every group view: the people in one or two columns at
+ * the screen's right, as big as the tolerance allows, a list for many.
  */
-function hainLayouts(
+function stripLayouts(
   count: number,
   width: number,
   height: number,
   oy: number,
   aspect: number,
+  kinds: readonly Kind[],
 ): Layout[] {
   const out: Layout[] = [];
-  for (const size of SHARE_FORMS) {
-    const pitch = Math.round(size * HAIN_SPACING);
-    const across = Math.round(pitch * 0.87);
-    const perColumn = Math.floor((height - 2 * MARGIN - pitch / 2) / pitch);
-    for (let columns = 1; columns <= 2 * MAX_COLUMNS; columns++) {
-      const bandW = (columns - 1) * across + pitch + GAP;
-      const sw = fit(width - 2 * MARGIN - bandW, height - 2 * MARGIN, aspect);
-      if (sw <= 0) continue;
-      const sh = sw / aspect;
-      const capacity = columns * perColumn;
-      const left = (width - (sw + bandW)) / 2;
-      const screen: ShareBox = {
-        x: left,
-        y: oy + (height - sh) / 2,
-        width: sw,
-        height: sh,
-      };
-      // Fill column by column, each centred on the screen's middle.
-      const take = share(
-        Math.min(count, capacity),
-        Array.from({ length: columns }, () => perColumn),
-        false,
-      );
-      const used = take.filter((k) => k > 0).length;
-      const places: ShareSeat[] = [];
-      const tallest = Math.max(...take);
-      take.forEach((k, c) => {
-        const x = screen.x + sw + GAP + c * across;
-        const shift = c % 2 ? pitch / 2 : 0;
-        const y0 =
-          oy +
-          clamp(
-            height / 2 - (tallest * pitch) / 2,
-            MARGIN,
-            height - MARGIN - tallest * pitch - pitch / 2,
-          ) +
-          shift +
-          ((tallest - k) * pitch) / 2;
-        for (let j = 0; j < k; j++)
-          places.push({
-            x,
-            y: y0 + j * pitch,
-            width: size,
-            height: size,
-            name: "bottom",
-            nameRoom: 0,
-          });
-      });
-      // The screen and the cluster, centred together.
-      const clusterW = (used - 1) * across + pitch;
-      const shiftX = (width - (sw + GAP + clusterW)) / 2 - screen.x;
-      screen.x += shiftX;
-      for (const p of places) p.x += shiftX;
-      out.push({
-        screen,
-        places,
-        capacity,
-        size,
-        look: "forms",
-        bands: { top: 0, bottom: 0, start: 0, end: columns },
-        rank: columns,
-      });
-    }
-  }
-  return out;
-}
-
-/**
- * The Felder: rectangles in columns at the screen's right, big for a few, and
- * for many a list of small pictures with the names beside them.
- */
-function felderLayouts(
-  count: number,
-  width: number,
-  height: number,
-  oy: number,
-  aspect: number,
-): Layout[] {
-  const out: Layout[] = [];
-  const kinds = [
-    ...SHARE_RECTANGLES.map((w) => ({
-      w,
-      h: Math.round((w * 3) / 4),
-      list: false,
-    })),
-    { w: SHARE_LIST_ROW.width, h: SHARE_LIST_ROW.height, list: true },
-  ];
   for (const k of kinds)
     for (let columns = 1; columns <= 2; columns++) {
       const step = k.h + GAP;
@@ -426,9 +253,8 @@ function felderLayouts(
       if (sw <= 0) continue;
       const sh = sw / aspect;
       const capacity = columns * perColumn;
-      const left = (width - (sw + bandW)) / 2;
       const screen: ShareBox = {
-        x: left,
+        x: (width - (sw + bandW)) / 2,
         y: oy + (height - sh) / 2,
         width: sw,
         height: sh,
@@ -443,93 +269,19 @@ function felderLayouts(
         const x = screen.x + sw + GAP + c * (k.w + GAP);
         const y0 =
           oy + clamp(height / 2 - (n * step - GAP) / 2, MARGIN, height);
-        for (let j = 0; j < n; j++)
-          places.push(
-            k.list
-              ? {
-                  x,
-                  y: y0 + j * step,
-                  width: SHARE_LIST_ROW.picture,
-                  height: k.h,
-                  name: "beside",
-                  nameRoom: k.w - SHARE_LIST_ROW.picture - GAP,
-                }
-              : {
-                  x,
-                  y: y0 + j * step,
-                  width: k.w,
-                  height: k.h,
-                  name: "inside",
-                  nameRoom: 0,
-                },
-          );
+        for (let j = 0; j < n; j++) places.push(placeOf(k, x, y0 + j * step));
       });
       out.push({
         screen,
         places,
         capacity,
-        // A list row is never preferred over a rectangle that fits.
+        // A list row is never preferred over a form or rectangle that fits.
         size: k.list ? 0 : k.h,
-        look: k.list ? "list" : "rectangles",
+        look: k.look,
         bands: { top: 0, bottom: 0, start: 0, end: columns },
         rank: columns,
       });
     }
-  return out;
-}
-
-/** The Kacheln: tiles of one size in a block at the screen's right. */
-function kachelnLayouts(
-  count: number,
-  width: number,
-  height: number,
-  oy: number,
-  aspect: number,
-): Layout[] {
-  const out: Layout[] = [];
-  for (const w of SHARE_TILES) {
-    const h = Math.round((w * 3) / 4);
-    const perColumn = Math.floor((height - 2 * MARGIN + GAP) / (h + GAP));
-    for (let columns = 1; columns <= 5; columns++) {
-      const bandW = columns * (w + GAP);
-      const sw = fit(width - 2 * MARGIN - bandW, height - 2 * MARGIN, aspect);
-      if (sw <= 0) continue;
-      const sh = sw / aspect;
-      const capacity = columns * perColumn;
-      const rows = Math.min(
-        perColumn,
-        Math.ceil(Math.min(count, capacity) / columns),
-      );
-      const left = (width - (sw + bandW)) / 2;
-      const screen: ShareBox = {
-        x: left,
-        y: oy + (height - sh) / 2,
-        width: sw,
-        height: sh,
-      };
-      const y0 =
-        oy + clamp(height / 2 - (rows * (h + GAP) - GAP) / 2, MARGIN, height);
-      const places: ShareSeat[] = [];
-      for (let i = 0; i < Math.min(count, capacity); i++)
-        places.push({
-          x: screen.x + sw + GAP + (i % columns) * (w + GAP),
-          y: y0 + Math.floor(i / columns) * (h + GAP),
-          width: w,
-          height: h,
-          name: "inside",
-          nameRoom: 0,
-        });
-      out.push({
-        screen,
-        places,
-        capacity,
-        size: h,
-        look: "tiles",
-        bands: { top: 0, bottom: 0, start: 0, end: columns },
-        rank: columns,
-      });
-    }
-  }
   return out;
 }
 
@@ -543,8 +295,7 @@ function belowLayouts(
   height: number,
   oy: number,
   aspect: number,
-  kinds: readonly { w: number; h: number; list: boolean }[],
-  look: (list: boolean) => SharePlan["look"],
+  kinds: readonly Kind[],
 ): Layout[] {
   const out: Layout[] = [];
   // Only where the stage is clearly narrower than the screen (a tablet):
@@ -575,33 +326,14 @@ function belowLayouts(
       take.forEach((n, r) => {
         const x0 = (width - (n * step - GAP)) / 2;
         const y = screen.y + sh + GAP + r * (k.h + GAP);
-        for (let j = 0; j < n; j++)
-          places.push(
-            k.list
-              ? {
-                  x: x0 + j * step,
-                  y,
-                  width: SHARE_LIST_ROW.picture,
-                  height: k.h,
-                  name: "beside",
-                  nameRoom: k.w - SHARE_LIST_ROW.picture - GAP,
-                }
-              : {
-                  x: x0 + j * step,
-                  y,
-                  width: k.w,
-                  height: k.h,
-                  name: "inside",
-                  nameRoom: 0,
-                },
-          );
+        for (let j = 0; j < n; j++) places.push(placeOf(k, x0 + j * step, y));
       });
       out.push({
         screen,
         places,
         capacity,
         size: k.list ? 0 : k.h,
-        look: look(k.list),
+        look: k.look,
         bands: { top: 0, bottom: rows, start: 0, end: 0 },
         rank: 10 + rows,
       });
@@ -609,51 +341,24 @@ function belowLayouts(
   return out;
 }
 
-const FELDER_KINDS = [
-  ...SHARE_RECTANGLES.map((w) => ({
-    w,
-    h: Math.round((w * 3) / 4),
-    list: false,
-  })),
-  { w: SHARE_LIST_ROW.width, h: SHARE_LIST_ROW.height, list: true },
-];
-const KACHEL_KINDS = SHARE_TILES.map((w) => ({
-  w,
-  h: Math.round((w * 3) / 4),
-  list: false,
-}));
-
-const LAYOUTS: Record<
-  ShareView,
-  (
-    count: number,
-    width: number,
-    height: number,
-    oy: number,
-    aspect: number,
-  ) => Layout[]
-> = {
-  kreis: kreisLayouts,
-  hain: hainLayouts,
-  felder: (count, width, height, oy, aspect) => [
-    ...felderLayouts(count, width, height, oy, aspect),
-    ...belowLayouts(count, width, height, oy, aspect, FELDER_KINDS, (list) =>
-      list ? "list" : "rectangles",
-    ),
-  ],
-  kacheln: (count, width, height, oy, aspect) => [
-    ...kachelnLayouts(count, width, height, oy, aspect),
-    ...belowLayouts(
-      count,
-      width,
-      height,
-      oy,
-      aspect,
-      KACHEL_KINDS,
-      () => "tiles",
-    ),
-  ],
-};
+/** Every group view the same way; only the people's shape differs. */
+function layoutsFor(
+  view: ShareView,
+  count: number,
+  width: number,
+  height: number,
+  oy: number,
+  aspect: number,
+): Layout[] {
+  const kinds = [
+    ...(view === "kreis" || view === "hain" ? ROUND : SQUARE),
+    LIST,
+  ];
+  return [
+    ...stripLayouts(count, width, height, oy, aspect, kinds),
+    ...belowLayouts(count, width, height, oy, aspect, kinds),
+  ];
+}
 
 function emptyPlan(stage: ShareBox): SharePlan {
   return {
@@ -792,7 +497,7 @@ export function sharePlan(
   if (shareTight(stage)) return phonePlan(count, stage, oy, aspect);
   const most = fit(width - 2 * MARGIN, height - 2 * MARGIN, aspect);
   const chosen = choose(
-    LAYOUTS[view](count, width, height, oy, aspect),
+    layoutsFor(view, count, width, height, oy, aspect),
     count,
     most,
   );

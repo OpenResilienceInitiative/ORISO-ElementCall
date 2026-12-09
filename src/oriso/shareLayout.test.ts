@@ -110,46 +110,34 @@ describe("sharePlan on a desktop", () => {
           );
         });
 
-  it("pins the laptop layouts, view by view (9 Dec 2026)", () => {
+  it("pins the laptop layouts: one logic, round or rectangular (9 Dec 2026)", () => {
     const row = (view: ShareView, n: number): string => {
       const p = sharePlan(n, DESKTOPS.laptop, view);
-      const b = p.bands;
-      return `${n}: ${p.look} ${Math.round(p.size)} ${b.top}/${b.end}/${
-        b.start
-      }/${b.bottom} ${Math.round(p.screen.width)} +${p.more?.count ?? 0}`;
+      return `${n}: ${p.look} ${Math.round(p.size)} ${p.bands.end}/${
+        p.bands.bottom
+      } ${Math.round(p.screen.width)} +${p.more?.count ?? 0}`;
     };
     const table = (view: ShareView): string[] =>
       [3, 6, 12, 20, 40].map((n) => row(view, n));
-    // look, size, rows above / columns right / columns left / rows below,
-    // screen width, people without a place
-    expect(table("kreis")).toEqual([
-      "3: forms 120 0/1/0/0 1252 +0",
-      "6: forms 104 0/1/0/0 1274 +0",
-      "12: forms 80 0/0/0/1 1241 +0",
-      "20: forms 80 0/1/0/1 1241 +0",
-      "40: forms 56 0/1/1/1 1264 +0",
-    ]);
-    expect(table("hain")).toEqual([
-      "3: forms 120 0/1/0/0 1298 +0",
-      "6: forms 120 0/1/0/0 1298 +0",
-      "12: forms 96 0/2/0/0 1240 +0",
-      "20: forms 72 0/2/0/0 1283 +0",
-      "40: forms 56 0/3/0/0 1265 +0",
-    ]);
-    expect(table("felder")).toEqual([
-      "3: rectangles 180 0/1/0/0 1176 +0",
-      "6: rectangles 114 0/1/0/0 1264 +0",
-      "12: rectangles 96 0/2/0/0 1152 +0",
-      "20: list 0 0/1/0/0 1240 +0",
-      "40: list 0 0/2/0/0 1056 +0",
-    ]);
-    expect(table("kacheln")).toEqual([
-      "3: tiles 150 0/1/0/0 1216 +0",
-      "6: tiles 114 0/1/0/0 1264 +0",
-      "12: tiles 72 0/2/0/0 1216 +0",
-      "20: tiles 72 0/2/0/0 1216 +0",
-      "40: tiles 72 0/4/0/0 1008 +0",
-    ]);
+    // look, size, columns right / rows below, screen width, without a place
+    const round = [
+      "3: forms 120 1/0 1296 +0",
+      "6: forms 120 1/0 1296 +0",
+      "12: forms 80 2/0 1248 +0",
+      "20: forms 72 2/0 1264 +0",
+      "40: list 0 2/0 1056 +0",
+    ];
+    const rectangular = [
+      "3: rectangles 180 1/0 1176 +0",
+      "6: rectangles 114 1/0 1264 +0",
+      "12: rectangles 96 2/0 1152 +0",
+      "20: list 0 1/0 1240 +0",
+      "40: list 0 2/0 1056 +0",
+    ];
+    expect(table("kreis")).toEqual(round);
+    expect(table("hain")).toEqual(round);
+    expect(table("felder")).toEqual(rectangular);
+    expect(table("kacheln")).toEqual(rectangular);
   });
 
   it("shows a few people big and many people small", () => {
@@ -159,44 +147,12 @@ describe("sharePlan on a desktop", () => {
       );
   });
 
-  it("puts the Kreis around the screen for many: right, left and below", () => {
-    const plan = sharePlan(40, DESKTOPS.laptop, "kreis");
-    const { screen } = plan;
-    const right = plan.seats.filter((s) => s.x >= screen.x + screen.width);
-    const left = plan.seats.filter((s) => s.x + s.width <= screen.x);
-    const below = plan.seats.filter((s) => s.y >= screen.y + screen.height);
-    expect(right.length).toBeGreaterThan(5);
-    expect(left.length).toBeGreaterThan(5);
-    expect(below.length).toBeGreaterThan(5);
-  });
-
-  it("leaves the Kreis's forms room to grow when they speak", () => {
-    const plan = sharePlan(20, DESKTOPS.laptop, "kreis");
-    const grown = plan.seats.map((s) => ({
-      x: s.x - s.width * 0.1,
-      y: s.y - s.height * 0.1,
-      width: s.width * 1.2,
-      height: s.height * 1.2,
-    }));
-    for (let i = 0; i < grown.length; i++) {
-      expect(overlap(grown[i], plan.screen)).toBe(false);
-      for (let j = i + 1; j < grown.length; j++)
-        expect(overlap(grown[i], plan.seats[j])).toBe(false);
+  it("draws the Kreis and the Hain round, the name on the form", () => {
+    for (const view of ["kreis", "hain"] as ShareView[]) {
+      const plan = sharePlan(6, DESKTOPS.laptop, view);
+      expect(plan.look).toBe("forms");
+      expect(plan.seats.every((s) => s.name === "bottom")).toBe(true);
     }
-  });
-
-  it("packs the Hain in a honeycomb: every other column half a form lower", () => {
-    const plan = sharePlan(20, DESKTOPS.laptop, "hain");
-    const columns = [...new Set(plan.seats.map((s) => Math.round(s.x)))].sort(
-      (a, b) => a - b,
-    );
-    expect(columns).toHaveLength(2);
-    const tops = columns.map((x) =>
-      Math.min(
-        ...plan.seats.filter((s) => Math.round(s.x) === x).map((s) => s.y),
-      ),
-    );
-    expect(Math.abs(tops[1] - tops[0]) % plan.size).not.toBe(0);
   });
 
   it("names the Felder inside their rectangles, and lists many", () => {
@@ -210,8 +166,8 @@ describe("sharePlan on a desktop", () => {
     expect(list.seats.every((s) => s.name === "beside")).toBe(true);
   });
 
-  it("puts the Felder, the Kacheln and the Hain on one side only", () => {
-    for (const view of ["hain", "felder", "kacheln"] as ShareView[]) {
+  it("puts everybody on one side, at the screen's right", () => {
+    for (const view of VIEWS) {
       const plan = sharePlan(20, DESKTOPS.laptop, view);
       for (const s of plan.seats)
         expect(s.x).toBeGreaterThanOrEqual(
