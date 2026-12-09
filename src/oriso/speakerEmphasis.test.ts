@@ -292,6 +292,40 @@ describe("resumeEmphasis", () => {
   });
 });
 
+describe("the floor's minimum hold (#231 review)", () => {
+  it("passes the floor at most once per floorHoldMs when two alternate quickly", () => {
+    // a and b take turns of 1.6 s each: both qualify every time.
+    const events: SpeechEvent[] = [];
+    for (let t = 0, who = 0; t < 30_000; t += 1700, who ^= 1)
+      events.push(...say(who === 0 ? "a" : "b", t, t + 1600));
+    const frames = replayEmphasis(
+      events.sort((x, y) => x.at - y.at),
+      ABC,
+      EMPHASIS_DEFAULTS,
+    );
+    let last = "";
+    let lastAt = -Infinity;
+    let changes = 0;
+    for (const { at, frame } of frames) {
+      const key = [...frame.turn].sort().join();
+      if (key !== last && last !== "") {
+        expect(at - lastAt).toBeGreaterThanOrEqual(
+          EMPHASIS_DEFAULTS.floorHoldMs,
+        );
+        changes++;
+      }
+      if (key !== last) lastAt = at;
+      last = key;
+    }
+    expect(changes).toBeGreaterThan(0);
+  });
+
+  it("gives an empty floor to the first speaker at once", () => {
+    const [f] = playAt(say("a", 0, 3000), ABC, [P.growDelayMs + 10]);
+    expect(f.turn).toEqual(["a"]);
+  });
+});
+
 describe("a scripted group conversation (B15 KPI)", () => {
   for (const count of [4, 6]) {
     it(`re-lays out far less often with ${count} people`, () => {

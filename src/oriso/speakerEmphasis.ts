@@ -70,6 +70,12 @@ export interface EmphasisParams {
   growMs: number;
   /** How long somebody pushed out of the memory takes to shrink, in ms. */
   releaseMs: number;
+  /**
+   * The least time the floor stays with whoever has it before it passes
+   * on, in ms. The Hain re-packs around the floor; two people taking quick
+   * turns re-packed it every second and a half (#231 review).
+   */
+  floorHoldMs: number;
 }
 
 /**
@@ -92,6 +98,7 @@ export const EMPHASIS_DEFAULTS: EmphasisParams = {
   gapMs: 400,
   growMs: 700,
   releaseMs: 2600,
+  floorHoldMs: 3000,
 };
 
 /** One person's emphasis at one moment. */
@@ -138,12 +145,17 @@ export interface EmphasisState {
   memory: readonly string[];
   /** Who has qualified in the current run of speech, in that order. */
   holding: readonly string[];
+  /** The floor as last handed out, and since when. */
+  turn: readonly string[];
+  turnSince: number;
 }
 
 export const INITIAL_EMPHASIS: EmphasisState = {
   people: new Map(),
   memory: [],
   holding: [],
+  turn: [],
+  turnSince: 0,
 };
 
 export interface EmphasisStep {
@@ -270,13 +282,29 @@ export function stepEmphasis(
     });
   }
 
+  /*
+   * The floor passes on at most once per `floorHoldMs`: a new holder waits
+   * until the current one has had it that long. An empty floor, one whose
+   * people have left, or somebody joining whoever has it is handed out at
+   * once.
+   */
+  const wanted = holding.length > 0 ? holding : memory.slice(0, 1);
+  const shown = state.turn.filter((id) => speaking.has(id));
+  let turn = shown;
+  let turnSince = state.turnSince;
+  if (wanted.join() !== shown.join()) {
+    const due = state.turnSince + params.floorHoldMs;
+    // Joining whoever has it (two talking at once) is not passing it on.
+    const joins = shown.every((id) => wanted.includes(id));
+    if (shown.length === 0 || joins || now >= due) {
+      turn = wanted;
+      turnSince = now;
+    } else wake(due);
+  }
+
   return {
-    state: { people, memory, holding },
-    frame: {
-      people: out,
-      turn: holding.length > 0 ? holding : memory.slice(0, 1),
-      memory,
-    },
+    state: { people, memory, holding, turn, turnSince },
+    frame: { people: out, turn, memory },
     nextAt,
   };
 }
@@ -303,5 +331,5 @@ export function resumeEmphasis(
       silentSince: null,
       shrinkSince: person.level > 0 ? (person.shrinkSince ?? pausedAt) : null,
     });
-  return { people, memory: state.memory, holding: [] };
+  return { ...state, people, holding: [] };
 }
