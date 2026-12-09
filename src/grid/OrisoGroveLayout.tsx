@@ -34,7 +34,7 @@ import { usePublishOrisoShapes } from "../oriso/useOrisoShape";
 import { useOrisoPins, useOrisoView } from "../oriso/useOrisoView";
 import { kreisPlan } from "../oriso/kreis";
 import {
-  fieldLabel,
+  fieldLabels,
   groveLabels,
   kreisLabels,
   type LabelStatus,
@@ -516,21 +516,25 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         return s && { hand: s.handRaised, muted: s.muted };
       };
       const map = new Map<string, TileShape>();
-      if (scrolls)
-        for (const seat of sheet)
+      if (scrolls) {
+        // Every field of the sheet is the same size; one step for all.
+        const tile = { x: 0, y: 0, width: sheetWidth, height: sheetHeight };
+        const labels = fieldLabels(
+          sheet.map(() => tile),
+          sheet.map((seat) => nameOf(seat.mediaId)),
+          scale,
+          sheet.map((seat) => statusOf(seat.mediaId)),
+        );
+        sheet.forEach((seat, i) =>
           map.set(seat.mediaId, {
             radius: FIELD_RADIUS,
             tilt: 0,
             body: false,
             contentShare: FIELD_FACE_SHARE,
-            nameLabel: fieldLabel(
-              { x: 0, y: 0, width: sheetWidth, height: sheetHeight },
-              nameOf(seat.mediaId),
-              scale,
-              statusOf(seat.mediaId),
-            ),
-          });
-      else if (view === "kreis" || view === "hain") {
+            nameLabel: labels[i],
+          }),
+        );
+      } else if (view === "kreis" || view === "hain") {
         const forms = placed.map((p) => ({
           x: p.x,
           y: p.y,
@@ -554,17 +558,18 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         placed.forEach((p, i) =>
           map.set(p.mediaId, { ...p.shape, nameLabel: labels[i] }),
         );
-      } else
-        for (const p of placed)
-          map.set(p.mediaId, {
-            ...p.shape,
-            nameLabel: fieldLabel(
-              p,
-              nameOf(p.mediaId),
-              scale,
-              statusOf(p.mediaId),
-            ),
-          });
+      } else {
+        // The split Felder differ in size; the narrowest sets the step.
+        const labels = fieldLabels(
+          placed,
+          placed.map((p) => nameOf(p.mediaId)),
+          scale,
+          placed.map((p) => statusOf(p.mediaId)),
+        );
+        placed.forEach((p, i) =>
+          map.set(p.mediaId, { ...p.shape, nameLabel: labels[i] }),
+        );
+      }
       return map;
     }, [
       scrolls,

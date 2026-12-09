@@ -879,7 +879,8 @@ unconditionally select the container so we can use cqmin units */
 .media.oriso[data-oriso-name-place="bottom"] .nameTag {
   inset: auto;
   max-inline-size: none;
-  left: 50%;
+  /* Moved in from the stage's side where the layout had to. */
+  left: calc(50% + var(--oriso-name-dx, 0px));
   bottom: 0;
   transform: translateX(-50%);
 }
@@ -918,7 +919,13 @@ unconditionally select the container so we can use cqmin units */
   display: none;
 }
 
-.media.oriso:is(:hover, :focus-within, [data-oriso-speaking="true"]) .nameFull {
+.media.oriso:is(:hover, :focus-within, [data-oriso-speaking="true"]) .nameFull,
+.media.oriso[data-oriso-name-compact="true"]:is(:hover, :focus-within)
+  .nameTag
+  > svg[data-muted="true"],
+.media.oriso[data-oriso-name-compact="true"]:is(:hover, :focus-within)
+  .orisoHand
+  > span {
   position: static;
   inline-size: auto;
   block-size: auto;

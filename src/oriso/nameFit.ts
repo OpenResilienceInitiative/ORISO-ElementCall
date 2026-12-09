@@ -120,12 +120,3 @@ export function nameFit(
     return { tier: "short", text: short };
   return { tier: "number", text: numberName(name) };
 }
-
-/** One step less of the name than `fit`, for a capsule that still meets another. */
-export function stepDown(name: string, fit: NameFit): NameFit {
-  if (fit.tier === "full") {
-    const short = shortName(name);
-    if (short !== name) return { tier: "short", text: short };
-  }
-  return { tier: "number", text: numberName(name) };
-}
