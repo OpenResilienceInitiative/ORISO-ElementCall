@@ -157,8 +157,14 @@ interface Pointing {
 /**
  * Who points on this screen, at most `max` of them: a new array only when
  * that set changes, in a stable order — the channel moves a sender to the
- * end on every position, which must not re-render anything. With more than
- * `max`, the most recently active win; `prefer` (the speaker) always does.
+ * end on every position, which must not re-render anything.
+ *
+ * A drawn pointer keeps its slot for as long as it points; somebody who
+ * starts while all slots are taken waits until one of them stops (#240
+ * review: with four people pointing and the most recently active winning,
+ * every message swapped one out and names flashed). The one exception is
+ * `prefer`, the speaker: when they start, they take the slot of the least
+ * recently active — once, and they keep it, so nothing churns.
  */
 function usePointing(
   pointers$: PointerChannel["pointers$"],
@@ -171,22 +177,41 @@ function usePointing(
       m: ReadonlyMap<string, readonly RemotePointer[]>,
       was: readonly Pointing[],
     ): readonly Pointing[] => {
+      // Most recently active last, as the channel lists them.
       const all = m.get(share) ?? [];
-      // Most recently active last; the preferred one counts as the latest.
-      const ranked = [
-        ...all.filter((p) => p.userId !== prefer),
-        ...all.filter((p) => p.userId === prefer),
+      const present = new Set(all.map((p) => p.identity));
+      let kept = was.filter((w) => present.has(w.identity)).slice(0, max);
+      const drawn = new Set(kept.map((w) => w.identity));
+      const waiting = all.filter((p) => !drawn.has(p.identity));
+      // The speaker claims a slot from the least recently active.
+      const speaker = waiting.find((p) => p.userId === prefer);
+      if (speaker && kept.length >= max && max > 0) {
+        const rank = new Map(all.map((p, i) => [p.identity, i]));
+        const out = kept
+          .filter((w) => w.userId !== prefer)
+          .reduce<Pointing | null>(
+            (o, w) =>
+              o === null ||
+              (rank.get(w.identity) ?? 0) < (rank.get(o.identity) ?? 0)
+                ? w
+                : o,
+            null,
+          );
+        if (out) kept = kept.filter((w) => w !== out);
+      }
+      // Free slots go to the speaker first, then the most recently active.
+      const candidates = [
+        ...waiting.filter((p) => p.userId === prefer),
+        ...waiting.filter((p) => p.userId !== prefer).reverse(),
       ];
       const chosen = new Set(
-        ranked.slice(Math.max(0, ranked.length - max)).map((p) => p.identity),
+        candidates
+          .slice(0, Math.max(0, max - kept.length))
+          .map((p) => p.identity),
       );
-      const kept = was.filter((w) => chosen.has(w.identity));
-      const added = all
-        .filter(
-          (p) =>
-            chosen.has(p.identity) &&
-            !kept.some((w) => w.identity === p.identity),
-        )
+      // In the channel's order, so several starting at once keep theirs.
+      const added = waiting
+        .filter((p) => chosen.has(p.identity))
         .map(({ identity, userId }) => ({ identity, userId }));
       return added.length === 0 && kept.length === was.length
         ? was
@@ -332,6 +357,10 @@ const Layer: FC<Props & { ctx: PointerContextValue }> = ({
     if (cache === null || cache.channel !== channel || cache.share !== share)
       cache = trackCache.current = { channel, share, byIdentity: new Map() };
     const byIdentity = cache.byIdentity;
+    // Forget who no longer points here: the cache stays as small as the call.
+    const drawn = new Set(who.map((w) => w.identity));
+    for (const identity of byIdentity.keys())
+      if (!drawn.has(identity)) byIdentity.delete(identity);
     for (const { identity } of who)
       if (!byIdentity.has(identity))
         byIdentity.set(identity, (apply) => {

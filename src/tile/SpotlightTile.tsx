@@ -136,7 +136,6 @@ const SpotlightUserMediaItem: FC<SpotlightUserMediaItemProps> = ({
    * is a rectangle and the design does not pretend otherwise.
    */
   const { parentUrl } = useOrisoStage();
-  // A person's icon: one source, passed through to MediaView (ADR 0001).
   const orisoIdentity = useOrisoIdentity(vm.userId, props.displayName);
   const speaking = useBehavior(vm.speaking$);
   // Every grid tile passes the raised hand on; the spotlight's did not, so
@@ -210,7 +209,6 @@ const SpotlightItem: FC<SpotlightItemProps> = ({
    * rectangle — it is not given `orisoIdentity`, because a screen is not a
    * person and the design does not pretend otherwise.
    */
-  // Passed through to MediaView, never drawn here (ADR 0001).
   const spotlightIdentity = useOrisoIdentity(vm.userId, displayName);
   // #2233 (R25): in the ORISO design the share keeps its own slight corner.
   const { enabled: orisoEnabled } = useOrisoStage();

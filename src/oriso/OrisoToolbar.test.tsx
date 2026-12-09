@@ -395,16 +395,15 @@ describe("Interagieren im Call, behind the hand (#234)", () => {
     }
   });
 
-  it("opens from the keyboard with ↑, and says so on the hand", () => {
+  it("opens from the keyboard with ↑, a dialog as the hand announces", () => {
     render(<OrisoToolbar {...props({ onReact: react() })} />);
     const hand = screen.getByTestId("incall_raise_hand");
     expect(hand.getAttribute("aria-haspopup")).toBe("dialog");
-    expect(hand.getAttribute("aria-expanded")).toBe("false");
+    // The hand's state is "pressed" (raised); it carries no second state.
+    expect(hand.hasAttribute("aria-expanded")).toBe(false);
     fireEvent.keyDown(hand, { key: "ArrowUp" });
-    expect(hand.getAttribute("aria-expanded")).toBe("true");
-    expect(
-      screen.getByRole("group", { name: "Interact in the call" }),
-    ).toBeTruthy();
+    const panel = screen.getByRole("dialog", { name: "Interact in the call" });
+    expect(hand.getAttribute("aria-controls")).toBe(panel.id);
   });
 
   it("holds upstream's reactions: a row with shortcuts, the rest behind more", () => {
@@ -441,7 +440,38 @@ describe("Interagieren im Call, behind the hand (#234)", () => {
       ),
     );
     await act(async () => Promise.resolve());
-    expect(screen.getByRole("alert").textContent).toBe("Not sent");
+    // Our words, not the error's (#240 review).
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The reaction could not be sent. Please try again.",
+    );
+  });
+
+  it("gives focus back to the hand however it closes (#240 review)", async () => {
+    const onReact = react();
+    render(
+      <OrisoToolbar
+        {...props({ onReact, pointing: false, onPointingChange: vi.fn() })}
+      />,
+    );
+    const hand = screen.getByTestId("incall_raise_hand");
+    // A reaction sent.
+    fireEvent.click(
+      within(openInteractions()).getByTestId(
+        `oriso-reaction-${ReactionSet[0].name}`,
+      ),
+    );
+    await act(async () => Promise.resolve());
+    expect(document.activeElement).toBe(hand);
+    // The hand raised from the strip.
+    fireEvent.click(
+      within(openInteractions()).getByTestId("oriso-interactions-hand"),
+    );
+    expect(document.activeElement).toBe(hand);
+    // The pointer switched on.
+    fireEvent.click(
+      within(openInteractions()).getByTestId("oriso-pointer-toggle"),
+    );
+    expect(document.activeElement).toBe(hand);
   });
 
   it("allows one reaction at a time", () => {

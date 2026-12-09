@@ -21,6 +21,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import classNames from "classnames";
+import { logger } from "matrix-js-sdk/lib/logger";
 import {
   ChevronDownIcon,
   ChevronUpIcon,
@@ -733,8 +734,9 @@ const HandButton: FC<{
         data-state={raised ? "raised" : open ? "open" : "off"}
         aria-label={label}
         aria-pressed={raised}
+        // The hand's own state is aria-pressed (raised); the strip is
+        // announced by aria-haspopup and named by aria-controls while open.
         aria-haspopup={hasMenu ? "dialog" : undefined}
-        aria-expanded={hasMenu ? open : undefined}
         aria-controls={open ? id : undefined}
         aria-describedby={hasMenu ? `${id}-hint` : undefined}
         title={hasMenu ? `${label} · ${t("oriso.hand_hold_hint")}` : label}
@@ -865,8 +867,9 @@ const InteractionPanel: FC<{
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Every close gives focus back to the hand, which opened the strip.
   const pick = (action: () => void) => (): void => {
-    onClose(false);
+    onClose(true);
     action();
   };
   const react = (r: ReactionOption): void => {
@@ -875,11 +878,13 @@ const InteractionPanel: FC<{
     onReact(r).then(
       () => {
         setBusy(false);
-        onClose(false);
+        onClose(true);
       },
       (e: unknown) => {
         setBusy(false);
-        setError(e instanceof Error ? e.message : t("error.generic"));
+        // Our words in the strip; the cause goes to the log.
+        logger.warn("Reaction not sent", e);
+        setError(t("oriso.reaction_failed"));
       },
     );
   };
@@ -915,7 +920,8 @@ const InteractionPanel: FC<{
       ref={ref}
       id={id}
       className={classNames(styles.menu, styles.interactions)}
-      role="group"
+      // A non-modal dialog, as the hand's aria-haspopup announces.
+      role="dialog"
       aria-label={t("oriso.interactions_label")}
       data-more={more ? "true" : undefined}
       data-testid="oriso-interactions"

@@ -308,7 +308,7 @@ Please see LICENSE in the repository root for full details.
 
 .switch[data-state="on"] {
   border-color: var(--oriso-primary, #a5000a);
-  background: var(--oriso-primary, #a5000a);
+  background: var(--oriso-lens-ink);
 }
 
 .switch[data-state="on"] .switchThumb {
@@ -704,7 +704,7 @@ body[data-oriso-contrast-level]
   inset-inline-end: 2px;
   inline-size: 10px;
   block-size: 10px;
-  border: 2px solid var(--oriso-menu-surface, #fff);
+  border: 2px solid var(--oriso-glass-surface);
   border-radius: 50%;
   background: var(--oriso-primary, #a5000a);
 }
@@ -718,14 +718,7 @@ body[data-oriso-contrast-level]
    over a blurred, saturated stage, a light rim on top and the dialog's
    shadow. White glass vanished over a white slide (Frank, 9 Dec). */
 .interactions {
-  --oriso-glass-surface: #eae7e8;
-  --oriso-glass-tint: 72%;
-  --oriso-glass-ink: #1a1c1e;
-  --oriso-glass-hover: rgb(26 28 30 / 8%);
-  --oriso-glass-rule: rgb(26 28 30 / 14%);
-  /* The chosen toggle: the mobile bar's lens. */
-  --oriso-lens: color-mix(in srgb, #e4e2e2 75%, #fff 25%);
-  --oriso-lens-ink: var(--oriso-primary-text, #a5000a);
+  /* The glass tokens come from .toolbar, which holds the strip. */
   --oriso-reaction-px: 44px;
 
   inset-inline-end: auto;
@@ -743,13 +736,8 @@ body[data-oriso-contrast-level]
     var(--oriso-glass-surface) var(--oriso-glass-tint),
     transparent
   );
-  backdrop-filter: blur(24px) saturate(190%) brightness(1.04);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 70%),
-    inset 0 0 0 1px rgb(255 255 255 / 30%),
-    0 0 0 1px rgb(12 12 13 / 6%),
-    0 16px 24px rgb(12 12 13 / 16%),
-    0 4px 6px rgb(12 12 13 / 10%);
+  backdrop-filter: var(--oriso-glass-filter);
+  box-shadow: var(--oriso-glass-shadow);
 }
 
 /* Where the browser has no backdrop blur, or the person asked for less
@@ -813,10 +801,7 @@ body[data-oriso-contrast-level]
 .toggle:is([data-state="raised"], [data-state="live"]) {
   background: var(--oriso-lens);
   color: var(--oriso-lens-ink);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 12%),
-    0 4px 12px rgb(0 0 0 / 10%),
-    inset 0 1px 0 rgb(255 255 255 / 60%);
+  box-shadow: var(--oriso-lens-shadow);
 }
 
 /* The pointer icon: an outline while off, filled while on. */
@@ -852,7 +837,7 @@ body[data-oriso-contrast-level]
 }
 
 :is(.toggle, .reaction, .reactionMore):focus-visible {
-  outline: 2px solid var(--cpd-color-border-focused, #a5000a);
+  outline: 2px solid var(--cpd-color-border-focused);
   outline-offset: -2px;
 }
 
@@ -884,8 +869,8 @@ body[data-oriso-contrast-level]
   box-sizing: border-box;
   padding: 8px 12px;
   border-radius: 16px;
-  background: rgb(253 232 232);
-  color: rgb(140 0 20);
+  background: var(--cpd-color-bg-critical-subtle);
+  color: var(--cpd-color-text-critical-primary);
   font:
     400 14px / 20px Inter,
     sans-serif;
@@ -898,29 +883,12 @@ body[data-oriso-contrast-level]
   }
 }
 
-/* Following the host's look (dark included): the same glass in the
-   host's tokens. */
-[data-oriso-follow-host] .interactions {
-  /* The dialog grey in light, a lifted grey in dark: the canvas with a
-     little of the text colour, so it never comes out near white. */
-  --oriso-glass-surface: color-mix(
-    in srgb,
-    var(--cpd-color-bg-canvas-default) 88%,
-    var(--cpd-color-text-primary) 12%
-  );
-  --oriso-glass-ink: var(--cpd-color-icon-primary);
-  --oriso-glass-hover: var(--cpd-color-bg-action-secondary-pressed);
-  --oriso-glass-rule: var(--cpd-color-border-interactive-secondary);
-  --oriso-lens: var(--cpd-color-bg-action-secondary-pressed);
-  --oriso-lens-ink: var(--cpd-color-text-action-accent);
-}
-
 /* High contrast: an opaque surface and a real edge instead of a veil; the
    chosen toggle a clear 2px ring instead of the lens (as the mobile bar). */
 body[data-oriso-contrast-level="high"] .interactions {
   --oriso-glass-tint: 100%;
   backdrop-filter: none;
-  box-shadow: 0 0 0 1px var(--cpd-color-border-interactive-primary, #1a1c1e);
+  box-shadow: 0 0 0 1px var(--cpd-color-border-interactive-primary);
 }
 
 body[data-oriso-contrast-level="high"]
@@ -928,11 +896,6 @@ body[data-oriso-contrast-level="high"]
   .toggle:is([data-state="raised"], [data-state="live"]) {
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--oriso-lens-ink);
-}
-
-[data-oriso-follow-host] .reactionError {
-  background: var(--cpd-color-bg-critical-subtle);
-  color: var(--cpd-color-text-critical-primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -973,6 +936,13 @@ body[data-oriso-contrast-level="high"]
   --oriso-lens-shadow:
     0 1px 2px rgb(0 0 0 / 12%), 0 4px 12px rgb(0 0 0 / 10%),
     inset 0 1px 0 rgb(255 255 255 / 60%);
+  --oriso-glass-rule: rgb(26 28 30 / 14%);
+  --oriso-glass-filter: blur(24px) saturate(190%) brightness(1.04);
+  /* A light rim on top, the dialog's shadow below. */
+  --oriso-glass-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 70%),
+    inset 0 0 0 1px rgb(255 255 255 / 30%), 0 0 0 1px rgb(12 12 13 / 6%),
+    0 16px 24px rgb(12 12 13 / 16%), 0 4px 6px rgb(12 12 13 / 10%);
 }
 
 .bar,
@@ -982,7 +952,7 @@ body[data-oriso-contrast-level="high"]
     var(--oriso-glass-surface) var(--oriso-glass-tint),
     transparent
   );
-  backdrop-filter: blur(24px) saturate(190%) brightness(1.04);
+  backdrop-filter: var(--oriso-glass-filter);
 }
 
 .bar {
@@ -991,12 +961,7 @@ body[data-oriso-contrast-level="high"]
   padding: 10px 12px;
   border-radius: 36px;
   color: var(--oriso-glass-ink);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 70%),
-    inset 0 0 0 1px rgb(255 255 255 / 30%),
-    0 0 0 1px rgb(12 12 13 / 6%),
-    0 16px 24px rgb(12 12 13 / 16%),
-    0 4px 6px rgb(12 12 13 / 10%);
+  box-shadow: var(--oriso-glass-shadow);
 }
 
 .button {
@@ -1096,6 +1061,12 @@ body[data-oriso-contrast-level="high"]
   --oriso-glass-hover: var(--cpd-color-bg-action-secondary-pressed);
   --oriso-lens: var(--cpd-color-bg-action-secondary-pressed);
   --oriso-lens-ink: var(--cpd-color-text-action-accent);
+  --oriso-glass-rule: var(--cpd-color-border-interactive-secondary);
+  /* Dark-safe: a fainter rim, a slightly deeper shadow. */
+  --oriso-glass-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 18%),
+    inset 0 0 0 1px rgb(255 255 255 / 10%), 0 16px 24px rgb(12 12 13 / 18%),
+    0 4px 6px rgb(12 12 13 / 12%);
 }
 
 [data-oriso-follow-host] .bar,
@@ -1105,11 +1076,7 @@ body[data-oriso-contrast-level="high"]
     var(--oriso-glass-surface) var(--oriso-glass-tint),
     transparent
   );
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 18%),
-    inset 0 0 0 1px rgb(255 255 255 / 10%),
-    0 16px 24px rgb(12 12 13 / 18%),
-    0 4px 6px rgb(12 12 13 / 12%);
+  box-shadow: var(--oriso-glass-shadow);
 }
 
 [data-oriso-follow-host] .button,
@@ -1152,10 +1119,9 @@ body[data-oriso-contrast-level="high"]
    the lens — the white bar Frank saw is this look, not the standard one. */
 body[data-oriso-contrast-level="high"] .bar,
 body[data-oriso-contrast-level="high"] [data-oriso-follow-host] .bar {
-  background: var(--cpd-color-bg-canvas-default, #fff);
+  background: var(--cpd-color-bg-canvas-default);
   backdrop-filter: none;
-  box-shadow: inset 0 0 0 1px
-    var(--cpd-color-border-interactive-primary, #1a1c1e);
+  box-shadow: inset 0 0 0 1px var(--cpd-color-border-interactive-primary);
 }
 
 body[data-oriso-contrast-level="high"]
@@ -1174,11 +1140,7 @@ body[data-oriso-contrast-level="high"]
     var(--oriso-glass-surface) var(--oriso-glass-tint),
     transparent
   );
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 18%),
-    inset 0 0 0 1px rgb(255 255 255 / 10%),
-    0 16px 24px rgb(12 12 13 / 18%),
-    0 4px 6px rgb(12 12 13 / 12%);
+  box-shadow: var(--oriso-glass-shadow);
 }
 
 body[data-oriso-contrast-level] [data-oriso-follow-host] .menu.interactions {
