@@ -1,5 +1,11 @@
 # The shared screen, and the room it needs
 
+> **Superseded by B11 (#251, #252).** A shared screen in a group view is now
+> drawn on the group's own stage beside the people
+> (`docs/evidence/bildschirm-teilen/`), so the corner box and the band below
+> no longer exist: `stageBesideSpotlight` and these two harness plates were
+> removed. The plates are kept as the record of the earlier fix.
+
 Two plates from the visual-proof harness, shot in real Chromium at a 2x
 device pixel ratio with
 `ORISO_ARTWORK_DIR=<an ORISO checkout>/public/static/anon-animals
@@ -11,9 +17,9 @@ npx vite --config harness/vite.harness.config.ts` and
 | `01-before-teilen` | Two people in the Hain while somebody shares a screen. The shared screen's box is pinned to the corner and stands on the otter. |
 | `01-after-teilen`  | The same call with the band reserved. The forms are smaller, which is the trade, and neither is underneath the box.             |
 
-**What these plates are not.** They are the layout's own arithmetic —
-`stageBesideSpotlight`, then `OrisoGroveLayout`'s two-person branch line for
-line — drawn against the real `OrisoFace` and the real artwork. They are not
+**What these plates are not.** They were the layout's own arithmetic at
+the time — `stageBesideSpotlight` (since removed), then `OrisoGroveLayout`'s
+two-person branch line for line — drawn against the real `OrisoFace` and the real artwork. They are not
 a photograph of a running call: there is no LiveKit, no Matrix and no `Grid`
 here, so nothing in them exercises the dragging or the springs.
 
