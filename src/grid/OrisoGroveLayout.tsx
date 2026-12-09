@@ -314,7 +314,8 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
           shareOrder,
           seats.map((s) => ({
             id: s.mediaId,
-            active: s.speaking || s.handRaised,
+            speaking: s.speaking,
+            hand: s.handRaised,
           })),
           shownCount,
         )
