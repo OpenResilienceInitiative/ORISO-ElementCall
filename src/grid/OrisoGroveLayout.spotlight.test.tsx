@@ -60,7 +60,6 @@ const placedRects = (
   people: number,
   view: "kreis" | "hain" | "felder" | "kacheln",
   sharing: boolean,
-  block: "start" | "end",
 ): Rect[] => {
   // Keyed by slot, because the test renderer renders twice and a list would
   // come back with every rectangle in it twice over.
@@ -83,8 +82,6 @@ const placedRects = (
   };
   const layout = makeOrisoGroveLayout({
     minBounds$: new BehaviorSubject(STAGE),
-    spotlightAlignment$: new BehaviorSubject({ block, inline: "end" }),
-    pipAlignment$: new BehaviorSubject({ block: "end", inline: "end" }),
   } as never);
   /*
    * Typed by the props this test actually hands it, not as `unknown`.
@@ -113,11 +110,14 @@ const placedRects = (
     </OrisoViewContext>,
   );
   // The "+N" mark the grove draws for whoever has no place.
-  const mark = container.querySelector('[role="img"]')?.textContent ?? "";
-  drawnMore = mark.startsWith("+") ? Number(mark.slice(1)) : 0;
+  const mark = container.querySelector('[role="img"]');
+  drawnMark = mark !== null;
+  const text = mark?.textContent ?? "";
+  drawnMore = text.startsWith("+") ? Number(text.slice(1)) : 0;
   return [...rects.values()];
 };
-/** The "+N" count the last `placedRects` drew. */
+/** Whether the last `placedRects` drew a "+N" mark, and its count. */
+let drawnMark = false;
 let drawnMore = 0;
 
 /**
@@ -140,13 +140,15 @@ describe.each(["kreis", "hain", "felder", "kacheln"] as const)(
   (view) => {
     describe.each([2, 3, 5, 8, 12, 40] as const)("with %i people", (people) => {
       it("makes the screen big and puts nobody on it", () => {
-        const rects = placedRects(people, view, true, "start");
+        const rects = placedRects(people, view, true);
         const screen = rects.find((_, i) => i === 0)!;
         // Everybody up to a dozen; with forty on this small stage the
         // quietest are counted in "+N" rather than squeezing the screen,
         // and the drawn people plus that count are everybody.
         if (people <= 12) expect(drawnMore).toBe(0);
         expect(rects.length - 1 + drawnMore).toBe(people);
+        // The mark is drawn exactly when somebody has no place.
+        expect(drawnMark).toBe(rects.length - 1 < people);
         // At least three quarters of the stage's width, where the corner
         // view gave it well under two thirds; forty people take more, and
         // still leave the screen well over half.
@@ -171,7 +173,7 @@ describe("the grove with nothing shared", () => {
    * Room for a screen is made only when there is something to make it for.
    */
   it("still uses the whole stage", () => {
-    const alone = placedRects(5, "hain", false, "start");
+    const alone = placedRects(5, "hain", false);
     expect(alone).toHaveLength(5);
     expect(Math.min(...alone.map((r) => r.top))).toBeLessThan(band);
   });

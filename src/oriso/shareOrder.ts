@@ -64,27 +64,32 @@ export function nextShareOrder(
   people: readonly SharePerson[],
   shown: number,
 ): ShareOrder {
-  const byId = new Map(people.map((p) => [p.id, p]));
-  const activeIds = people
+  const rank = new Map(people.map((p) => [p.id, rankOf(p)]));
+  const rankAt = (id: string | null | undefined): number =>
+    id == null ? 0 : (rank.get(id) ?? 0);
+  // Who is active and how, in a fixed order: the same people in another
+  // order are no change.
+  const active = people
     .filter((p) => rankOf(p) > 0)
-    .map((p) => `${p.id}${p.hand ? "!" : ""}`);
-  const active = activeIds.join(",");
+    .map((p) => `${p.id}:${rankOf(p)}`)
+    .sort()
+    .join(",");
   const sameIds =
     people.length === previous.order.length &&
-    previous.order.every((id) => byId.has(id));
+    previous.order.every((id) => rank.has(id));
   if (sameIds && active === previous.active && shown === previous.shown)
     return previous;
 
   const tick = active === previous.active ? previous.tick : previous.tick + 1;
   const last: Record<string, number> = {};
   for (const [id, at] of Object.entries(previous.last))
-    if (byId.has(id)) last[id] = at;
+    if (rank.has(id)) last[id] = at;
   for (const p of people) if (rankOf(p) > 0) last[p.id] = tick;
 
   // 1 and 2: leavers leave a hole, newcomers join at the end.
   const known = new Set(previous.order);
   const slots: (string | null)[] = [
-    ...previous.order.map((id) => (byId.has(id) ? id : null)),
+    ...previous.order.map((id) => (rank.has(id) ? id : null)),
     ...people.filter((p) => !known.has(p.id)).map((p) => p.id),
   ];
   const places = Math.min(shown, people.length);
@@ -94,8 +99,7 @@ export function nextShareOrder(
     for (let i = places; i < slots.length; i++) {
       const id = slots[i];
       if (id === null) continue;
-      if (best === -1 || rankOf(byId.get(id)) > rankOf(byId.get(slots[best]!)))
-        best = i;
+      if (best === -1 || rankAt(id) > rankAt(slots[best])) best = i;
     }
     return best;
   };
@@ -111,19 +115,20 @@ export function nextShareOrder(
   // 3: hidden hands, then hidden speakers, take the least needed places.
   const hidden = order
     .slice(places)
-    .filter((id) => rankOf(byId.get(id)) > 0)
-    .sort((a, b) => rankOf(byId.get(b)) - rankOf(byId.get(a)));
+    .filter((id) => rankAt(id) > 0)
+    .sort((a, b) => rankAt(b) - rankAt(a));
   for (const id of hidden) {
-    const rank = rankOf(byId.get(id));
+    const need = rankAt(id);
     let victim = -1;
     for (let i = 0; i < places; i++) {
-      const r = rankOf(byId.get(order[i]));
-      if (r >= rank) continue;
-      const v = victim === -1 ? Infinity : rankOf(byId.get(order[victim]));
+      const r = rankAt(order[i]);
+      if (r >= need) continue;
+      const v = victim === -1 ? Infinity : rankAt(order[victim]);
+      // On a tie the later place goes: the top-left places stay put.
       if (
         victim === -1 ||
         r < v ||
-        (r === v && (last[order[i]] ?? -1) < (last[order[victim]] ?? -1))
+        (r === v && (last[order[i]] ?? -1) <= (last[order[victim]] ?? -1))
       )
         victim = i;
     }
