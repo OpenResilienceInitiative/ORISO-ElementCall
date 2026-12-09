@@ -13,5 +13,7 @@ the harness's own.
 | `04-after-constrained.png`       | `…&constrained=1`                                                   | short of CPU: one pointer per screen, the speaker's                                                     |
 | `05-after-phone-hand-menu.png`   | `harness/einzelCall.html?mobile=1&header=1`, 390 px, press and hold | the strip on a phone, inside the screen                                                                 |
 
+`06-after-bar-glass.png` (9 Dec): the control bar in the same glass — phone, phone in high contrast (opaque, edge, rings), desktop over a shared slide.
+
 In `01-after-pointer.png` the right pane is 300 px wide: Anna's name turns to
 the side with more room and ends in "…" instead of running off the picture.

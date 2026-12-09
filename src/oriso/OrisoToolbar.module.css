@@ -947,3 +947,208 @@ body[data-oriso-contrast-level="high"]
     backdrop-filter: none;
   }
 }
+
+/*
+ * The bar in the same glass as "Interagieren im Call" (Frank, 9 Dec 2026):
+ * ORISO-Frontend's mobile bar (mobileNavigation.scss) in the M3 dialog's
+ * surface colour, translucent over the stage, with a rim and the dialog's
+ * shadow. White and opaque is the high contrast look only. A device that is
+ * on, an open menu and a raised hand sit on the mobile bar's lens instead of
+ * flat grey, blue or dark pills. Larger buttons with room between them: the
+ * touch targets were too tight on a phone.
+ */
+.toolbar {
+  --oriso-glass-surface: #eae7e8;
+  --oriso-glass-tint: 72%;
+  --oriso-glass-ink: #1a1c1e;
+  --oriso-glass-hover: rgb(26 28 30 / 8%);
+  --oriso-lens: color-mix(in srgb, #e4e2e2 75%, #fff 25%);
+  --oriso-lens-ink: var(--oriso-primary-text, #a5000a);
+  --oriso-lens-shadow:
+    0 1px 2px rgb(0 0 0 / 12%), 0 4px 12px rgb(0 0 0 / 10%),
+    inset 0 1px 0 rgb(255 255 255 / 60%);
+}
+
+.bar,
+.mobileTrigger {
+  background: color-mix(
+    in srgb,
+    var(--oriso-glass-surface) var(--oriso-glass-tint),
+    transparent
+  );
+  backdrop-filter: blur(24px) saturate(190%) brightness(1.04);
+}
+
+.bar {
+  gap: 8px;
+  block-size: 72px;
+  padding: 10px 12px;
+  border-radius: 36px;
+  color: var(--oriso-glass-ink);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 70%),
+    inset 0 0 0 1px rgb(255 255 255 / 30%),
+    0 0 0 1px rgb(12 12 13 / 6%),
+    0 16px 24px rgb(12 12 13 / 16%),
+    0 4px 6px rgb(12 12 13 / 10%);
+}
+
+.button {
+  inline-size: 52px;
+  block-size: 52px;
+  color: var(--oriso-glass-ink);
+}
+
+.fill {
+  inline-size: 48px;
+  block-size: 48px;
+  border-radius: 24px;
+}
+
+.fill svg {
+  inline-size: 26px;
+  block-size: 26px;
+}
+
+.button:is([data-state="live"], [data-state="open"]) .fill {
+  background: var(--oriso-lens);
+  color: var(--oriso-glass-ink);
+  box-shadow: var(--oriso-lens-shadow);
+}
+
+.button[data-state="raised"] .fill {
+  background: var(--oriso-lens);
+  color: var(--oriso-lens-ink);
+  box-shadow: var(--oriso-lens-shadow);
+}
+
+@media (hover) {
+  .button[data-state="off"]:not(:disabled):hover .fill {
+    background-color: var(--oriso-glass-hover);
+  }
+
+  .button:is(
+      [data-state="live"],
+      [data-state="open"],
+      [data-state="raised"]
+    ):not(:disabled):hover
+    .fill {
+    background-color: var(--oriso-lens);
+    filter: brightness(0.97);
+  }
+}
+
+/* A phone: the full-screen bar has four buttons and the hang-up, so they
+   keep 48px targets with 6px between them; a narrow desktop bar has six. */
+@media (max-width: 400px) {
+  .bar {
+    block-size: 64px;
+    padding: 8px;
+    gap: 4px;
+  }
+
+  .button {
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  .fill {
+    inline-size: 42px;
+    block-size: 42px;
+    border-radius: 21px;
+  }
+}
+
+.toolbar[data-compact] .bar {
+  gap: 6px;
+  block-size: 72px;
+  padding: 8px 8px 8px 12px;
+}
+
+.toolbar[data-compact] .button {
+  inline-size: 48px;
+  block-size: 48px;
+}
+
+.toolbar[data-compact] .fill {
+  inline-size: 46px;
+  block-size: 46px;
+  border-radius: 23px;
+}
+
+/* Following the host's look, dark included: the same glass in its tokens. */
+[data-oriso-follow-host].toolbar,
+[data-oriso-follow-host] .toolbar {
+  --oriso-glass-surface: var(--cpd-color-bg-subtle-secondary);
+  --oriso-glass-ink: var(--cpd-color-icon-primary);
+  --oriso-glass-hover: var(--cpd-color-bg-action-secondary-pressed);
+  --oriso-lens: var(--cpd-color-bg-action-secondary-pressed);
+  --oriso-lens-ink: var(--cpd-color-text-action-accent);
+}
+
+[data-oriso-follow-host] .bar,
+:global(.cpd-theme-dark) [data-oriso-follow-host] .bar {
+  background: color-mix(
+    in srgb,
+    var(--oriso-glass-surface) var(--oriso-glass-tint),
+    transparent
+  );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 18%),
+    inset 0 0 0 1px rgb(255 255 255 / 10%),
+    0 16px 24px rgb(12 12 13 / 18%),
+    0 4px 6px rgb(12 12 13 / 12%);
+}
+
+[data-oriso-follow-host] .button,
+[data-oriso-follow-host]
+  .button:is([data-state="live"], [data-state="open"])
+  .fill {
+  color: var(--oriso-glass-ink);
+}
+
+[data-oriso-follow-host]
+  .button:is([data-state="live"], [data-state="open"], [data-state="raised"])
+  .fill {
+  background: var(--oriso-lens);
+  box-shadow: var(--oriso-lens-shadow);
+}
+
+[data-oriso-follow-host] .button[data-state="raised"] .fill {
+  color: var(--oriso-lens-ink);
+}
+
+/* Less transparency asked for, or no blur in this browser: the surface. */
+@media (prefers-reduced-transparency: reduce) {
+  .toolbar {
+    --oriso-glass-tint: 100%;
+  }
+
+  .bar,
+  .mobileTrigger {
+    backdrop-filter: none;
+  }
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  .toolbar {
+    --oriso-glass-tint: 100%;
+  }
+}
+
+/* High contrast: an opaque surface, a real edge, and 2px rings instead of
+   the lens — the white bar Frank saw is this look, not the standard one. */
+body[data-oriso-contrast-level="high"] .bar,
+body[data-oriso-contrast-level="high"] [data-oriso-follow-host] .bar {
+  background: var(--cpd-color-bg-canvas-default, #fff);
+  backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px
+    var(--cpd-color-border-interactive-primary, #1a1c1e);
+}
+
+body[data-oriso-contrast-level="high"]
+  .button:is([data-state="live"], [data-state="open"], [data-state="raised"])
+  .fill {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px currentcolor;
+}
