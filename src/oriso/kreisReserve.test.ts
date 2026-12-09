@@ -18,8 +18,8 @@ describe("kreisPlan with the room reserved (B15)", () => {
     expect(loud).toEqual(quiet);
   });
 
-  it("keeps every seat at its listening size", () => {
-    const plan = kreisPlan(4, STAGE, new Set(), { reserve: true });
+  it("keeps every seat at its listening size, the emphasised one too", () => {
+    const plan = kreisPlan(4, STAGE, new Set([1]), { reserve: true });
     expect(new Set(plan.seats.map((s) => s.size)).size).toBe(1);
   });
 
@@ -40,7 +40,10 @@ describe("kreisPlan with the room reserved (B15)", () => {
         emphasis,
         reserve: true,
       });
-      expect(plan.grow).toBeCloseTo(emphasis, 2);
+      // The full growth where two grown neighbours fit; a crowded ring grows
+      // a little less, but still visibly.
+      expect(plan.grow).toBeLessThanOrEqual(emphasis);
+      expect(plan.grow).toBeGreaterThan(count <= 6 ? emphasis - 0.01 : 1.15);
       // Grown about its own centre, the form stays on the stage.
       for (const s of plan.seats) {
         const grown = s.size * plan.grow;
@@ -54,10 +57,53 @@ describe("kreisPlan with the room reserved (B15)", () => {
     },
   );
 
-  it("plans the same as before when nothing is reserved", () => {
+  // Guard: without `reserve` the plan is dev's, whatever the options say.
+  it("guard: plans the same as before when nothing is reserved", () => {
     const set = new Set([1]);
     expect(kreisPlan(4, STAGE, set).seats).toEqual(
       kreisPlan(4, STAGE, set, { emphasis: 1.3 }).seats,
     );
+  });
+});
+
+describe("kreisPlan with the room reserved: two grown neighbours (#231 review)", () => {
+  const STAGES = [
+    { width: 1440, height: 700 },
+    { width: 1024, height: 700 },
+    { width: 390, height: 500 },
+  ];
+  // Two people talking over each other, or a pinned form next to the
+  // speaker: both are grown at once, and neither may cover the other.
+  it.each(
+    STAGES.flatMap((st) =>
+      [3, 4, 5, 6, 7, 8, 10, 12].map((n) => [st, n] as const),
+    ),
+  )("leaves room for two grown neighbours: %o, %i people", (stage, count) => {
+    const plan = kreisPlan(count, stage, new Set(), {
+      emphasis: 1.46,
+      reserve: true,
+    });
+    for (let i = 0; i < count; i++) {
+      const a = plan.seats[i];
+      const b = plan.seats[(i + 1) % count];
+      const d = Math.hypot(
+        a.x + a.size / 2 - (b.x + b.size / 2),
+        a.y + a.size / 2 - (b.y + b.size / 2),
+      );
+      expect(d).toBeGreaterThanOrEqual(
+        (a.size * plan.grow + b.size * plan.grow) / 2,
+      );
+    }
+    expect(plan.grow).toBeGreaterThanOrEqual(1);
+    expect(plan.grow).toBeLessThanOrEqual(1.46);
+  });
+
+  it("keeps the full growth where there is room for it", () => {
+    expect(
+      kreisPlan(4, { width: 1440, height: 700 }, new Set(), {
+        emphasis: 1.46,
+        reserve: true,
+      }).grow,
+    ).toBeCloseTo(1.46, 2);
   });
 });

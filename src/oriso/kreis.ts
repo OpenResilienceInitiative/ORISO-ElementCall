@@ -61,6 +61,8 @@ export const KREIS_CENTRE_SHARE = 0.3;
  * the wave band above it already names who speaks.
  */
 export const KREIS_CENTRE_MIN = 96;
+/** Pixels kept between two grown neighbours in a reserved Kreis. */
+const PAIR_SPARE_PX = 2;
 /** Below this the indicator shows its bars only, without name and status. */
 export const KREIS_CENTRE_TEXT_MIN = 136;
 /** How much bigger a speaking or pinned form is than a listening one. */
@@ -227,7 +229,7 @@ export function kreisPlan(
   )
     sized = fit(sized.base * 0.97);
   const { base, big, largest, ring } = sized;
-  const grow = base > 0 ? big / base : emphasis;
+  let grow = base > 0 ? big / base : emphasis;
 
   /*
    * Without the indicator the circle may become an oval.
@@ -249,6 +251,31 @@ export function kreisPlan(
         );
   const ringX = stretch(stage.width, small && across > 1e-6 ? across : 1);
   const ringY = stretch(stage.height, small ? reachY : 1);
+
+  /*
+   * Two neighbours grown at once — two people talking over each other, or
+   * a pinned form beside the speaker — must not cover each other. The
+   * reserved growth is capped to what the closest pair of seats on the
+   * ring leaves room for, rather than shrinking every listener for it: a
+   * crowded ring grows its speakers a little less (#231 review).
+   */
+  if (reserve && count >= 2 && base > 0) {
+    let closest = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < count; i++) {
+      const a = angles[i];
+      const b = angles[(i + 1) % count];
+      closest = Math.min(
+        closest,
+        Math.hypot(
+          ringX * (Math.cos(a) - Math.cos(b)),
+          ringY * (Math.sin(a) - Math.sin(b)),
+        ),
+      );
+    }
+    // Rounded seats: the size is rounded below, so a pixel is kept spare.
+    grow = Math.max(1, Math.min(grow, (closest - PAIR_SPARE_PX) / (base + 1)));
+    grow = Math.floor(grow * 1000) / 1000;
+  }
 
   const place = (shiftY: number): KreisSpot[] =>
     angles.map((angle, i) => {
