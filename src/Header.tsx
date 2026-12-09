@@ -167,7 +167,9 @@ export const RoomHeaderInfo: FC<RoomHeaderInfoProps> = ({
           type={size === "sm" ? "body" : "heading"}
           size={size === "sm" ? "lg" : "md"}
           weight="semibold"
-          title={name}
+          // Tooltip for names clamped to two lines; an empty name gets no
+          // tooltip rather than an empty `title` attribute.
+          title={name || undefined}
           data-testid="roomHeader_roomName"
         >
           {name}
