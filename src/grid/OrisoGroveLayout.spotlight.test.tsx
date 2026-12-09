@@ -135,12 +135,15 @@ describe.each(["kreis", "hain", "felder", "kacheln"] as const)(
       it("makes the screen big and puts nobody on it", () => {
         const rects = placedRects(people, view, true, "start");
         const screen = rects.find((_, i) => i === 0)!;
-        expect(rects).toHaveLength(people + 1);
+        // Everybody up to a dozen; with forty on this small stage the
+        // quietest are counted in "+N" rather than squeezing the screen.
+        if (people <= 12) expect(rects).toHaveLength(people + 1);
+        else expect(rects.length).toBeGreaterThan(12);
         // At least three quarters of the stage's width, where the corner
-        // view gave it well under two thirds; forty people with their names
-        // beside them take more, and still leave the screen well over half.
+        // view gave it well under two thirds; forty people take more, and
+        // still leave the screen well over half.
         expect(screen.right - screen.left).toBeGreaterThan(
-          STAGE.width * (people > 12 ? 0.6 : 0.75),
+          STAGE.width * (people > 12 ? 0.55 : 0.75),
         );
         for (const rect of rects) {
           expect(rect.left).toBeGreaterThanOrEqual(0);

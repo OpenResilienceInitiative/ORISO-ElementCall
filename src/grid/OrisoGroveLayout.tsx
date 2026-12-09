@@ -46,11 +46,18 @@ import { trioShapes } from "../oriso/trio";
 import { kachelSize, orderForKacheln } from "../oriso/kacheln";
 import { KreisCentre } from "../oriso/KreisCentre";
 import { FIELD_RADIUS, type TileShape } from "../oriso/shape";
-import { sharePlan, shareTight } from "../oriso/shareLayout";
+import { type ShareName, sharePlan, shareTight } from "../oriso/shareLayout";
 import {
   type SpotlightSide,
   stageBesideSpotlight,
 } from "../oriso/spotlightRoom";
+
+/**
+ * B11: beside a shared screen whoever speaks grows a little, in place: the
+ * Kreis into the gap its places keep, the Hain's touching forms a little
+ * less. Nobody moves.
+ */
+const SHARE_SPEAKER_GROW = { kreis: 1.25, hain: 1.15 } as const;
 
 /** A speaker's share of the grove, relative to a quiet participant's 1. */
 export const SPEAKING_WEIGHT = 1.6;
@@ -89,7 +96,8 @@ interface Placed {
    * doing its work.
    */
   speaking: boolean;
-  /** Beside a shared screen (B11): the room to the form's right for the name. */
+  /** Beside a shared screen (B11): where the name goes, and its room. */
+  shareName?: ShareName;
   nameRoom?: number;
 }
 
@@ -372,23 +380,28 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
 
       if (sharedPlan !== null) {
         /*
-         * B11: the shared screen first, the people in the raster of places
-         * around it, in this view's own style (see `sharePlan`). Who has no
-         * place gets no tile and is counted in the "+N" mark.
+         * B11: the shared screen first, the people beside it in this view's
+         * own look (see `sharePlan`). Who has no place gets no tile and is
+         * counted in the "+N" mark.
          */
-        const forms = view === "kreis" || view === "hain";
+        const forms = sharedPlan.look === "forms";
+        const grow =
+          forms && (view === "kreis" || view === "hain")
+            ? SHARE_SPEAKER_GROW[view]
+            : 1;
         return sharedPlan.seats.flatMap((spot, i) => {
           if (!sharedPlan.shown[i]) return [];
           const seat = ordered[i];
           const shape = ownShape(seat.seed);
+          const g = seat.speaking ? grow : 1;
           return {
             id: seat.model.id,
             mediaId: seat.mediaId,
             model: seat.model,
-            x: spot.x,
-            y: spot.y,
-            width: spot.width,
-            height: spot.height,
+            x: spot.x - (spot.width * (g - 1)) / 2,
+            y: spot.y - (spot.height * (g - 1)) / 2,
+            width: spot.width * g,
+            height: spot.height * g,
             shape: forms
               ? { radius: shape.blob, tilt: Number(shape.tilt) }
               : {
@@ -398,6 +411,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
                   contentShare: FIELD_FACE_SHARE,
                 },
             speaking: seat.speaking,
+            shareName: spot.name,
             nameRoom: spot.nameRoom,
           };
         });
@@ -610,19 +624,36 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         return s && { hand: s.handRaised, muted: s.muted };
       };
       const map = new Map<string, TileShape>();
-      if (sharing)
-        // B11: beside the form, in the room its place leaves (one line).
+      if (sharing) {
+        // B11: on a form's lower edge, inside a rectangle, or beside a
+        // list's small picture, as the view's look has it.
+        const onForms = placed.filter((p) => p.shareName === "bottom");
+        const formLabels = groveLabels(
+          onForms,
+          onForms.map((p) => nameOf(p.mediaId)),
+          scale,
+          onForms.map((p) => statusOf(p.mediaId)),
+          stage.width,
+        );
+        const formLabel = new Map(
+          onForms.map((p, i) => [p.mediaId, formLabels[i]]),
+        );
         for (const p of placed)
           map.set(p.mediaId, {
             ...p.shape,
-            nameLabel: besideLabel(
-              nameOf(p.mediaId),
-              p.nameRoom ?? 0,
-              scale,
-              statusOf(p.mediaId),
-            ),
+            nameLabel:
+              p.shareName === "beside"
+                ? besideLabel(
+                    nameOf(p.mediaId),
+                    p.nameRoom ?? 0,
+                    scale,
+                    statusOf(p.mediaId),
+                  )
+                : p.shareName === "inside"
+                  ? fieldLabel(p, nameOf(p.mediaId), scale, statusOf(p.mediaId))
+                  : formLabel.get(p.mediaId),
           });
-      else if (scrolls)
+      } else if (scrolls)
         for (const seat of sheet)
           map.set(seat.mediaId, {
             radius: FIELD_RADIUS,

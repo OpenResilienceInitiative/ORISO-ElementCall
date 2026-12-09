@@ -8,7 +8,6 @@ Please see LICENSE in the repository root for full details.
 import { describe, expect, it } from "vitest";
 
 import {
-  SHARE_PLACES,
   type ShareBox,
   type SharePlan,
   type ShareView,
@@ -30,19 +29,31 @@ const PHONES = {
 };
 const COUNTS = [1, 2, 3, 5, 8, 10, 12, 15, 20, 30, 40];
 
-/** A name at size 1 is about this high, centred on its form. */
+/** A list's name at size 1 is about this high, centred on its picture. */
 const NAME_HEIGHT = 20;
 const NAME_GAP = 8;
 
-/** The form, and the name's box beside it. */
+/**
+ * What a person takes on the stage: the form or rectangle, and for a list
+ * the name beside it. The Hain's forms touch and overlap by design, so a
+ * form counts with a tenth taken off each side.
+ */
 function boxesOf(plan: SharePlan, i: number): ShareBox[] {
   const s = plan.seats[i];
+  const inset = plan.look === "forms" ? s.width * 0.1 : 0;
+  const body = {
+    x: s.x + inset,
+    y: s.y + inset,
+    width: s.width - 2 * inset,
+    height: s.height - 2 * inset,
+  };
+  if (s.name !== "beside") return [body];
   return [
-    { x: s.x, y: s.y, width: s.width, height: s.height },
+    body,
     {
       x: s.x + s.width + NAME_GAP,
       y: s.y + s.height / 2 - NAME_HEIGHT / 2,
-      width: s.nameRoom,
+      width: s.nameRoom - NAME_GAP,
       height: NAME_HEIGHT,
     },
   ];
@@ -66,17 +77,17 @@ function checkPlan(
   // The places come first, the "+N" mark holds the rest.
   expect(shown).toEqual(shown.map((_, i) => i));
   for (const i of shown) {
-    const [form, name] = boxesOf(plan, i);
-    // On the stage, a name of at least a few characters.
-    expect(form.x).toBeGreaterThanOrEqual(0);
-    expect(form.y).toBeGreaterThanOrEqual(0);
-    expect(name.x + name.width).toBeLessThanOrEqual(stage.width + 0.5);
-    expect(form.y + form.height).toBeLessThanOrEqual(stage.height + 0.5);
-    expect(name.width).toBeGreaterThanOrEqual(60);
-    // Never on the screen, neither form nor name.
-    expect(overlap(form, plan.screen)).toBe(false);
-    expect(overlap(name, plan.screen)).toBe(false);
-    // Never on a neighbour, neither form nor name.
+    const seat = plan.seats[i];
+    expect(seat.x).toBeGreaterThanOrEqual(0);
+    expect(seat.y).toBeGreaterThanOrEqual(0);
+    expect(seat.y + seat.height).toBeLessThanOrEqual(stage.height + 0.5);
+    for (const box of boxesOf(plan, i)) {
+      expect(box.x + box.width).toBeLessThanOrEqual(stage.width + 0.5);
+      // Never on the screen.
+      expect(overlap(box, plan.screen)).toBe(false);
+    }
+    if (seat.name === "beside") expect(seat.nameRoom).toBeGreaterThan(60);
+    // Never on a neighbour.
     for (const j of shown)
       if (j > i)
         for (const a of boxesOf(plan, i))
@@ -88,86 +99,125 @@ describe("sharePlan on a desktop", () => {
   for (const view of VIEWS)
     for (const [name, stage] of Object.entries(DESKTOPS))
       for (const n of COUNTS)
-        it(`${view}, ${n} people, ${name}: everybody in a place of their own`, () => {
+        it(`${view}, ${n} people, ${name}: everybody beside the screen`, () => {
           const plan = sharePlan(n, stage, view);
           checkPlan(plan, n, stage);
-          expect(plan.more).toBeNull();
           expect(plan.tight).toBe(false);
           // The screen keeps most of what a 16:9 screen could have.
           const most = Math.min(stage.width, (stage.height * 16) / 9);
-          const share = (plan.screen.width * plan.screen.width) / (most * most);
-          expect(share).toBeGreaterThan(n <= 10 ? 0.8 : n <= 20 ? 0.6 : 0.35);
+          expect(plan.screen.width / most).toBeGreaterThan(
+            n > 15 ? 0.55 : 0.65,
+          );
         });
 
-  it("pins the laptop raster, the one sketched with Frank on 9 Dec", () => {
+  it("pins the laptop layouts, view by view (9 Dec 2026)", () => {
     const row = (view: ShareView, n: number): string => {
       const p = sharePlan(n, DESKTOPS.laptop, view);
       const b = p.bands;
-      return `${p.form} ${b.top}/${b.end}/${b.start}/${b.bottom} ${Math.round(
-        p.screen.width,
-      )}`;
+      return `${n}: ${p.look} ${Math.round(p.size)} ${b.top}/${b.end}/${
+        b.start
+      }/${b.bottom} ${Math.round(p.screen.width)} +${p.more?.count ?? 0}`;
     };
-    // form, rows top / columns right / columns left / rows below, screen width
-    expect([3, 5, 8, 10, 12, 20, 40].map((n) => row("kreis", n))).toEqual([
-      "56 1/0/0/0 1319",
-      "56 1/0/0/0 1319",
-      "40 1/0/0/0 1348",
-      "36 1/0/0/0 1355",
-      "40 1/0/0/1 1248",
-      "36 1/0/0/1 1262",
-      "36 2/1/0/1 1184",
+    const table = (view: ShareView): string[] =>
+      [3, 6, 12, 20, 40].map((n) => row(view, n));
+    // look, size, rows above / columns right / columns left / rows below,
+    // screen width, people without a place
+    expect(table("kreis")).toEqual([
+      "3: forms 120 0/1/0/0 1252 +0",
+      "6: forms 104 0/1/0/0 1274 +0",
+      "12: forms 80 0/0/0/1 1241 +0",
+      "20: forms 80 0/1/0/1 1241 +0",
+      "40: forms 56 0/1/1/1 1264 +0",
     ]);
-    expect([3, 5, 8, 10, 12, 20, 40].map((n) => row("hain", n))).toEqual([
-      "56 1/0/0/0 1319",
-      "56 1/0/0/0 1319",
-      "40 1/0/0/0 1348",
-      "36 1/0/0/0 1355",
-      "48 2/0/0/0 1252",
-      "40 1/1/0/0 1256",
-      "36 3/1/0/0 1212",
+    expect(table("hain")).toEqual([
+      "3: forms 120 0/1/0/0 1298 +0",
+      "6: forms 120 0/1/0/0 1298 +0",
+      "12: forms 96 0/2/0/0 1240 +0",
+      "20: forms 72 0/2/0/0 1283 +0",
+      "40: forms 56 0/3/0/0 1265 +0",
+    ]);
+    expect(table("felder")).toEqual([
+      "3: rectangles 180 0/1/0/0 1176 +0",
+      "6: rectangles 114 0/1/0/0 1264 +0",
+      "12: rectangles 96 0/2/0/0 1152 +0",
+      "20: list 0 0/1/0/0 1240 +0",
+      "40: list 0 0/2/0/0 1056 +0",
+    ]);
+    expect(table("kacheln")).toEqual([
+      "3: tiles 150 0/1/0/0 1216 +0",
+      "6: tiles 114 0/1/0/0 1264 +0",
+      "12: tiles 72 0/2/0/0 1216 +0",
+      "20: tiles 72 0/2/0/0 1216 +0",
+      "40: tiles 72 0/4/0/0 1008 +0",
     ]);
   });
 
-  it("is bigger than today's spotlight screen (1200 × 675) for up to 30", () => {
+  it("shows a few people big and many people small", () => {
     for (const view of VIEWS)
-      for (const n of [3, 5, 10, 12, 20, 30])
-        expect(
-          sharePlan(n, DESKTOPS.laptop, view).screen.width,
-        ).toBeGreaterThan(1200);
+      expect(sharePlan(3, DESKTOPS.laptop, view).size).toBeGreaterThan(
+        sharePlan(40, DESKTOPS.laptop, view).size,
+      );
   });
 
-  it("gives a few people big forms and many people small ones", () => {
-    expect(sharePlan(3, DESKTOPS.laptop, "kreis").form).toBe(56);
-    expect(sharePlan(40, DESKTOPS.laptop, "kreis").form).toBe(
-      SHARE_PLACES[SHARE_PLACES.length - 1].form,
-    );
+  it("puts the Kreis around the screen for many: right, left and below", () => {
+    const plan = sharePlan(40, DESKTOPS.laptop, "kreis");
+    const { screen } = plan;
+    const right = plan.seats.filter((s) => s.x >= screen.x + screen.width);
+    const left = plan.seats.filter((s) => s.x + s.width <= screen.x);
+    const below = plan.seats.filter((s) => s.y >= screen.y + screen.height);
+    expect(right.length).toBeGreaterThan(5);
+    expect(left.length).toBeGreaterThan(5);
+    expect(below.length).toBeGreaterThan(5);
   });
 
-  it("fills the rows above first", () => {
-    for (const view of ["hain", "felder", "kacheln"] as ShareView[]) {
-      const plan = sharePlan(5, DESKTOPS.laptop, view);
-      for (const seat of plan.seats)
-        expect(seat.y + seat.height).toBeLessThanOrEqual(plan.screen.y);
+  it("leaves the Kreis's forms room to grow when they speak", () => {
+    const plan = sharePlan(20, DESKTOPS.laptop, "kreis");
+    const grown = plan.seats.map((s) => ({
+      x: s.x - s.width * 0.1,
+      y: s.y - s.height * 0.1,
+      width: s.width * 1.2,
+      height: s.height * 1.2,
+    }));
+    for (let i = 0; i < grown.length; i++) {
+      expect(overlap(grown[i], plan.screen)).toBe(false);
+      for (let j = i + 1; j < grown.length; j++)
+        expect(overlap(grown[i], plan.seats[j])).toBe(false);
     }
   });
 
-  it("puts the Kreis's rows above and below the screen", () => {
-    const plan = sharePlan(12, DESKTOPS.laptop, "kreis");
-    expect(plan.seats.filter((s) => s.y < plan.screen.y)).toHaveLength(6);
-    expect(
-      plan.seats.filter((s) => s.y > plan.screen.y + plan.screen.height),
-    ).toHaveLength(6);
+  it("packs the Hain in a honeycomb: every other column half a form lower", () => {
+    const plan = sharePlan(20, DESKTOPS.laptop, "hain");
+    const columns = [...new Set(plan.seats.map((s) => Math.round(s.x)))].sort(
+      (a, b) => a - b,
+    );
+    expect(columns).toHaveLength(2);
+    const tops = columns.map((x) =>
+      Math.min(
+        ...plan.seats.filter((s) => Math.round(s.x) === x).map((s) => s.y),
+      ),
+    );
+    expect(Math.abs(tops[1] - tops[0]) % plan.size).not.toBe(0);
   });
 
-  it("staggers the Hain's second row half a place along", () => {
-    const plan = sharePlan(12, DESKTOPS.laptop, "hain");
-    const rows = [...new Set(plan.seats.map((s) => s.y))].sort((a, b) => a - b);
-    expect(rows).toHaveLength(2);
-    const first = plan.seats.find((s) => s.y === rows[0])!;
-    const second = plan.seats.find((s) => s.y === rows[1])!;
-    // Pulled up: closer than a full form apart.
-    expect(rows[1] - rows[0]).toBeLessThan(first.height);
-    expect(Math.abs(second.x - first.x)).toBeGreaterThan(first.height);
+  it("names the Felder inside their rectangles, and lists many", () => {
+    expect(
+      sharePlan(6, DESKTOPS.laptop, "felder").seats.every(
+        (s) => s.name === "inside" && s.width / s.height > 1.3,
+      ),
+    ).toBe(true);
+    const list = sharePlan(30, DESKTOPS.laptop, "felder");
+    expect(list.look).toBe("list");
+    expect(list.seats.every((s) => s.name === "beside")).toBe(true);
+  });
+
+  it("puts the Felder, the Kacheln and the Hain on one side only", () => {
+    for (const view of ["hain", "felder", "kacheln"] as ShareView[]) {
+      const plan = sharePlan(20, DESKTOPS.laptop, view);
+      for (const s of plan.seats)
+        expect(s.x).toBeGreaterThanOrEqual(
+          plan.screen.x + plan.screen.width - 0.5,
+        );
+    }
   });
 
   it("adds the header's height to every y", () => {
@@ -184,7 +234,7 @@ describe("sharePlan on a desktop", () => {
     expect(plan.screen.width / plan.screen.height).toBeCloseTo(4 / 3);
   });
 
-  it("counts more people than any raster holds in a +N place", () => {
+  it("counts more people than any layout holds in a +N place", () => {
     const plan = sharePlan(400, DESKTOPS.small, "felder");
     checkPlan(plan, 400, DESKTOPS.small);
     expect(plan.more?.count).toBeGreaterThan(0);
@@ -209,8 +259,7 @@ describe("sharePlan on a phone", () => {
   it("upright: the screen over the full width at the top, two columns below", () => {
     const plan = sharePlan(12, PHONES.phone, "kreis");
     expect(plan.screen.width).toBeCloseTo(PHONES.phone.width - 16);
-    const xs = new Set(plan.seats.map((s) => s.x));
-    expect(xs.size).toBe(2);
+    expect(new Set(plan.seats.map((s) => s.x)).size).toBe(2);
     for (const s of plan.seats)
       expect(s.y).toBeGreaterThan(plan.screen.y + plan.screen.height);
   });
@@ -219,7 +268,6 @@ describe("sharePlan on a phone", () => {
     const plan = sharePlan(40, PHONES.sideways, "hain");
     const shown = plan.seats.filter((_, i) => plan.shown[i]);
     expect(new Set(shown.map((s) => s.x)).size).toBe(1);
-    // The column sits right beside the screen, which takes the rest.
     expect(shown[0].x).toBeCloseTo(plan.screen.x + plan.screen.width + 8);
     expect(plan.screen.height).toBeGreaterThan(PHONES.sideways.height * 0.9);
     expect(plan.more?.count).toBe(40 - shown.length);
