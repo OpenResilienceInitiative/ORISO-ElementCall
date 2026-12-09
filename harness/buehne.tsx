@@ -33,6 +33,7 @@ Please see LICENSE in the repository root for full details.
  *                                 menu is opened by clicking its ⋮
  *   ?notes=1                      the notes card docked on the right
  *   ?names=dezent|popout          "Namen & Symbole" (set in the settings)
+ *   ?nameSize=normal|gross|sehrGross   the name size (#245, set in the settings)
  *   ?atmosphere=<motif>|traeger   the person's stored choice
  *   ?invite=1|error               guests are part of the call: the guest
  *                                 button (#170) with the link; the fake
@@ -84,6 +85,7 @@ import {
   useOrisoShape,
 } from "../src/oriso/useOrisoShape";
 import { Atmosphere } from "../src/oriso/Atmosphere";
+import { NAME_SIZE_KEY, readNameSize } from "../src/oriso/nameSize";
 import { AtmospherePicker } from "../src/oriso/AtmospherePicker";
 import {
   type AtmosphereChoice,
@@ -139,6 +141,14 @@ void i18n.use(initReactI18next).init({
 });
 
 const params = new URLSearchParams(window.location.search);
+/** ?nameSize=normal|gross|sehrGross — the name size setting (#245). */
+const nameSize = readNameSize(params.get("nameSize"));
+try {
+  // The layouts read it from the setting, as the call does.
+  localStorage.setItem(NAME_SIZE_KEY, nameSize);
+} catch {
+  // A harness without storage keeps the default.
+}
 // As main.tsx and einzelCall do: the Träger's colours from the call address
 // (`#?orisoPrimary=f9a825`), applied on load so the dev server's later CSS
 // injections cannot land after the brand tag.
@@ -583,6 +593,7 @@ function Stage(): React.ReactNode {
               data-oriso-follow-host={followsHost || undefined}
               data-notes-docked={notesOpen && !mobile ? "true" : undefined}
               data-oriso-names={intent === "video" ? "popout" : nameStyle}
+              data-oriso-name-size={nameSize}
             >
               <div className={styles.orisoBackdrop} aria-hidden="true">
                 {group && <Atmosphere palette={atmosphere} />}

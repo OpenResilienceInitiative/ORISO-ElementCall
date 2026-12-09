@@ -33,6 +33,7 @@ import { orderForFelder, splitsInto } from "../oriso/felder";
 import { usePublishOrisoShapes } from "../oriso/useOrisoShape";
 import { useOrisoPins, useOrisoView } from "../oriso/useOrisoView";
 import { kreisNames, kreisPlan } from "../oriso/kreis";
+import { NAME_SCALE, useNameSize } from "../oriso/nameSize";
 import { shownNameOnStage, useOrisoStage } from "../oriso/useOrisoIdentities";
 import { trioShapes } from "../oriso/trio";
 import { useMediaQuery } from "../useMediaQuery";
@@ -484,6 +485,11 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
 
     // The same breakpoint as the capsule's phone cap in `MediaView.module.css`.
     const phone = useMediaQuery("(max-width: 550px)");
+    // The chosen name size (#245): bigger names need more room, so the
+    // names are laid out at the size they are shown in.
+    const [nameSize] = useNameSize();
+    const scale = NAME_SCALE[nameSize];
+    const cap = (phone ? NAME_MAX_PHONE : NAME_MAX) * scale;
     // The names the capsules show, for `kreisNames`: a published identity
     // arriving re-runs the name layout.
     const { identities, enabled } = useOrisoStage();
@@ -519,20 +525,19 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
                 );
           }),
           stage.width,
-          phone ? NAME_MAX_PHONE : NAME_MAX,
-          (x, w) => nameSideFor(x, w, stage.width, phone),
+          cap,
+          (x, w) => nameSideFor(x, w, stage.width, phone, scale),
           placed.map((p) => {
             const s = seatOf.get(p.mediaId);
             return s && { hand: s.handRaised, muted: s.muted };
           }),
+          scale,
         );
         placed.forEach((p, i) =>
           map.set(p.mediaId, {
             ...p.shape,
             nameSide: names[i].side,
-            ...(names[i].max < (phone ? NAME_MAX_PHONE : NAME_MAX)
-              ? { nameMax: names[i].max }
-              : {}),
+            ...(names[i].max < cap ? { nameMax: names[i].max } : {}),
           }),
         );
       } else
@@ -544,7 +549,13 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
             view === "hain"
               ? {
                   ...p.shape,
-                  nameSide: nameSideFor(p.x, p.width, stage.width, phone),
+                  nameSide: nameSideFor(
+                    p.x,
+                    p.width,
+                    stage.width,
+                    phone,
+                    scale,
+                  ),
                 }
               : p.shape,
           );
@@ -557,6 +568,8 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       view,
       stage.width,
       phone,
+      scale,
+      cap,
       identities,
       enabled,
       neutralName,

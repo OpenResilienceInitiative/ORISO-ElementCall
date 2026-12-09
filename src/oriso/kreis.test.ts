@@ -49,9 +49,11 @@ describe("kreisNames (#2233: 18 people in the Storybook)", () => {
     n: { side: string; max: number },
     name: string,
     status?: KreisStatus,
+    scale = 1,
   ): { l: number; r: number; t: number } => {
     const w =
-      Math.min(n.max, [...name].length * 7) + 24 + kreisStatusWidth(status);
+      Math.min(n.max, [...name].length * 7 * scale) +
+      (24 + kreisStatusWidth(status)) * scale;
     const l =
       n.side === "start"
         ? f.x
@@ -69,15 +71,26 @@ describe("kreisNames (#2233: 18 people in the Storybook)", () => {
     status: readonly KreisStatus[] = [],
     planned: readonly string[] = NAMES.slice(0, count),
     shown: readonly string[] = planned,
+    scale = 1,
   ): number => {
     const forms = kreisPlan(count, STAGE).seats;
-    const laid = kreisNames(forms, planned, STAGE.width, 184, side, status);
-    const caps = forms.map((f, i) => capsule(f, laid[i], shown[i], status[i]));
+    const laid = kreisNames(
+      forms,
+      planned,
+      STAGE.width,
+      184 * scale,
+      (x, w) => nameSideFor(x, w, STAGE.width, false, scale),
+      status,
+      scale,
+    );
+    const caps = forms.map((f, i) =>
+      capsule(f, laid[i], shown[i], status[i], scale),
+    );
     let n = 0;
     for (let i = 0; i < caps.length; i++)
       for (let j = i + 1; j < caps.length; j++)
         if (
-          Math.abs(caps[i].t - caps[j].t) < 26 &&
+          Math.abs(caps[i].t - caps[j].t) < 26 * scale &&
           Math.min(caps[i].r, caps[j].r) > Math.max(caps[i].l, caps[j].l)
         )
           n++;
@@ -99,6 +112,22 @@ describe("kreisNames (#2233: 18 people in the Storybook)", () => {
         count,
         overlaps: 0,
       });
+  });
+
+  it("keeps them clear at the bigger name sizes too (#245)", () => {
+    // At ×1.5 and 18 people even the shortest cut ("Fu…432") is wider than
+    // the gap between two seats at the top of the ring; two capsules there
+    // touch until the names step down to the number alone (#245, variant B).
+    for (const [scale, counts] of [
+      [1.25, [3, 6, 9, 12, 14, 16, 18]],
+      [1.5, [3, 6, 9, 12, 14, 16]],
+    ] as const)
+      for (const count of counts)
+        expect({
+          scale,
+          count,
+          overlaps: overlaps(count, [], undefined, undefined, scale),
+        }).toEqual({ scale, count, overlaps: 0 });
   });
 
   it("hangs a crowded ring's names outward and never cuts below the minimum", () => {

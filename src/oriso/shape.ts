@@ -118,14 +118,18 @@ export const NAME_MAX = 184;
 export const NAME_MAX_PHONE = 112;
 export const NAME_CAPSULE_HALF_PHONE = 94;
 
-/** Where a form of this box hangs its name on a stage this wide. */
+/**
+ * Where a form of this box hangs its name on a stage this wide, at the
+ * chosen name size (`scale`, #245).
+ */
 export function nameSideFor(
   x: number,
   width: number,
   stageWidth: number,
   phone = false,
+  scale = 1,
 ): "start" | "centre" | "end" {
-  const half = phone ? NAME_CAPSULE_HALF_PHONE : NAME_CAPSULE_HALF;
+  const half = (phone ? NAME_CAPSULE_HALF_PHONE : NAME_CAPSULE_HALF) * scale;
   const mid = x + width / 2;
   if (mid - half < 0) return "start";
   if (mid + half > stageWidth) return "end";

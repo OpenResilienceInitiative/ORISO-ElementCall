@@ -16,6 +16,7 @@ Please see LICENSE in the repository root for full details.
  *
  *   ?speaking=none|first|second   who holds the floor
  *   ?muted=first|second           show that person's microphone as off
+ *   ?nameSize=normal|gross|sehrGross   the name size (#245, set in the settings)
  *   ?notes=sheet|docked           open "Meine Gesprächsnotiz" (#112) in the
  *                                 view (2b) or docked beside the stage (2a)
  *   ?waiting=<n>                  people knocking, with the Anklopfen switch (#108)
@@ -86,6 +87,7 @@ import { initReactI18next, useTranslation } from "react-i18next";
 import { Grid, type TileProps } from "../src/grid/Grid";
 import { makeEinzelgespraechLayouts } from "../src/grid/EinzelgespraechLayout";
 import { OrisoWaitingContext } from "../src/oriso/waitingAlone";
+import { NAME_SIZE_KEY, readNameSize } from "../src/oriso/nameSize";
 import {
   defaultPipAlignment,
   defaultSpotlightAlignment,
@@ -142,6 +144,14 @@ void i18n.use(initReactI18next).init({
 });
 
 const params = new URLSearchParams(window.location.search);
+/** ?nameSize=normal|gross|sehrGross — the name size setting (#245). */
+const nameSize = readNameSize(params.get("nameSize"));
+try {
+  // The layouts read it from the setting, as the call does.
+  localStorage.setItem(NAME_SIZE_KEY, nameSize);
+} catch {
+  // A harness without storage keeps the default.
+}
 // As main.tsx does: the Träger's colours and logo from the call address
 // (`orisoPrimary`, `orisoAccent`, `orisoSignal`, `orisoLogo`, read from the
 // hash like the real call).
@@ -793,6 +803,7 @@ function Call(): React.ReactNode {
           className={styles.inRoom}
           data-oriso="true"
           data-oriso-video-stage={videoStage ? "true" : undefined}
+          data-oriso-name-size={nameSize}
           data-notes-docked={docked ? "true" : undefined}
           style={
             {

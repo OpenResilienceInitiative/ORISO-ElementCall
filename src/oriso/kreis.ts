@@ -289,7 +289,8 @@ export function kreisStatusWidth(status: KreisStatus | undefined): number {
  * Pure: `forms` are the seats as boxes on the stage, `names` the names they
  * carry as their capsules show them (only their length is used, as a guess
  * at the width), `status` what else each capsule carries — a raised hand, a
- * muted microphone (`kreisStatusWidth`). The status is never cut, so it
+ * muted microphone (`kreisStatusWidth`), and `scale` the chosen name size
+ * (#245; `cap` is passed already scaled). The status is never cut, so it
  * comes out of the name's share. One case does not fit: a raised hand on the
  * very top or bottom seat of a ring of 14 or more, whose neighbours leave
  * less room than a hand and the shortest name need; that name stays at the
@@ -302,16 +303,22 @@ export function kreisNames(
   cap: number,
   side: (x: number, width: number) => KreisName["side"],
   status: readonly (KreisStatus | undefined)[] = [],
+  scale = 1,
 ): KreisName[] {
-  const extra = forms.map((_, i) => kreisStatusWidth(status[i]));
+  // The chosen name size (#245) scales the type and the capsule around it.
+  const pad = CAPSULE_PAD * scale;
+  const extra = forms.map((_, i) => kreisStatusWidth(status[i]) * scale);
   const guess = (i: number): number =>
-    Math.min(cap, [...(names[i] ?? "")].length * CHAR_PX) +
-    CAPSULE_PAD +
+    Math.min(cap, [...(names[i] ?? "")].length * CHAR_PX * scale) +
+    pad +
     extra[i];
-  const floor = (i: number): number => KREIS_NAME_MIN + CAPSULE_PAD + extra[i];
+  const minName = KREIS_NAME_MIN * scale;
+  const floor = (i: number): number => minName + pad + extra[i];
+  const sameRow = (a: { y: number }, b: { y: number }): boolean =>
+    Math.abs(a.y - b.y) < (CAPSULE_HEIGHT + CAPSULE_GAP) * scale;
   const first = forms.map((f) => side(f.x, f.size));
   const widths = forms.map((_, i) => guess(i));
-  if (!anyOverlap(forms, first, widths))
+  if (!anyOverlap(forms, first, widths, sameRow))
     return first.map((s) => ({ side: s, max: cap }));
 
   const centre =
@@ -338,10 +345,7 @@ export function kreisNames(
         : outward[i] === "end"
           ? f.x + f.size
           : 2 * Math.min(f.x + f.size / 2, stageWidth - f.x - f.size / 2);
-    roomCap[i] = Math.max(
-      KREIS_NAME_MIN,
-      Math.floor(room - CAPSULE_PAD - extra[i]),
-    );
+    roomCap[i] = Math.max(minName, Math.floor(room - pad - extra[i]));
     if (room < widths[i]) squeezed[i] = true;
     widths[i] = Math.max(floor(i), Math.min(widths[i], room));
   }
@@ -384,13 +388,9 @@ export function kreisNames(
   return outward.map((s, i) => ({
     side: s,
     max: squeezed[i]
-      ? Math.min(cap, Math.floor(widths[i] - CAPSULE_PAD - extra[i]))
+      ? Math.min(cap, Math.floor(widths[i] - pad - extra[i]))
       : Math.min(cap, roomCap[i]),
   }));
-}
-
-function sameRow(a: { y: number }, b: { y: number }): boolean {
-  return Math.abs(a.y - b.y) < CAPSULE_HEIGHT + CAPSULE_GAP;
 }
 
 function span(
@@ -408,6 +408,7 @@ function anyOverlap(
   forms: readonly { x: number; y: number; size: number }[],
   sides: readonly KreisName["side"][],
   widths: readonly number[],
+  sameRow: (a: { y: number }, b: { y: number }) => boolean,
 ): boolean {
   for (let i = 0; i < forms.length; i++)
     for (let j = i + 1; j < forms.length; j++) {
