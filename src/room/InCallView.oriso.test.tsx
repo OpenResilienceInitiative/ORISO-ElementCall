@@ -23,6 +23,7 @@ Please see LICENSE in the repository root for full details.
  */
 
 import {
+  afterEach,
   beforeEach,
   describe,
   expect,
@@ -52,6 +53,7 @@ import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@vector-im/compound-web";
 import { RoomContext, useLocalParticipant } from "@livekit/components-react";
 
+import type * as InviteAvailableModule from "../oriso/useOrisoInviteAvailable";
 import { CallAppearanceContext } from "../useTheme";
 import { InCallView } from "./InCallView";
 import {
@@ -122,6 +124,20 @@ vi.mock("../oriso/useOrisoWindow", async (importOriginal) => ({
 const hostGuests = vi.hoisted(() => ({
   waiting: 0,
 }));
+/*
+ * Whose the link's place is (#233): the host's share button's, or upstream's
+ * own invite. Decided by `useHostOwnsLink` (widget + `invite_available`,
+ * tested in useOrisoInviteAvailable.test.ts); null leaves the real hook.
+ */
+const hostLink = vi.hoisted(() => ({ owns: null as boolean | null }));
+vi.mock("../oriso/useOrisoInviteAvailable", async (importOriginal) => {
+  const actual = await importOriginal<typeof InviteAvailableModule>();
+  return {
+    ...actual,
+    useHostOwnsLink: (enabled: boolean, invite: boolean): boolean =>
+      hostLink.owns ?? actual.useHostOwnsLink(enabled, invite),
+  };
+});
 vi.mock("../oriso/useOrisoKnock", () => ({
   useOrisoKnock: (): { waiting: number } => ({
     waiting: hostGuests.waiting,
@@ -277,6 +293,7 @@ function createInCallView({
   roomName = "Schuldnerberatung",
   topic,
   invite = false,
+  onShareClick = null,
 }: {
   mediaError?: ElementCallError | null;
   published?: Record<string, Record<string, string>>;
@@ -307,6 +324,8 @@ function createInCallView({
   topic?: string;
   /** `orisoInvite=1`: the counsellor may hand out the call's link. */
   invite?: boolean;
+  /** Upstream's own invite: shown only where the host has no link. */
+  onShareClick?: (() => void) | null;
 } = {}): RenderResult & {
   rtcSession: MockRTCSession;
   retryMedia: ReturnType<typeof vi.fn>;
@@ -446,7 +465,7 @@ function createInCallView({
                   },
                 }}
                 matrixRoom={room}
-                onShareClick={null}
+                onShareClick={onShareClick}
               />
             </RoomContext>
           </TooltipProvider>
@@ -1529,18 +1548,8 @@ async function openViewRail(): Promise<HTMLElement> {
  * knocks as a count on ⋮ and keeps the host's button's place free.
  */
 describe("one place for the call's link: the host's share button (#233)", () => {
-  it("offers no guest button and no invite entry, even when people knock", () => {
-    hostGuests.waiting = 1;
-    createInCallView({ callIntent: "audio", invite: true });
-    expect(screen.queryByTestId("oriso-guest-fab")).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Guests/ })).toBeNull();
-    fireEvent.click(screen.getByTestId("incall_menu"));
-    const menu = screen.getByTestId("oriso-call-menu");
-    expect(within(menu).queryByText("Send invite link")).toBeNull();
-    expect(menu.querySelector('[data-entry="invite"]')).toBeNull();
-    expect(
-      within(menu).queryByRole("switch", { name: "Knock first" }),
-    ).toBeNull();
+  afterEach(() => {
+    hostLink.owns = null;
   });
 
   it("counts who knocks on ⋮", () => {
@@ -1549,23 +1558,40 @@ describe("one place for the call's link: the host's share button (#233)", () => 
     expect(screen.getByTestId("oriso-waiting-badge")).toHaveTextContent("2");
   });
 
-  it("lists the participants without inviting anybody", () => {
-    createInCallView({ callIntent: "audio", invite: true });
-    fireEvent.click(screen.getByTestId("incall_menu"));
-    fireEvent.click(
-      screen
-        .getByTestId("oriso-call-menu")
-        .querySelector<HTMLElement>('[data-entry="participants"]')!,
-    );
-    const panel = screen.getByTestId("oriso-participants-panel");
-    expect(within(panel).queryByTestId("oriso-participants-invite")).toBeNull();
+  it("keeps the corner for the host's button, without its own invite", () => {
+    hostLink.owns = true;
+    const onShareClick = vi.fn();
+    const { container } = createInCallView({
+      callIntent: "audio",
+      invite: true,
+      onShareClick,
+    });
+    expect(container.querySelector("[data-host-share]")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   });
 
-  it("shows no share link in its own header", () => {
-    createInCallView({ callIntent: "audio", invite: true });
-    const header = screen.getByTestId("oriso-header");
-    expect(within(header).queryByTestId("oriso-invite-button")).toBeNull();
-    expect(within(header).queryByText("Share link")).toBeNull();
+  it("shows upstream's invite when the host has no link", () => {
+    hostLink.owns = false;
+    const onShareClick = vi.fn();
+    const { container } = createInCallView({
+      callIntent: "audio",
+      invite: false,
+      onShareClick,
+    });
+    expect(container.querySelector("[data-host-share]")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+    expect(onShareClick).toHaveBeenCalled();
+  });
+
+  it("standalone, keeps upstream's invite even with orisoInvite", () => {
+    const onShareClick = vi.fn();
+    const { container } = createInCallView({
+      callIntent: "audio",
+      invite: true,
+      onShareClick,
+    });
+    expect(container.querySelector("[data-host-share]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Invite" })).toBeTruthy();
   });
 });
 

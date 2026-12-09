@@ -116,7 +116,7 @@ import { OrisoNotes } from "../oriso/OrisoNotes";
 import { videoNotesWidth } from "../oriso/videoNotesWidth";
 import { OrisoHeader } from "../oriso/OrisoHeader";
 import { useOrisoWindow } from "../oriso/useOrisoWindow";
-import { useOrisoInviteAvailable } from "../oriso/useOrisoInviteAvailable";
+import { useHostOwnsLink } from "../oriso/useOrisoInviteAvailable";
 import {
   type HostSharePlace,
   useOrisoHostShare,
@@ -631,10 +631,10 @@ export const InCallView: FC<InCallViewProps> = ({
    * `org.oriso.call.invite_available` later. The call hands out no link of
    * its own any more: the host's share button over the call is the one
    * place for it (Frank, 8 Dec 2026, #233). This only decides whether the
-   * call keeps that button's place free.
+   * call keeps that button's place free. Only inside a host (a widget):
+   * standalone, nobody draws that button, so upstream's own stays.
    */
-  const orisoInviteAvailable = useOrisoInviteAvailable(orisoInvite);
-  const orisoHostLink = orisoEnabled && orisoInviteAvailable;
+  const hostOwnsLink = useHostOwnsLink(orisoEnabled, orisoInvite);
 
   const [headerRef, headerBounds] = useMeasure();
   const [footerRef, footerBounds] = useMeasure();
@@ -657,7 +657,7 @@ export const InCallView: FC<InCallViewProps> = ({
   );
   const hostShare =
     hostShareShown === null
-      ? orisoHostLink
+      ? hostOwnsLink
         ? "corner"
         : null
       : hostShareShown
@@ -1225,7 +1225,7 @@ export const InCallView: FC<InCallViewProps> = ({
                 fullscreen={orisoWindow.fullscreen}
               />
             )}
-            {!orisoHostLink &&
+            {!hostOwnsLink &&
               !orisoMobile &&
               headerStyle === "standard" &&
               onShareClick !== null && (
