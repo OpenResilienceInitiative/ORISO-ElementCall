@@ -139,6 +139,35 @@ describe("nextShareOrder (B11, people beside a shared screen)", () => {
     expect(o.order).toEqual(["p0", "p1", "p2", "p3", "p4", "p5"]);
   });
 
+  it("puts a newcomer into the place of somebody who left in the same step", () => {
+    let o = nextShareOrder(EMPTY_SHARE_ORDER, people(3), 3);
+    o = nextShareOrder(
+      o,
+      [
+        { id: "p0", speaking: false, hand: false },
+        { id: "p2", speaking: false, hand: false },
+        { id: "p9", speaking: false, hand: false },
+      ],
+      3,
+    );
+    expect(o.order).toEqual(["p0", "p9", "p2"]);
+  });
+
+  it("gives up the last place on a tie among quiet people", () => {
+    // Nobody shown has ever been active: the bottom-right place goes, the
+    // top-left stays.
+    let o = nextShareOrder(EMPTY_SHARE_ORDER, people(5), 3);
+    o = nextShareOrder(o, people(5, [4]), 3);
+    expect(shownOf(o, 3)).toEqual(["p0", "p1", "p4"]);
+  });
+
+  it("does not react when the same active people only come in another order", () => {
+    const o = nextShareOrder(EMPTY_SHARE_ORDER, people(5, [1, 3]), 3);
+    const swapped = people(5, [1, 3]);
+    [swapped[1], swapped[3]] = [swapped[3], swapped[1]];
+    expect(nextShareOrder(o, swapped, 3)).toBe(o);
+  });
+
   it("forgets who left", () => {
     let o = nextShareOrder(EMPTY_SHARE_ORDER, people(3, [1]), 3);
     o = nextShareOrder(
