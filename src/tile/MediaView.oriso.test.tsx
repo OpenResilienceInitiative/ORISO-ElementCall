@@ -934,3 +934,64 @@ describe("the name, when it does not fit", () => {
     expect(tag.children).toHaveLength(0);
   });
 });
+
+/*
+ * B15: a grown form's edge is further out, and its name moves with it —
+ * away from the face, whichever side of the form the layout put it on.
+ */
+describe("the name of a grown form", () => {
+  const grown = { scale: 1.46, durationMs: 700, growing: true };
+  const shift = (
+    nameLabel: NonNullable<
+      ComponentProps<typeof MediaView>["orisoShape"]
+    >["nameLabel"],
+  ): [number, number] => {
+    render(
+      <MediaView
+        {...base}
+        orisoIdentity={FOX}
+        orisoShape={{ radius: "50%", tilt: 0, nameLabel }}
+        orisoEmphasis={grown}
+      />,
+    );
+    const tile = screen.getByTestId("videoTile");
+    return [
+      parseFloat(tile.style.getPropertyValue("--oriso-emphasis-shift-x")),
+      parseFloat(tile.style.getPropertyValue("--oriso-emphasis-shift-y")),
+    ];
+  };
+
+  it("moves outward along the ring, where the layout hung it", () => {
+    const [x, y] = shift({
+      place: "ring",
+      tier: "full",
+      text: "ruhiger Fuchs 432",
+      anchor: { dx: 54, dy: 0, bx: 0, by: 0.5 },
+    });
+    expect(x).toBeGreaterThan(0);
+    expect(y).toBe(0);
+  });
+
+  it("moves down with the lower edge when it sits at the bottom", () => {
+    const [x, y] = shift({
+      place: "bottom",
+      tier: "full",
+      text: "ruhiger Fuchs 432",
+    });
+    expect(x).toBe(0);
+    expect(y).toBeGreaterThan(0);
+  });
+
+  it("moves down, not sideways, when the bottom name was pushed into the stage", () => {
+    // `groveLabels` records a sideways push as the anchor's dx: where the
+    // capsule sits, not which way the form's edge moves.
+    const [x, y] = shift({
+      place: "bottom",
+      tier: "full",
+      text: "ruhiger Fuchs 432",
+      anchor: { dx: 18, dy: 0, bx: 0.5, by: 1 },
+    });
+    expect(x).toBe(0);
+    expect(y).toBeGreaterThan(0);
+  });
+});

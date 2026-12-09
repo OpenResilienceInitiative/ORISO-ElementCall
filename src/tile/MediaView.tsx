@@ -38,6 +38,7 @@ import {
   shapelessFaceSide,
 } from "../oriso/halo";
 import { type FormEmphasis } from "../oriso/emphasisStore";
+import { type NameLabel } from "../oriso/nameLabels";
 import { useReadableVideoFit } from "../oriso/useReadableVideoFit";
 
 interface Props extends ComponentProps<typeof animated.div> {
@@ -132,21 +133,20 @@ const OWN_CIRCLE_SHAPE: TileShape = {
 const ROUND_CHROME_INSET = 12;
 
 /**
- * How far a grown form's name moves (B15): half the growth, outward along
- * the line from the form's centre to where the layout put the name, or up
- * where it gave no such point. With the same timing as the form's `scale`.
+ * How far a grown form's name moves (B15): half the growth, away from the
+ * face on the side the layout put the name. On the ring, along the line from
+ * the form's centre to the name's anchor; at the bottom (or inside, at the
+ * lower edge), straight down — the anchor's `dx` there is a sideways push
+ * into the stage, not a direction; beside, to the right; with no label, up
+ * to the top edge. With the same timing as the form's `scale`.
  */
 function emphasisNameShift(
   emphasis: FormEmphasis,
   side: number,
-  anchor: { dx: number; dy: number } | undefined,
+  label: Pick<NameLabel, "place" | "anchor"> | undefined,
 ): Record<string, string> {
   const grow = ((emphasis.scale - 1) * side) / 2;
-  const length = anchor === undefined ? 0 : Math.hypot(anchor.dx, anchor.dy);
-  const [ux, uy] =
-    anchor !== undefined && length > 1
-      ? [anchor.dx / length, anchor.dy / length]
-      : [0, -1];
+  const [ux, uy] = outward(label);
   return {
     "--oriso-emphasis-shift-x": `${(ux * grow).toFixed(1)}px`,
     "--oriso-emphasis-shift-y": `${(uy * grow).toFixed(1)}px`,
@@ -155,6 +155,27 @@ function emphasisNameShift(
       ? EMPHASIS_GROW_EASING
       : EMPHASIS_SETTLE_EASING,
   };
+}
+
+/** The unit direction a name moves in as its form grows. */
+function outward(
+  label: Pick<NameLabel, "place" | "anchor"> | undefined,
+): [number, number] {
+  switch (label?.place) {
+    case "bottom":
+    case "inside":
+      return [0, 1];
+    case "beside":
+      return [1, 0];
+    case "ring": {
+      const a = label.anchor;
+      const length = a === undefined ? 0 : Math.hypot(a.dx, a.dy);
+      if (a !== undefined && length > 1) return [a.dx / length, a.dy / length];
+      return [0, -1];
+    }
+    default:
+      return [0, -1];
+  }
 }
 
 export const MediaView: FC<Props> = ({
@@ -402,16 +423,14 @@ export const MediaView: FC<Props> = ({
           : {
               ...style,
               /*
-               * The name sits just outside the form, and a grown form's
-               * edge is further out by half the growth: the capsule moves
-               * with it, at the same pace, as a `translate` (B15). Outward
-               * along the layout's own line from the form's centre to the
-               * name (`nameAnchor`), or up to the top edge where there is
-               * none.
+               * The name sits at the form's edge, and a grown form's edge
+               * is further out by half the growth: the capsule moves with
+               * it, at the same pace, as a `translate` (B15), away from the
+               * face on whichever side the layout put it.
                */
               ...(orisoEmphasis === undefined
                 ? {}
-                : emphasisNameShift(orisoEmphasis, orisoSide, nameAnchor)),
+                : emphasisNameShift(orisoEmphasis, orisoSide, nameLabel)),
               ...(nameAnchor === undefined
                 ? {}
                 : {
