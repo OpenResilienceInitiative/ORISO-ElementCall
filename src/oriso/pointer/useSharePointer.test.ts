@@ -28,7 +28,7 @@ vi.mock("./PointerChannel", async (importOriginal) => {
     ...actual,
     PointerChannel: class {
       public readonly available = true;
-      public readonly pointers$ = channel.pointers$;
+      public readonly pointers$ = channel.pointers$.asObservable();
       public setRooms(): void {}
       public destroy(): void {}
       public point(): void {}
