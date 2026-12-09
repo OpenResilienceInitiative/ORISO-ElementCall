@@ -402,7 +402,9 @@ describe("Interagieren im Call, behind the hand (#234)", () => {
     expect(hand.getAttribute("aria-expanded")).toBe("false");
     fireEvent.keyDown(hand, { key: "ArrowUp" });
     expect(hand.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByText("Interact in the call")).toBeTruthy();
+    expect(
+      screen.getByRole("group", { name: "Interact in the call" }),
+    ).toBeTruthy();
   });
 
   it("holds upstream's reactions: a row with shortcuts, the rest behind more", () => {
@@ -453,17 +455,18 @@ describe("Interagieren im Call, behind the hand (#234)", () => {
   it("has no laser pointer while nobody else shares a screen", () => {
     render(<OrisoToolbar {...props({ onReact: react() })} />);
     expect(
-      within(openInteractions()).queryByTestId("oriso-pointer-switch"),
+      within(openInteractions()).queryByTestId("oriso-pointer-toggle"),
     ).toBeNull();
   });
 
   it("turns pointing on, says what it does, and closes", () => {
     const onPointingChange = vi.fn();
     render(<OrisoToolbar {...props({ pointing: false, onPointingChange })} />);
-    const pointer = within(openInteractions()).getByRole("switch", {
+    // An icon toggle beside the hand, not a switch row (Frank, 9 Dec 2026).
+    const pointer = within(openInteractions()).getByRole("button", {
       name: "Laser pointer",
     });
-    expect(pointer.getAttribute("aria-checked")).toBe("false");
+    expect(pointer.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(pointer);
     expect(onPointingChange).toHaveBeenCalledWith(true);
     // Closed: the next thing the person does is point at the screen.
@@ -491,7 +494,7 @@ describe("Interagieren im Call, behind the hand (#234)", () => {
       />,
     );
     const panel = openInteractions();
-    const pointer = within(panel).getByRole("switch", {
+    const pointer = within(panel).getByRole("button", {
       name: "Laser pointer",
     }) as HTMLButtonElement;
     expect(pointer.disabled).toBe(true);
@@ -507,7 +510,7 @@ describe("Interagieren im Call, behind the hand (#234)", () => {
     fireEvent.click(screen.getByTestId("incall_menu"));
     expect(
       within(screen.getByTestId("oriso-call-menu")).queryByTestId(
-        "oriso-pointer-switch",
+        "oriso-pointer-toggle",
       ),
     ).toBeNull();
   });
@@ -519,6 +522,27 @@ describe("Interagieren im Call, behind the hand (#234)", () => {
     expect(document.activeElement).toBe(
       screen.getByTestId("incall_raise_hand"),
     );
+  });
+
+  it("is one strip: the hand and the pointer first, then the reactions", () => {
+    render(
+      <OrisoToolbar
+        {...props({
+          onReact: react(),
+          pointing: false,
+          onPointingChange: vi.fn(),
+        })}
+      />,
+    );
+    const ids = within(openInteractions())
+      .getAllByRole("button")
+      .map((b) => b.dataset.testid);
+    expect(ids.slice(0, 3)).toEqual([
+      "oriso-interactions-hand",
+      "oriso-pointer-toggle",
+      `oriso-reaction-${ReactionSet[0].name}`,
+    ]);
+    expect(ids.at(-1)).toBe("oriso-reactions-more");
   });
 
   it("has no accessibility violations, open", async () => {

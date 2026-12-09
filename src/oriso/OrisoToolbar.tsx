@@ -813,12 +813,25 @@ const HandButton: FC<{
 };
 
 /**
+ * The laser pointer as an icon: the drop the others see on the shared
+ * screen, with its square tip at the top left. Outlined while off, filled
+ * while on — a toggle like the hand beside it, not a switch row.
+ */
+const PointerIcon: FC = () => (
+  <svg viewBox="0 0 24 24" width={22} height={22} aria-hidden="true">
+    <path d="M4 4h8.5a7.5 7.5 0 1 1-8.5 7.4z" className={styles.pointerDrop} />
+    <circle cx="12" cy="12" r="2.4" className={styles.pointerDot} />
+  </svg>
+);
+
+/**
  * "Interagieren im Call": upstream Element Call's `ReactionPopupMenu`
- * (src/button/ReactionToggleButton.tsx) in the ORISO menu style. The same
- * behaviour: the hand first, a separator, the first `ReactionsRowSize`
- * reactions with "more" for the rest, H and 1–5 as shortcuts (bound by
- * `useCallViewKeyboardShortcuts`), one reaction at a time, an error stays in
- * the menu, a sent reaction closes it. ORISO adds the laser pointer below,
+ * (src/button/ReactionToggleButton.tsx) as one glass strip above the bar,
+ * exactly as wide as its icons (Frank, 9 Dec 2026). The same behaviour: the
+ * hand first, the first `ReactionsRowSize` reactions with "more" for the
+ * rest, H and 1–5 as shortcuts (bound by `useCallViewKeyboardShortcuts`),
+ * one reaction at a time, an error stays in view, a sent reaction closes
+ * it. ORISO adds the laser pointer beside the hand — both are toggles —
  * while somebody else shares a screen.
  */
 const InteractionPanel: FC<{
@@ -852,7 +865,6 @@ const InteractionPanel: FC<{
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const reactions = more ? ReactionSet : ReactionSet.slice(0, ReactionsRowSize);
   const pick = (action: () => void) => (): void => {
     onClose(false);
     action();
@@ -871,16 +883,41 @@ const InteractionPanel: FC<{
       },
     );
   };
+  const reactionButton = (r: ReactionOption, i: number): ReactNode => {
+    const key = i < ReactionsRowSize ? String(i + 1) : undefined;
+    return (
+      <button
+        key={r.name}
+        type="button"
+        className={styles.reaction}
+        title={key ? `${r.name} (${key})` : r.name}
+        aria-label={r.name}
+        aria-keyshortcuts={key}
+        disabled={!canReact || busy}
+        onClick={() => react(r)}
+        data-testid={`oriso-reaction-${r.name}`}
+      >
+        {r.emoji}
+      </button>
+    );
+  };
+  const pointerOffered = pointing !== null && onPointingChange !== null;
+  const pointerState = pointing
+    ? t("oriso.pointer_on")
+    : pointerFull
+      ? t("oriso.pointer_full")
+      : t("oriso.pointer_off");
   return (
-    // A popover of buttons, as the call menu: the reactions are a row of
-    // toggles and the pointer a switch, which may not sit in role="menu".
+    // A popover of toggles and one-shot buttons, as the call menu: the
+    // reactions may not sit in role="menu" beside toggles.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
       ref={ref}
       id={id}
       className={classNames(styles.menu, styles.interactions)}
       role="group"
-      aria-labelledby={`${id}-title`}
+      aria-label={t("oriso.interactions_label")}
+      data-more={more ? "true" : undefined}
       data-testid="oriso-interactions"
       onKeyDown={(e) => {
         if (e.key !== "Escape") return;
@@ -889,110 +926,81 @@ const InteractionPanel: FC<{
       }}
       onTouchEnd={onTouchEnd}
     >
-      <p
-        id={`${id}-title`}
-        className={styles.roomTitle}
-        tabIndex={-1}
-        data-popover-title
-      >
-        {t("oriso.interactions_label")}
-      </p>
       {error !== null && (
         <p className={styles.reactionError} role="alert">
           {error}
         </p>
       )}
-      <div className={styles.section}>
-        <div className={styles.reactions}>
-          <button
-            type="button"
-            className={styles.reactionHand}
-            data-state={raised ? "raised" : "off"}
-            aria-pressed={raised}
-            aria-keyshortcuts="H"
-            aria-label={label}
-            title={`${label} (H)`}
-            onClick={pick(onToggleHand)}
-            data-testid="oriso-interactions-hand"
-          >
-            <RaisedHandSolidIcon aria-hidden width={22} height={22} />
-          </button>
-          {onReact !== null && (
-            <>
-              <span className={styles.reactionSeparator} aria-hidden="true" />
-              {reactions.map((r, i) => {
-                const key = i < ReactionsRowSize ? String(i + 1) : undefined;
-                return (
-                  <button
-                    key={r.name}
-                    type="button"
-                    className={styles.reaction}
-                    title={key ? `${r.name} (${key})` : r.name}
-                    aria-label={r.name}
-                    aria-keyshortcuts={key}
-                    disabled={!canReact || busy}
-                    onClick={() => react(r)}
-                    data-testid={`oriso-reaction-${r.name}`}
-                  >
-                    {r.emoji}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                className={styles.reactionMore}
-                aria-expanded={more}
-                aria-label={
-                  more ? t("action.show_less") : t("action.show_more")
-                }
-                title={more ? t("action.show_less") : t("action.show_more")}
-                onClick={() => setMore((m) => !m)}
-                data-testid="oriso-reactions-more"
-              >
-                {more ? (
-                  <ChevronUpIcon aria-hidden width={20} height={20} />
-                ) : (
-                  <ChevronDownIcon aria-hidden width={20} height={20} />
-                )}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-      {pointing !== null && onPointingChange !== null && (
-        <div className={styles.section}>
-          <div className={styles.row} data-entry="pointer">
-            <span className={styles.rowLabel}>
-              <span id={`${id}-pointer`}>{t("oriso.pointer_label")}</span>
-              <span
-                id={`${id}-pointer-state`}
-                className={styles.rowDescription}
-              >
-                {pointing
-                  ? t("oriso.pointer_on")
-                  : pointerFull
-                    ? t("oriso.pointer_full")
-                    : t("oriso.pointer_off")}
-              </span>
-            </span>
+      <div className={styles.strip}>
+        <button
+          type="button"
+          className={styles.toggle}
+          data-state={raised ? "raised" : "off"}
+          aria-pressed={raised}
+          aria-keyshortcuts="H"
+          aria-label={label}
+          title={`${label} (H)`}
+          onClick={pick(onToggleHand)}
+          data-testid="oriso-interactions-hand"
+        >
+          <RaisedHandSolidIcon aria-hidden width={22} height={22} />
+        </button>
+        {pointerOffered && (
+          <>
             <button
               type="button"
-              role="switch"
-              disabled={pointerFull && !pointing}
-              aria-checked={pointing}
-              aria-labelledby={`${id}-pointer`}
+              className={styles.toggle}
+              data-state={pointing ? "live" : "off"}
+              aria-pressed={pointing}
+              aria-label={t("oriso.pointer_label")}
               aria-describedby={`${id}-pointer-state`}
-              className={styles.switch}
-              data-state={pointing ? "on" : "off"}
-              // Picking closes the menu: the next thing is to point.
+              title={`${t("oriso.pointer_label")} · ${pointerState}`}
+              disabled={pointerFull && !pointing}
+              // Picking closes the strip: the next thing is to point.
               onClick={pick(() => onPointingChange(!pointing))}
-              onTouchEnd={onTouchEnd}
-              data-testid="oriso-pointer-switch"
+              data-testid="oriso-pointer-toggle"
             >
-              <span className={styles.switchThumb} aria-hidden="true" />
+              <PointerIcon />
             </button>
-          </div>
+            <span id={`${id}-pointer-state`} hidden>
+              {pointerState}
+            </span>
+          </>
+        )}
+        {onReact !== null && (
+          <>
+            <span className={styles.reactionSeparator} aria-hidden="true" />
+            {ReactionSet.slice(0, ReactionsRowSize).map(reactionButton)}
+            <button
+              type="button"
+              className={styles.reactionMore}
+              aria-expanded={more}
+              aria-controls={`${id}-more`}
+              aria-label={more ? t("action.show_less") : t("action.show_more")}
+              title={more ? t("action.show_less") : t("action.show_more")}
+              onClick={() => setMore((m) => !m)}
+              data-testid="oriso-reactions-more"
+            >
+              {more ? (
+                <ChevronUpIcon aria-hidden width={20} height={20} />
+              ) : (
+                <ChevronDownIcon aria-hidden width={20} height={20} />
+              )}
+            </button>
+          </>
+        )}
+      </div>
+      {onReact !== null && more && (
+        <div id={`${id}-more`} className={styles.moreReactions}>
+          {ReactionSet.slice(ReactionsRowSize).map(
+            (r, i): ReactNode => reactionButton(r, i + ReactionsRowSize),
+          )}
         </div>
+      )}
+      {/* Why the pointer waits: a greyed icon alone says nothing on a
+          phone, where there is no tooltip. */}
+      {pointerOffered && pointerFull && !pointing && (
+        <p className={styles.stripNote}>{pointerState}</p>
       )}
     </div>
   );

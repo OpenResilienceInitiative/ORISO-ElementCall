@@ -23,7 +23,8 @@ Please see LICENSE in the repository root for full details.
  *   ?speaker=anna|ben|none  who has the floor: only their pointer carries a
  *                   name and a ring (calm pointers, #234); default anna
  *   ?constrained=1  this device is short of CPU: one pointer, no easing
- *   ?full=1         three others point already: the switch waits
+ *   ?full=1         three others point already: the pointer waits
+ *   ?pointing=0     my pointer is off (default: on)
  *
  * Anna has an animal (the drawing comes from `/static/anon-animals`, see
  * `vite.harness.config.ts`), Ben only his letters: both placeholders of a
@@ -76,6 +77,7 @@ const demo = params.get("demo") === "1";
 const speakerParam = params.get("speaker") ?? "anna";
 const constrained = params.get("constrained") === "1";
 const full = params.get("full") === "1";
+const pointingOn = params.get("pointing") !== "0";
 
 interface Person {
   userId: string;
@@ -418,7 +420,7 @@ function Page(): ReactNode {
               handRaised={false}
               onToggleHand={() => {}}
               onReact={async () => Promise.resolve()}
-              pointing={full ? false : true}
+              pointing={full ? false : pointingOn}
               onPointingChange={() => {}}
               pointerFull={full}
               participantCount={3}

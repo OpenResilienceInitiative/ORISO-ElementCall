@@ -266,7 +266,7 @@
     "participants_count_one": "{{count, number}} Teilnehmende Person",
     "participants_count_other": "{{count, number}} Teilnehmende",
     "participants_invite": "Person einladen",
-    "pointer_full": "Schon 3 Personen zeigen. Sobald jemand aufhört, geht es.",
+    "pointer_full": "Schon 3 Personen zeigen. Gleich wieder frei.",
     "pointer_label": "Laserpointer",
     "pointer_off": "Auf dem geteilten Bildschirm für die anderen zeigen.",
     "pointer_on": "Die anderen sehen, wohin Sie zeigen. Klicken kann niemand.",
