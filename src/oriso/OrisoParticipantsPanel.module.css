@@ -162,3 +162,34 @@ Please see LICENSE in the repository root for full details.
     background: var(--cpd-color-bg-action-secondary-hovered);
   }
 }
+
+/* ORISO glass (#250): the panel takes the call menu's glass (`.menu`); its
+   close button and invite button reach the call's touch size. */
+.close {
+  inline-size: var(--oriso-touch-min, 44px);
+  block-size: var(--oriso-touch-min, 44px);
+  align-items: center;
+  justify-content: center;
+}
+
+.inviteButton,
+[data-oriso-follow-host] .inviteButton {
+  min-block-size: 48px;
+  border: 0;
+  background: var(--oriso-lens);
+  color: var(--oriso-glass-ink);
+  box-shadow: var(--oriso-lens-shadow);
+}
+
+.invite,
+[data-oriso-follow-host] .invite {
+  border-block-start-color: var(--oriso-glass-rule);
+}
+
+@media (hover) {
+  .inviteButton:hover,
+  [data-oriso-follow-host] .inviteButton:hover {
+    background: var(--oriso-lens);
+    filter: brightness(0.97);
+  }
+}

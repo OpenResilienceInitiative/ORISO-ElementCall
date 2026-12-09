@@ -156,3 +156,12 @@ Please see LICENSE in the repository root for full details.
     transform: scaleY(0.7);
   }
 }
+
+/* ORISO glass (glass.css, #250): a glass pill over the stage. */
+.line {
+  min-block-size: 44px;
+  background: var(--oriso-glass-bg);
+  backdrop-filter: var(--oriso-glass-filter);
+  box-shadow: var(--oriso-glass-shadow);
+  color: var(--oriso-glass-ink);
+}

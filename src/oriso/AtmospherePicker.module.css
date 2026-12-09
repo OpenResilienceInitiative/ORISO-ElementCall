@@ -164,3 +164,25 @@ Please see LICENSE in the repository root for full details.
     background: var(--cpd-color-bg-subtle-secondary);
   }
 }
+
+/* ORISO glass (glass.css, #250): the trigger is a glass button, open on the
+   lens; the popover is a glass card like every call menu. */
+.trigger {
+  border: 0;
+  background: var(--oriso-glass-bg);
+  backdrop-filter: var(--oriso-glass-filter);
+  box-shadow: var(--oriso-glass-shadow);
+}
+
+.trigger[aria-expanded="true"] {
+  background: var(--oriso-lens);
+  box-shadow: var(--oriso-lens-shadow);
+}
+
+.popover {
+  border-radius: 28px;
+  background: var(--oriso-glass-bg-text);
+  backdrop-filter: var(--oriso-glass-filter);
+  box-shadow: var(--oriso-glass-shadow);
+  color: var(--oriso-glass-ink);
+}

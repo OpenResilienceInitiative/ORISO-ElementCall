@@ -18,6 +18,7 @@ import { SEAM_BARS } from "./einzelgespraech";
 import { formatCallDuration } from "./useCallDuration";
 import { type InviteLinkReply } from "./inviteLink";
 import { InviteLinkBody, useInviteLink } from "./InviteLinkBody";
+import "./glass.css";
 import styles from "./WaitingLine.module.css";
 
 interface Props {

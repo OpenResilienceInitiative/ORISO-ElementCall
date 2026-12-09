@@ -1,0 +1,77 @@
+/*
+Copyright 2026 Open Resilience Initiative
+
+SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE in the repository root for full details.
+*/
+
+/* Behind a phone sheet: a light veil, the call stays readable (#250). */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  background: var(--oriso-glass-scrim);
+  animation: fade-in 160ms ease-out;
+}
+
+/*
+ * A phone sheet: from the bottom, 16px from the sides, above the home
+ * indicator, in the call's glass. Panels add it with `data-sheet="true"`
+ * and keep their own rows; only placement and surface are set here.
+ */
+.sheet[data-sheet="true"] {
+  position: fixed;
+  inset-block: auto max(16px, env(safe-area-inset-bottom, 0px));
+  inset-inline: 16px;
+  z-index: 40;
+  inline-size: auto;
+  max-inline-size: none;
+  max-block-size: min(78dvh, calc(100dvh - 96px));
+  translate: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block-start: 4px;
+  border-radius: 28px;
+  background: var(--oriso-glass-bg-text);
+  backdrop-filter: var(--oriso-glass-filter);
+  box-shadow: var(--oriso-glass-shadow);
+  color: var(--oriso-glass-ink);
+  animation: rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* The grip: wide enough to find with a thumb, the bar itself is small. */
+.grip {
+  display: block;
+  inline-size: 72px;
+  block-size: 20px;
+  margin-inline: auto;
+  cursor: grab;
+  touch-action: none;
+  background: linear-gradient(
+      var(--oriso-glass-ink-muted),
+      var(--oriso-glass-ink-muted)
+    )
+    center / 36px 4px no-repeat;
+  border-radius: 2px;
+  opacity: 0.6;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scrim,
+  .sheet {
+    animation: none;
+  }
+}

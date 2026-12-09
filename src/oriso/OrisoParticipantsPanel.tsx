@@ -22,6 +22,7 @@ import classNames from "classnames";
 
 import styles from "./OrisoParticipantsPanel.module.css";
 import menuStyles from "./OrisoToolbar.module.css";
+import { SheetGrip, sheetStyles } from "./Sheet";
 import { InviteLinkBody, useInviteLink } from "./InviteLinkBody";
 import { type InviteLinkReply } from "./inviteLink";
 import { OrisoPersonIcon } from "./OrisoPersonIcon";
@@ -44,8 +45,11 @@ interface Props {
   inviteRequest: (() => Promise<InviteLinkReply>) | null;
   /** Opened from "Einladelink senden": asks for the link at once. */
   inviting?: boolean;
-  /** Up from the bar (desktop), or down from the header's ⋮ (phone, S9). */
-  placement?: "bar" | "header";
+  /**
+   * Up from the bar (desktop), or a sheet from the bottom of a phone
+   * (#250); the caller mounts a sheet with `SheetPortal`.
+   */
+  placement?: "bar" | "sheet";
   onClose: (refocus: boolean) => void;
   onTouchEnd?: (e: TouchEvent) => void;
 }
@@ -89,12 +93,18 @@ export const OrisoParticipantsPanel: FC<Props> = ({
       ref={ref}
       role="dialog"
       aria-labelledby={`${id}-title`}
-      className={classNames(menuStyles.menu, styles.panel)}
+      className={classNames(
+        menuStyles.menu,
+        styles.panel,
+        placement === "sheet" && sheetStyles.sheet,
+      )}
       data-placement={placement}
+      data-sheet={placement === "sheet" ? "true" : undefined}
       data-testid="oriso-participants-panel"
       onKeyDown={onKeyDown}
       onTouchEnd={onTouchEnd}
     >
+      {placement === "sheet" && <SheetGrip onClose={() => onClose(true)} />}
       <div className={styles.head}>
         <span id={`${id}-title`} className={styles.title}>
           {t("oriso.menu_participants")}

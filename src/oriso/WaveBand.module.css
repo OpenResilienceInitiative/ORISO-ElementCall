@@ -218,3 +218,22 @@ Please see LICENSE in the repository root for full details.
 .band[data-variant="phone"][data-tone="dark"][data-speaking="false"] .status {
   color: var(--cpd-color-text-secondary, rgb(196 199 197));
 }
+
+/* ORISO glass (glass.css, #250). Over a video stage (`data-tone="dark"`)
+   the band keeps a dark glass, so its light ink stays legible on it. */
+.band:not([data-tone="dark"]),
+.band[data-variant="phone"][data-tone="dark"],
+.band[data-variant="pip"] {
+  background: var(--oriso-glass-bg);
+  backdrop-filter: var(--oriso-glass-filter);
+  box-shadow: var(--oriso-glass-shadow);
+  color: var(--oriso-glass-ink);
+}
+
+.band[data-variant="header"][data-tone="dark"] {
+  background: rgb(28 28 26 / 55%);
+  backdrop-filter: var(--oriso-glass-filter);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 10%),
+    0 0 0 1px rgb(255 255 255 / 8%);
+}

@@ -8,6 +8,7 @@ Please see LICENSE in the repository root for full details.
 import { type FC } from "react";
 import { useTranslation } from "react-i18next";
 
+import "./glass.css";
 import styles from "./WaveBand.module.css";
 import { useOrisoIdentity, useShownName } from "./useOrisoIdentities";
 import { type Behavior } from "../state/Behavior";
