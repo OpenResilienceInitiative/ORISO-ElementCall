@@ -10,7 +10,6 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -52,9 +51,10 @@ interface Props {
  * already turns into closing; Escape stays the panel's.
  */
 export const SheetPortal: FC<Props> = ({ anchorRef, onClose, children }) => {
-  const [host, setHost] = useState<HTMLElement | null>(null);
-  useLayoutEffect(() => setHost(sheetHost(anchorRef.current)), [anchorRef]);
-  if (host === null) return null;
+  // Resolved on the first render: the trigger is mounted by then (it was
+  // just tapped), and the panel must exist in the same commit, so opening
+  // can move focus into it as every call menu does.
+  const [host] = useState(() => sheetHost(anchorRef.current));
   return createPortal(
     <>
       <div

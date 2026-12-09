@@ -165,3 +165,8 @@ Please see LICENSE in the repository root for full details.
   box-shadow: var(--oriso-glass-shadow);
   color: var(--oriso-glass-ink);
 }
+
+/* Its second line in the glass's muted ink, legible in light and dark. */
+.since {
+  color: var(--oriso-glass-ink-muted);
+}
