@@ -25,7 +25,7 @@ import useMeasure from "react-use-measure";
 import { type MatrixRTCSession } from "matrix-js-sdk/lib/matrixrtc";
 import classNames from "classnames";
 import { BehaviorSubject, map } from "rxjs";
-import { useObservable, useObservableEagerState } from "observable-hooks";
+import { useObservable } from "observable-hooks";
 import { logger as rootLogger } from "matrix-js-sdk/lib/logger";
 import {
   ListBulletedIcon,
@@ -100,6 +100,7 @@ import {
   resolveAtmosphere,
 } from "../oriso/atmosphereChoice";
 import { useNameStyle } from "../oriso/nameStyle";
+import { useNameSize } from "../oriso/nameSize";
 import {
   type CallMenuProps,
   OrisoMobileMenu,
@@ -856,6 +857,7 @@ export const InCallView: FC<InCallViewProps> = ({
   // "Namen & Symbole" (S5): dezent or as a capsule, chosen in the settings
   // (#2233) and followed here while the call runs.
   const [nameStyle] = useNameStyle();
+  const [nameSize] = useNameSize();
 
   /*
    * The view is remembered, because it is a preference about how somebody
@@ -1111,13 +1113,9 @@ export const InCallView: FC<InCallViewProps> = ({
     onTouchEnd: onControlsTouchEnd,
   };
 
-  // A shared screen takes its band off the Kreis's stage (`OrisoGroveLayout`),
-  // so the centre is measured beside it, not on the whole grid (#2233 review).
-  const spotlightBlock = useObservableEagerState(spotlightAlignment$).block;
-  const kreisSpotlight =
-    layout.type === "grid" && layout.spotlight !== undefined
-      ? spotlightBlock
-      : null;
+  // B11: a shared screen takes the Kreis's own stage, and the grove draws no
+  // centre beside it, so the header names the speaker then.
+  const kreisSharing = layout.type === "grid" && layout.spotlight !== undefined;
   // R27: who speaks, in every view and in the minimised call.
   const speakerBand = speakerBandPlace({
     enabled: orisoEnabled,
@@ -1125,7 +1123,7 @@ export const InCallView: FC<InCallViewProps> = ({
     headerShown: orisoEnabled && showControls && windowMode !== "pip",
     mobile: orisoMobile,
     view: stageView,
-    kreisNamesSpeaker: kreisNamesSpeakerBeside(gridBounds, kreisSpotlight),
+    kreisNamesSpeaker: kreisNamesSpeakerBeside(gridBounds, kreisSharing),
     alone: waitingAlone,
   });
   // The Kacheln and the Felder scroll under the phone's header.
@@ -1740,6 +1738,8 @@ export const InCallView: FC<InCallViewProps> = ({
                       : nameStyle
                     : undefined
                 }
+                // How big the names are (#245), video call or not.
+                data-oriso-name-size={orisoEnabled ? nameSize : undefined}
               >
                 {/* The living backdrop. Behind everything, announced to
                 nobody: it carries no information, and reading it out would be

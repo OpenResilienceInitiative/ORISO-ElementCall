@@ -39,6 +39,118 @@ function bodiesWhere(match: (selector: string) => boolean): string[] {
   return bodies;
 }
 
+/**
+ * Each selector (one per comma) of every rule whose body matches `body`,
+ * with its specificity and its place in the sheet.
+ */
+interface Rule {
+  selector: string;
+  specificity: [number, number, number];
+  order: number;
+}
+function rulesWhere(
+  match: (selector: string) => boolean,
+  body: RegExp,
+): Rule[] {
+  const found: Rule[] = [];
+  const pattern = /([^{}]+)\{([^{}]*)\}/g;
+  let rule: RegExpExecArray | null;
+  while ((rule = pattern.exec(css)) !== null) {
+    if (!body.test(rule[2])) continue;
+    for (const part of splitSelectors(rule[1])) {
+      const selector = part.replace(/\s+/g, " ").trim();
+      if (match(selector))
+        found.push({
+          selector,
+          specificity: specificity(selector),
+          order: rule.index,
+        });
+    }
+  }
+  return found;
+}
+
+/** Split a selector list at its top-level commas, not those inside `:is()`. */
+function splitSelectors(list: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i] === "(") depth++;
+    else if (list[i] === ")") depth--;
+    else if (list[i] === "," && depth === 0) {
+      parts.push(list.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(list.slice(start));
+  return parts;
+}
+
+/**
+ * A selector's specificity, as far as this sheet needs it: ids, then
+ * classes, attributes and pseudo-classes, then types. `:is()` and `:not()`
+ * count as their most specific argument, `:where()` as nothing.
+ */
+function specificity(selector: string): [number, number, number] {
+  const total: [number, number, number] = [0, 0, 0];
+  const add = (s: [number, number, number]): void => {
+    total[0] += s[0];
+    total[1] += s[1];
+    total[2] += s[2];
+  };
+  let rest = selector;
+  const fn = /:(is|not|has|where)\(/;
+  let m: RegExpExecArray | null;
+  while ((m = fn.exec(rest)) !== null) {
+    let depth = 1;
+    let i = m.index + m[0].length;
+    for (; depth > 0; i++) {
+      if (rest[i] === "(") depth++;
+      else if (rest[i] === ")") depth--;
+    }
+    const inner = rest.slice(m.index + m[0].length, i - 1);
+    if (m[1] !== "where")
+      add(
+        splitSelectors(inner)
+          .map(specificity)
+          .reduce((a, b) => (compare(a, b) >= 0 ? a : b)),
+      );
+    rest = rest.slice(0, m.index) + " " + rest.slice(i);
+  }
+  rest = rest.replace(/\[[^\]]*\]/g, () => {
+    total[1]++;
+    return " ";
+  });
+  total[0] += (rest.match(/#[\w-]+/g) ?? []).length;
+  total[1] += (rest.match(/\.[\w-]+|:(?!:)[\w-]+/g) ?? []).length;
+  total[2] += (
+    rest.replace(/[.#:][\w-]+/g, " ").match(/(^|[\s>+~])[a-z][\w-]*/gi) ?? []
+  ).length;
+  return total;
+}
+
+function compare(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
+}
+
+/** Whether rule `a` wins over rule `b` where both match. */
+function beats(a: Rule, b: Rule): boolean {
+  const c = compare(a.specificity, b.specificity);
+  return c > 0 || (c === 0 && a.order > b.order);
+}
+
+describe("the specificity helper", () => {
+  it("counts like the browser", () => {
+    expect(specificity(".media.oriso .nameFull")).toEqual([0, 3, 0]);
+    expect(
+      specificity('.media.oriso:is(:hover, [data-x="1"]) .nameTag > svg'),
+    ).toEqual([0, 4, 1]);
+    expect(specificity(".a:where(.b, .c) span")).toEqual([0, 1, 1]);
+  });
+});
+
 const reEnables = (): string[] =>
   bodiesWhere((selector) => selector.includes(".oriso")).flatMap((body, i) =>
     /pointer-events:\s*auto/.test(body) ? [String(i)] : [],
@@ -118,7 +230,7 @@ describe("the names stand under the circle", () => {
     expect(end.join()).toMatch(/inset-inline-start:\s*50%/);
     for (const side of [start, end])
       expect(side.join()).toMatch(
-        /inline-size:\s*max\(50%, min\(200px, 50vw - 16px\)\)/,
+        /inline-size:\s*max\(\s*50%,\s*min\(calc\(200px \* var\(--oriso-name-scale, 1\)\), 50vw - 16px\)\s*\)/,
       );
     expect(end.join()).toMatch(/flex-direction:\s*row-reverse/);
   });
@@ -139,14 +251,19 @@ describe("the names stand under the circle", () => {
     const name = bodiesWhere((selector) =>
       selector.includes(".orisoLabel > .name"),
     ).join();
-    expect(name).toMatch(/font:\s*500 14px/);
+    // At the chosen name size (#245): 14px at normal.
+    expect(name).toMatch(
+      /font:\s*500 calc\(14px \* var\(--oriso-name-scale, 1\)\)/,
+    );
   });
 
   it("says who is talking in the primary colour and who listens in grey", () => {
     const status = bodiesWhere(
       (selector) => selector.trim() === ".media.oriso .orisoStatus",
     ).join();
-    expect(status).toMatch(/font:\s*400 12px/);
+    expect(status).toMatch(
+      /font:\s*400 calc\(12px \* var\(--oriso-name-scale, 1\)\)/,
+    );
     expect(status).toMatch(
       /color:\s*var\(--cpd-color-text-secondary, rgb\(120 118 125\)\)/,
     );
@@ -213,5 +330,146 @@ describe("a shared screen in the ORISO design (#2233, R25)", () => {
     expect(bodies.join()).toContain(
       `--media-view-border-radius: ${SHARE_RADIUS}`,
     );
+  });
+});
+
+/*
+ * The name size (#245) reaches the names through one custom property; a
+ * typo in either selector would switch the setting off without a sound.
+ */
+describe("the name size", () => {
+  it("sets the factor for 'Groß' and 'Sehr groß'", () => {
+    const at = (size: string): string[] =>
+      bodiesWhere(
+        (sel) => sel.trim() === `[data-oriso-name-size="${size}"] .media.oriso`,
+      );
+    expect(at("gross").join()).toMatch(/--oriso-name-scale:\s*1\.25/);
+    expect(at("sehrGross").join()).toMatch(/--oriso-name-scale:\s*1\.5/);
+  });
+
+  it("scales the capsule's type and height with it", () => {
+    const capsule = bodiesWhere(
+      (sel) => sel.trim() === ".media.oriso .nameTag",
+    ).join();
+    expect(capsule).toMatch(
+      /font-size:\s*calc\(12px \* var\(--oriso-name-scale, 1\)\)/,
+    );
+    expect(capsule).toMatch(
+      /block-size:\s*calc\(26px \* var\(--oriso-name-scale, 1\)\)/,
+    );
+  });
+});
+
+/** Every selector (one per comma, any body) that matches a predicate. */
+const selectorsWhere = (match: (selector: string) => boolean): string[] =>
+  rulesWhere(match, /[\s\S]*/).map((r) => r.selector);
+
+describe("a name beside a shared screen (B11)", () => {
+  const beside = (sel: string): boolean =>
+    sel.includes('[data-oriso-name-place="beside"]') &&
+    sel.includes('[data-oriso-speaking="true"]');
+
+  it("keeps a speaker's fitted name, so it stays in its own place", () => {
+    const shown = bodiesWhere((s) => beside(s) && s.includes(".nameShown"));
+    expect(shown.join("")).toMatch(/display:\s*inline/);
+    const full = bodiesWhere((s) => beside(s) && s.includes(".nameFull"));
+    expect(full.join("")).toMatch(/clip-path:\s*inset\(50%\)/);
+  });
+
+  it("wins over the rule that shows a speaker's full name", () => {
+    // The general rule: speaking (or hover, focus) shows `.nameFull` and
+    // hides `.nameShown`. Beside a shared screen the speaker's rule must be
+    // the more specific one, or the full name reaches into the neighbour.
+    for (const part of [".nameShown", ".nameFull"]) {
+      const general = selectorsWhere(
+        (sel) =>
+          sel.includes('[data-oriso-speaking="true"]') &&
+          sel.includes(":is(") &&
+          sel.endsWith(part),
+      );
+      const mine = selectorsWhere((sel) => beside(sel) && sel.endsWith(part));
+      expect(general.length).toBeGreaterThan(0);
+      expect(mine.length).toBeGreaterThan(0);
+      for (const g of general)
+        for (const m of mine)
+          expect(compare(specificity(m), specificity(g))).toBeGreaterThan(0);
+    }
+  });
+
+  it("still shows the full name on hover and focus", () => {
+    const selectors = selectorsWhere(beside);
+    expect(selectors.length).toBeGreaterThan(0);
+    for (const sel of selectors)
+      expect(sel).toMatch(/:not\(\s*:hover,\s*:focus-within\s*\)/);
+  });
+});
+
+/*
+ * A compact capsule (#245) keeps its muted microphone and its hand's time
+ * for screen readers only, and shows them again on hover and on focus.
+ */
+describe("a compact capsule", () => {
+  // Selectors as one line: the formatter breaks long ones.
+  const where = (match: (sel: string) => boolean): string[] =>
+    bodiesWhere((sel) => match(sel.replace(/\s+/g, " ")));
+  const hidden = where((sel) =>
+    sel.includes('[data-oriso-name-compact="true"] .orisoHand > span'),
+  ).join();
+
+  it("hides the microphone and the hand's time visually, not from screen readers", () => {
+    expect(hidden).toMatch(/clip-path:\s*inset\(50%\)/);
+    expect(hidden).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+  });
+
+  /*
+   * The rules that hide and the rules that show again, for each part a
+   * compact capsule or a shortened name keeps for screen readers: a reveal
+   * that loses on specificity, or ties and comes first, shows nothing
+   * (#248 verification).
+   */
+  const PARTS: readonly (readonly [string, string])[] = [
+    ["the full name", ".nameFull"],
+    ["the muted microphone", '.nameTag > svg[data-muted="true"]'],
+    ["the hand's time", ".orisoHand > span"],
+  ];
+
+  for (const [part, target] of PARTS)
+    it(`shows ${part} again on hover and on focus, over the rule that hides it`, () => {
+      const hide = rulesWhere(
+        (sel) => sel.endsWith(target) && !/:hover|:focus/.test(sel),
+        /clip-path:\s*inset\(50%\)/,
+      );
+      const show = rulesWhere(
+        (sel) =>
+          sel.endsWith(target) &&
+          sel.includes(":hover") &&
+          sel.includes(":focus-within"),
+        /clip-path:\s*none/,
+      );
+      expect(hide.length).toBeGreaterThan(0);
+      expect(show.length).toBeGreaterThan(0);
+      for (const h of hide)
+        for (const s of show)
+          expect({ part, wins: beats(s, h) }).toEqual({ part, wins: true });
+    });
+
+  it("gives the hand's symbol its gap back when the time shows again", () => {
+    const back = where(
+      (sel) =>
+        sel.includes('[data-oriso-name-compact="true"]') &&
+        sel.includes(":hover") &&
+        sel.trim().endsWith(".orisoHand"),
+    ).join();
+    expect(back).toMatch(/gap:\s*3px/);
+  });
+});
+
+describe("a name on the lower edge", () => {
+  it("follows the layout's shift onto the stage", () => {
+    const body = bodiesWhere(
+      (sel) =>
+        sel.trim() === '.media.oriso[data-oriso-name-place="bottom"] .nameTag',
+    ).join();
+    expect(body).toMatch(/left:\s*calc\(50% \+ var\(--oriso-name-dx, 0px\)\)/);
   });
 });

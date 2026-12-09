@@ -30,6 +30,7 @@ import { OrisoFace } from "../oriso/OrisoFace";
 import { useOrisoStage } from "../oriso/useOrisoIdentities";
 import { type OrisoIdentity } from "../oriso/identity";
 import { splitName, type TileShape } from "../oriso/shape";
+import { numberName, shortName } from "../oriso/nameFit";
 import {
   EMPHASIS_GROW_EASING,
   EMPHASIS_SETTLE_EASING,
@@ -129,6 +130,32 @@ const OWN_CIRCLE_SHAPE: TileShape = {
 
 /** The chrome's inset inside a round form (`--cpd-space-3x`). */
 const ROUND_CHROME_INSET = 12;
+
+/**
+ * How far a grown form's name moves (B15): half the growth, outward along
+ * the line from the form's centre to where the layout put the name, or up
+ * where it gave no such point. With the same timing as the form's `scale`.
+ */
+function emphasisNameShift(
+  emphasis: FormEmphasis,
+  side: number,
+  anchor: { dx: number; dy: number } | undefined,
+): Record<string, string> {
+  const grow = ((emphasis.scale - 1) * side) / 2;
+  const length = anchor === undefined ? 0 : Math.hypot(anchor.dx, anchor.dy);
+  const [ux, uy] =
+    anchor !== undefined && length > 1
+      ? [anchor.dx / length, anchor.dy / length]
+      : [0, -1];
+  return {
+    "--oriso-emphasis-shift-x": `${(ux * grow).toFixed(1)}px`,
+    "--oriso-emphasis-shift-y": `${(uy * grow).toFixed(1)}px`,
+    "--oriso-emphasis-ms": `${emphasis.durationMs}ms`,
+    "--oriso-emphasis-ease": emphasis.growing
+      ? EMPHASIS_GROW_EASING
+      : EMPHASIS_SETTLE_EASING,
+  };
+}
 
 export const MediaView: FC<Props> = ({
   ref,
@@ -302,6 +329,22 @@ export const MediaView: FC<Props> = ({
     };
   })();
 
+  /*
+   * Where the layout put the name and how much of it shows (#245). The
+   * short form is cut from this tile's own name, not from the text the
+   * layout measured, so a name that arrived after the layout ran is never
+   * shown as somebody else's.
+   */
+  const nameLabel =
+    orisoIdentity === undefined ? undefined : orisoShape?.nameLabel;
+  const nameAnchor = nameLabel?.anchor;
+  const shownName =
+    nameLabel === undefined || nameLabel.tier === "full"
+      ? undefined
+      : nameLabel.tier === "short"
+        ? shortName(displayName)
+        : numberName(displayName);
+
   const nameText = (
     <Text
       as="span"
@@ -313,6 +356,19 @@ export const MediaView: FC<Props> = ({
     >
       {orisoIdentity === undefined ? (
         displayName
+      ) : shownName !== undefined ? (
+        /*
+         * Less of the name than all of it (variant B, #245): the short name
+         * or the number is what the eye reads, and the stylesheet swaps in
+         * the full name on hover, on focus and while the person speaks. The
+         * full name stays in the page for screen readers throughout.
+         */
+        <>
+          <span className={styles.nameShown} aria-hidden="true">
+            {shownName}
+          </span>
+          <span className={styles.nameFull}>{displayName}</span>
+        </>
       ) : (
         /*
          * Cut in the middle, not at the end.
@@ -340,31 +396,30 @@ export const MediaView: FC<Props> = ({
       style={
         orisoFocusShift === undefined &&
         orisoCircle === undefined &&
-        orisoShape?.nameMax === undefined &&
+        nameAnchor === undefined &&
         orisoEmphasis === undefined
           ? style
           : {
               ...style,
               /*
-               * The name rides on the form's top edge, and a grown form's
-               * edge is higher by half the growth: the capsule follows it
-               * with the same timing, as a `translate` (B15).
+               * The name sits just outside the form, and a grown form's
+               * edge is further out by half the growth: the capsule moves
+               * with it, at the same pace, as a `translate` (B15). Outward
+               * along the layout's own line from the form's centre to the
+               * name (`nameAnchor`), or up to the top edge where there is
+               * none.
                */
               ...(orisoEmphasis === undefined
                 ? {}
-                : {
-                    "--oriso-emphasis-rise": `${(
-                      ((orisoEmphasis.scale - 1) * orisoSide) /
-                      2
-                    ).toFixed(1)}px`,
-                    "--oriso-emphasis-ms": `${orisoEmphasis.durationMs}ms`,
-                    "--oriso-emphasis-ease": orisoEmphasis.growing
-                      ? EMPHASIS_GROW_EASING
-                      : EMPHASIS_SETTLE_EASING,
-                  }),
-              ...(orisoShape?.nameMax === undefined
+                : emphasisNameShift(orisoEmphasis, orisoSide, nameAnchor)),
+              ...(nameAnchor === undefined
                 ? {}
-                : { "--oriso-name-max": `${orisoShape.nameMax}px` }),
+                : {
+                    "--oriso-name-dx": `${nameAnchor.dx}px`,
+                    "--oriso-name-dy": `${nameAnchor.dy}px`,
+                    "--oriso-name-bx": `${nameAnchor.bx}`,
+                    "--oriso-name-by": `${nameAnchor.by}`,
+                  }),
               ...(orisoFocusShift === undefined
                 ? {}
                 : { "--oriso-focus-shift": `${orisoFocusShift}px` }),
@@ -390,7 +445,9 @@ export const MediaView: FC<Props> = ({
       data-oriso-half={orisoFocusShift === undefined ? undefined : "true"}
       data-oriso-side={orisoHalfSide}
       data-oriso-circle={orisoCircle === undefined ? undefined : "true"}
-      data-oriso-name-side={orisoShape?.nameSide}
+      data-oriso-name-place={nameLabel?.place}
+      data-oriso-name-tier={nameLabel?.tier}
+      data-oriso-name-compact={nameLabel?.compact ? "true" : undefined}
       data-oriso-share={orisoShare ? "true" : undefined}
       // A running camera under the name: then the name is always a capsule,
       // whatever "Namen & Symbole" says (S5).

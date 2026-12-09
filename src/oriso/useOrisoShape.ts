@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { OrisoEmphasisStore } from "./emphasisStore";
+import { type NameLabel } from "./nameLabels";
 import { type TileShape } from "./shape";
 
 /**
@@ -60,6 +61,20 @@ export class OrisoShapeStore {
 }
 
 /** True when two shape maps say the same thing. */
+function sameLabel(a?: NameLabel, b?: NameLabel): boolean {
+  if (a === b) return true;
+  if (a === undefined || b === undefined) return false;
+  return (
+    a.place === b.place &&
+    a.tier === b.tier &&
+    a.text === b.text &&
+    a.anchor?.dx === b.anchor?.dx &&
+    a.anchor?.dy === b.anchor?.dy &&
+    a.anchor?.bx === b.anchor?.bx &&
+    a.anchor?.by === b.anchor?.by
+  );
+}
+
 export function sameShapes(
   a: ReadonlyMap<string, TileShape>,
   b: ReadonlyMap<string, TileShape>,
@@ -78,8 +93,7 @@ export function sameShapes(
       other.contentShare !== shape.contentShare ||
       other.body !== shape.body ||
       other.lifted !== shape.lifted ||
-      other.nameSide !== shape.nameSide ||
-      other.nameMax !== shape.nameMax
+      !sameLabel(other.nameLabel, shape.nameLabel)
     )
       return false;
   }

@@ -497,7 +497,7 @@ export function useShownName(
  *
  * What `useOrisoIdentity` and `useShownName` give the tile, for code that
  * needs everybody's at once: the Kreis lays all names out together
- * (`kreisNames`), and a pseudonymous account's display name is its Matrix
+ * (`nameLabels`), and a pseudonymous account's display name is its Matrix
  * id, not the published name its capsule carries. `neutral` is the
  * translated "Teilnehmende Person".
  */

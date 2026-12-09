@@ -221,7 +221,16 @@ describe("ORISO call mode", () => {
 
       it("hides the name's text only, and keeps it for screen readers", () => {
         const hidden = rules.filter(({ body }) => hides(body));
-        expect(hidden.map(({ selector }) => selector)).toEqual([
+        // One visually-hidden rule serves several things (#245); of my own
+        // circle it hides the name and nothing else.
+        expect(
+          hidden.flatMap(({ selector }) =>
+            selector
+              .split(",")
+              .map((one) => one.trim())
+              .filter((one) => one.includes('[data-oriso-own-circle="true"]')),
+          ),
+        ).toEqual([
           '.media.oriso[data-oriso-own-circle="true"] .nameTag > .name',
         ]);
         const [{ body }] = hidden;
@@ -638,6 +647,156 @@ describe("with an identity, the tile is a form", () => {
       "ruhiger Fuchs 432",
     );
     expect(screen.getByTestId("mic")).toBeTruthy();
+  });
+});
+
+/*
+ * Variant B (#245, Frank 8 Dec 2026): the layout says where the name goes
+ * and how much of it shows; the full name stays the capsule's accessible
+ * name and title, and comes back on hover, on focus and while speaking.
+ */
+describe("the name where the layout placed it", () => {
+  const ring = {
+    radius: "50%",
+    tilt: 0,
+    nameLabel: {
+      place: "ring" as const,
+      tier: "short" as const,
+      text: "Fuchs 432",
+      anchor: { dx: 54, dy: 0, bx: 0, by: 0.5 },
+    },
+  };
+
+  it("shows the short name and keeps the full one for screen readers", () => {
+    render(<MediaView {...base} orisoIdentity={FOX} orisoShape={ring} />);
+    const tag = screen.getByTestId("name_tag");
+    expect(tag).toHaveAttribute("title", "ruhiger Fuchs 432");
+    const shown = screen.getByText("Fuchs 432");
+    expect(shown).toHaveAttribute("aria-hidden", "true");
+    const full = screen.getByText("ruhiger Fuchs 432");
+    expect(full.closest("[aria-hidden]")).toBeNull();
+    expect(tag.contains(full)).toBe(true);
+  });
+
+  it("cuts its own name, not whatever the layout measured", () => {
+    render(
+      <MediaView
+        {...base}
+        displayName="Mehmet Yılmaz"
+        orisoIdentity={FOX}
+        orisoShape={{
+          ...ring,
+          nameLabel: { ...ring.nameLabel, text: "something else" },
+        }}
+      />,
+    );
+    expect(screen.getByText("Mehmet Y.")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+  });
+
+  it("shows only the full name where all of it fits", () => {
+    render(
+      <MediaView
+        {...base}
+        orisoIdentity={FOX}
+        orisoShape={{
+          ...ring,
+          nameLabel: {
+            ...ring.nameLabel,
+            tier: "full",
+            text: "ruhiger Fuchs 432",
+          },
+        }}
+      />,
+    );
+    expect(screen.getByTestId("name_tag").textContent).toBe(
+      "ruhiger Fuchs 432",
+    );
+  });
+
+  it("tells the stylesheet where the capsule hangs and how much shows", () => {
+    render(<MediaView {...base} orisoIdentity={FOX} orisoShape={ring} />);
+    const tile = screen.getByTestId("videoTile");
+    expect(tile.dataset.orisoNamePlace).toBe("ring");
+    expect(tile.dataset.orisoNameTier).toBe("short");
+    expect(tile.style.getPropertyValue("--oriso-name-dx")).toBe("54px");
+    expect(tile.style.getPropertyValue("--oriso-name-dy")).toBe("0px");
+    expect(tile.style.getPropertyValue("--oriso-name-bx")).toBe("0");
+    expect(tile.style.getPropertyValue("--oriso-name-by")).toBe("0.5");
+  });
+
+  it("marks a compact capsule, whose microphone and hand time only screen readers get", () => {
+    render(
+      <MediaView
+        {...base}
+        orisoIdentity={FOX}
+        orisoShape={{
+          ...ring,
+          nameLabel: {
+            ...ring.nameLabel,
+            tier: "number",
+            text: "432",
+            compact: true,
+          },
+        }}
+      />,
+    );
+    expect(screen.getByTestId("videoTile").dataset.orisoNameCompact).toBe(
+      "true",
+    );
+  });
+
+  it("keeps a compact capsule's hand and its time for screen readers", () => {
+    render(
+      <MediaView
+        {...base}
+        orisoIdentity={FOX}
+        raisedHandTime={new Date(Date.now() - 100_000)}
+        orisoShape={{
+          ...ring,
+          nameLabel: {
+            ...ring.nameLabel,
+            tier: "number",
+            text: "432",
+            compact: true,
+          },
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("img", { name: /Hand raised for 1:4\d/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("passes a lower-edge name's shift onto the stage to the stylesheet", () => {
+    render(
+      <MediaView
+        {...base}
+        orisoIdentity={FOX}
+        orisoShape={{
+          radius: "50%",
+          tilt: 0,
+          nameLabel: {
+            place: "bottom",
+            tier: "number",
+            text: "432",
+            anchor: { dx: -12.5, dy: 0, bx: 0.5, by: 1 },
+          },
+        }}
+      />,
+    );
+    expect(
+      screen.getByTestId("videoTile").style.getPropertyValue("--oriso-name-dx"),
+    ).toBe("-12.5px");
+  });
+
+  it("is accessible with the short name showing", async () => {
+    const { container } = render(
+      <MediaView {...base} orisoIdentity={FOX} orisoShape={ring} />,
+    );
+    expect(await axe(container)).toHaveNoViolations();
   });
 });
 
