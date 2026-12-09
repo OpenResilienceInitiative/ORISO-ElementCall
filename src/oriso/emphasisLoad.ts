@@ -19,6 +19,7 @@ import {
   shareReplay,
   startWith,
   switchMap,
+  takeWhile,
 } from "rxjs";
 
 import { type EmphasisParams } from "./speakerEmphasis";
@@ -94,7 +95,9 @@ export function nextLevel(
  * The level for this page, from its long tasks.
  *
  * `windows$` emits the number of long tasks in each finished window
- * (`strainWindows$`); tests pass their own.
+ * (`strainWindows$`); tests pass their own. Completes at `outline`: the
+ * level never steps back up, so the measuring (an observer, or the
+ * stand-in timer) stops there rather than cost the device for nothing.
  */
 export function emphasisLevel$(
   windows$: Observable<number> = strainWindows$(
@@ -106,6 +109,7 @@ export function emphasisLevel$(
     scan(nextLevel, "full" as EmphasisLevel),
     startWith("full" as EmphasisLevel),
     distinctUntilChanged(),
+    takeWhile((level) => level !== "outline", true),
   );
 }
 
@@ -115,7 +119,11 @@ let pageLevel$: Observable<EmphasisLevel> | undefined;
  * The page's level, shared by every layout that asks and kept for the
  * page's lifetime: a layout that is mounted again (a view switch, a screen
  * share starting) finds the level where the call left it instead of
- * starting full again on a device that already proved too slow.
+ * starting full again on a device that already proved too slow. Not torn
+ * down with the last layout (`refCount: false`): the measuring runs from
+ * the first group view until the page closes or the level reaches
+ * `outline`, and costs one observer callback per long task, or one timer
+ * tick every `TICK_MS` while the page is seen.
  */
 export function pageEmphasisLevel$(): Observable<EmphasisLevel> {
   pageLevel$ ??= emphasisLevel$().pipe(
@@ -171,6 +179,12 @@ export function strainWindows$(
  * every iOS browser), a timer that comes late by `LATE_TICK_MS` stands in
  * for one: it only fires late when the main thread was busy. It ticks only
  * while the page is seen.
+ *
+ * The stand-in is the coarser measure, and the same threshold
+ * (`STRAIN_LONG_TASKS`) means more strain there: it notices a block of
+ * 100 ms or more, where the observer counts every task over 50 ms, and at
+ * most one per tick, where the observer counts each. It also cannot tell
+ * the host page's work from the call's.
  */
 export function pageTasks$(visible$: Observable<boolean>): Observable<number> {
   if (

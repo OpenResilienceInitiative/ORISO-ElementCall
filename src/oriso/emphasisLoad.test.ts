@@ -70,6 +70,24 @@ describe("emphasisLevel$", () => {
     windows$.complete();
     expect(await levels).toEqual(["full", "simple", "outline"]);
   });
+
+  it("stops measuring once there is nothing left to drop", () => {
+    // The level never steps back up, so after `outline` the long-task
+    // observer, or the stand-in timer, would only cost the device.
+    const windows$ = new Subject<number>();
+    const seen: string[] = [];
+    let done = false;
+    emphasisLevel$(windows$).subscribe({
+      next: (level) => seen.push(level),
+      complete: () => (done = true),
+    });
+    windows$.next(STRAIN_LONG_TASKS);
+    expect(windows$.observed).toBe(true);
+    windows$.next(STRAIN_LONG_TASKS);
+    expect(seen).toEqual(["full", "simple", "outline"]);
+    expect(windows$.observed).toBe(false);
+    expect(done).toBe(true);
+  });
 });
 
 describe("pageVisible$", () => {

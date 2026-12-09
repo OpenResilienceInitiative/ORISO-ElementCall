@@ -67,6 +67,23 @@ const say = (id: string, from: number, to: number): SpeechEvent[] => [
 
 const ABC = ["a", "b", "c"];
 
+describe("EMPHASIS_DEFAULTS", () => {
+  it("are the product owner's values (\"Version 1\", 8 Dec 2026) and the review's floor hold", () => {
+    expect(EMPHASIS_DEFAULTS).toEqual({
+      growDelayMs: 1400,
+      growFactor: 1.46,
+      decayMs: 9500,
+      settleMs: 4200,
+      memoryDepth: 2,
+      afterglow: 0.3,
+      gapMs: 400,
+      growMs: 700,
+      releaseMs: 2600,
+      floorHoldMs: 3000,
+    });
+  });
+});
+
 describe("stepEmphasis", () => {
   it("lights only the outline for a short interjection", () => {
     const [during, after] = playAt(say("a", 0, 450), ABC, [300, 2000]);
