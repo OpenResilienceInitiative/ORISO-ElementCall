@@ -221,7 +221,16 @@ describe("ORISO call mode", () => {
 
       it("hides the name's text only, and keeps it for screen readers", () => {
         const hidden = rules.filter(({ body }) => hides(body));
-        expect(hidden.map(({ selector }) => selector)).toEqual([
+        // One visually-hidden rule serves several things (#245); of my own
+        // circle it hides the name and nothing else.
+        expect(
+          hidden.flatMap(({ selector }) =>
+            selector
+              .split(",")
+              .map((one) => one.trim())
+              .filter((one) => one.includes('[data-oriso-own-circle="true"]')),
+          ),
+        ).toEqual([
           '.media.oriso[data-oriso-own-circle="true"] .nameTag > .name',
         ]);
         const [{ body }] = hidden;
@@ -716,6 +725,27 @@ describe("the name where the layout placed it", () => {
     expect(tile.style.getPropertyValue("--oriso-name-dy")).toBe("0px");
     expect(tile.style.getPropertyValue("--oriso-name-bx")).toBe("0");
     expect(tile.style.getPropertyValue("--oriso-name-by")).toBe("0.5");
+  });
+
+  it("marks a compact capsule, whose microphone and hand time only screen readers get", () => {
+    render(
+      <MediaView
+        {...base}
+        orisoIdentity={FOX}
+        orisoShape={{
+          ...ring,
+          nameLabel: {
+            ...ring.nameLabel,
+            tier: "number",
+            text: "432",
+            compact: true,
+          },
+        }}
+      />,
+    );
+    expect(screen.getByTestId("videoTile").dataset.orisoNameCompact).toBe(
+      "true",
+    );
   });
 
   it("is accessible with the short name showing", async () => {

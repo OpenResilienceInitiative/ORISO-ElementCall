@@ -62,8 +62,11 @@ export function shortName(name: string): string {
   const trimmed = name.trim();
   const number = numberOf(trimmed);
   if (number !== undefined) {
-    const words = trimmed.replace(/\s*\d+\s*$/, "").split(/\s+/);
-    return `${words[words.length - 1]} ${number}`;
+    const words = trimmed
+      .replace(/\s*\d+\s*$/, "")
+      .split(/\s+/)
+      .filter((w) => w.length > 0);
+    return words.length === 0 ? number : `${words[words.length - 1]} ${number}`;
   }
   const words = personOf(trimmed)
     .split(/\s+/)
@@ -76,13 +79,17 @@ export function shortName(name: string): string {
   return `${words[0]} ${[...last][0]}.`;
 }
 
-/** "432", or the initials where there is no number: "SP", "FK". */
+/**
+ * "432", or the initials where there is no number: "SP", "FK"; a one-word
+ * name keeps its first three letters, so Anna and Andreas are not both "A".
+ */
 export function numberName(name: string): string {
   const number = numberOf(name);
   if (number !== undefined) return number;
   const words = personOf(name.trim())
     .split(/\s+/)
     .filter((w) => !TITLES.test(w) && w.length > 0);
+  if (words.length === 1) return [...words[0]].slice(0, 3).join("");
   const initials = words.map((w) => [...w][0].toUpperCase());
   return initials.length > 1
     ? initials[0] + initials[initials.length - 1]

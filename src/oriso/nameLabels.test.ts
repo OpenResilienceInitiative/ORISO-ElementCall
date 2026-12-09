@@ -23,8 +23,27 @@ import {
   kreisLabels,
   labelBox,
   type LabelForm,
+  type LabelStatus,
+  labelStatusWidth,
   type NameLabel,
 } from "./nameLabels";
+
+/*
+ * What else stands in the capsules (#248 review): nobody muted, everybody
+ * muted but one (a lecture), and a third with a hand up on top of that.
+ */
+const STATUSES: Readonly<
+  Record<string, (count: number) => (LabelStatus | undefined)[]>
+> = {
+  none: () => [],
+  muted: (count) =>
+    Array.from({ length: count }, (_, i) => ({ hand: false, muted: i > 0 })),
+  hands: (count) =>
+    Array.from({ length: count }, (_, i) => ({
+      hand: i % 3 === 1,
+      muted: i > 0,
+    })),
+};
 
 const NAMES = [
   "ruhiger Fuchs 432",
@@ -61,9 +80,15 @@ function boxes(
   forms: readonly LabelForm[],
   labels: readonly NameLabel[],
   scale: number,
+  status: readonly (LabelStatus | undefined)[] = [],
 ): Box[] {
   return labels.map((label, i) => {
-    const b = labelBox(forms[i], label, capsuleWidth(label.text, scale), scale);
+    const b = labelBox(
+      forms[i],
+      label,
+      capsuleWidth(label.text, scale, labelStatusWidth(label, status[i])),
+      scale,
+    );
     return { l: b.x, r: b.x + b.width, t: b.y, b: b.y + b.height };
   });
 }
@@ -146,19 +171,52 @@ describe("the Kreis: names outside the ring, beside their form", () => {
     [PHONE, 1.5, 16],
   ];
 
-  it("keeps every capsule clear of every other, as far as the ring has room", () => {
-    for (const [stage, scale, most] of KREIS_FITS)
-      for (const count of [3, 6, 9, 12, 14, 16, 18, 20, 24, 28, 32, 40]) {
-        if (count > most) continue;
-        const forms = kreisForms(count, stage);
-        const labels = kreisLabels(forms, names(count), stage.width, scale);
-        expect({
-          stage: stage.width,
-          scale,
-          count,
-          overlaps: overlaps(boxes(forms, labels, scale)),
-        }).toEqual({ stage: stage.width, scale, count, overlaps: 0 });
-      }
+  it("keeps every capsule clear of every other, as far as the ring has room, with microphones off and hands up", () => {
+    for (const [kind, statusFor] of Object.entries(STATUSES))
+      for (const [stage, scale, most] of KREIS_FITS)
+        for (const count of [3, 6, 9, 12, 14, 16, 18, 20, 24, 28, 32, 40]) {
+          if (count > most) continue;
+          const forms = kreisForms(count, stage);
+          const status = statusFor(count);
+          const labels = kreisLabels(
+            forms,
+            names(count),
+            stage.width,
+            scale,
+            status,
+            stage.height,
+          );
+          expect({
+            kind,
+            stage: stage.width,
+            scale,
+            count,
+            overlaps: overlaps(boxes(forms, labels, scale, status)),
+          }).toEqual({ kind, stage: stage.width, scale, count, overlaps: 0 });
+        }
+  });
+
+  it("keeps every name on the stage, top and bottom too", () => {
+    for (const stage of [LAPTOP, PHONE])
+      for (const scale of [1, 1.25, 1.5])
+        for (const count of [3, 12, 18, 24, 28]) {
+          const forms = kreisForms(count, stage);
+          const labels = kreisLabels(
+            forms,
+            names(count),
+            stage.width,
+            scale,
+            [],
+            stage.height,
+          );
+          for (const b of boxes(forms, labels, scale))
+            expect({
+              stage: stage.width,
+              scale,
+              count,
+              inside: b.t >= 0 && b.b <= stage.height,
+            }).toEqual({ stage: stage.width, scale, count, inside: true });
+        }
   });
 
   it("never runs a name past the stage's edge", () => {
@@ -182,7 +240,7 @@ describe("the Kreis: names outside the ring, beside their form", () => {
     }));
     const labels = kreisLabels(forms, names(18), LAPTOP.width, 1, status);
     const caps = labels.map((l, i) => {
-      const extra = (status[i].hand ? 61 : 0) + (status[i].muted ? 21 : 0);
+      const extra = labelStatusWidth(l, status[i]);
       const b = labelBox(forms[i], l, capsuleWidth(l.text, 1, extra), 1);
       return { l: b.x, r: b.x + b.width, t: b.y, b: b.y + b.height };
     });
@@ -226,20 +284,35 @@ describe("the Hain: names on the lower edge of the form", () => {
     [PHONE, 1.25, 18],
     [PHONE, 1.5, 12],
   ];
+  // A raised hand keeps its symbol even in a compact capsule: with every
+  // third hand up, the grove's rows hold fewer names.
+  const GROVE_FITS_HANDS: typeof GROVE_FITS = [
+    [LAPTOP, 1, 40],
+    [LAPTOP, 1.25, 32],
+    [LAPTOP, 1.5, 18],
+    [PHONE, 1, 14],
+    [PHONE, 1.25, 12],
+    [PHONE, 1.5, 12],
+  ];
 
-  it("keeps every capsule clear of every other, as far as the grove has room", () => {
-    for (const [stage, scale, most] of GROVE_FITS)
-      for (const count of [3, 6, 12, 18, 24, 28, 40]) {
-        if (count > most) continue;
-        const forms = grove(count, stage);
-        const labels = groveLabels(forms, names(count), scale);
-        expect({
-          stage: stage.width,
-          scale,
-          count,
-          overlaps: overlaps(boxes(forms, labels, scale)),
-        }).toEqual({ stage: stage.width, scale, count, overlaps: 0 });
-      }
+  it("keeps every capsule clear of every other, as far as the grove has room, with microphones off and hands up", () => {
+    for (const [kind, statusFor] of Object.entries(STATUSES))
+      for (const [stage, scale, most] of kind === "hands"
+        ? GROVE_FITS_HANDS
+        : GROVE_FITS)
+        for (const count of [3, 6, 9, 12, 14, 16, 18, 20, 24, 28, 32, 40]) {
+          if (count > most) continue;
+          const forms = grove(count, stage);
+          const status = statusFor(count);
+          const labels = groveLabels(forms, names(count), scale, status);
+          expect({
+            kind,
+            stage: stage.width,
+            scale,
+            count,
+            overlaps: overlaps(boxes(forms, labels, scale, status)),
+          }).toEqual({ kind, stage: stage.width, scale, count, overlaps: 0 });
+        }
   });
 
   it("shows the full name where the form is wide enough", () => {
