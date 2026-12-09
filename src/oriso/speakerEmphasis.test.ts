@@ -13,6 +13,7 @@ import {
   type EmphasisParams,
   type EmphasisState,
   INITIAL_EMPHASIS,
+  resumeEmphasis,
   stepEmphasis,
 } from "./speakerEmphasis";
 import {
@@ -252,6 +253,42 @@ describe("stepEmphasis, holding before settling", () => {
     // With a hold, nothing ever runs for the whole decay.
     expect(busy(HOLD)).toBe(0);
     expect(busy({ ...HOLD, settleMs: HOLD.decayMs })).toBeGreaterThan(0);
+  });
+});
+
+describe("resumeEmphasis", () => {
+  const HOLD: EmphasisParams = { ...P, decayMs: 6000, settleMs: 1000 };
+
+  it("ends every run and the floor at the pause, and lets due shrinks settle", () => {
+    const all = (on: boolean): Map<string, boolean> =>
+      new Map([
+        ["a", on],
+        ["b", false],
+      ]);
+    let state = stepEmphasis(
+      INITIAL_EMPHASIS,
+      0,
+      all(true),
+      new Set(),
+      HOLD,
+    ).state;
+    state = stepEmphasis(state, 3000, all(true), new Set(), HOLD).state;
+    expect(state.holding).toEqual(["a"]);
+    // Hidden at 3 s, shown again at 63 s with "a" silent.
+    const resumed = resumeEmphasis(state, 3000);
+    expect(resumed.holding).toEqual([]);
+    expect(resumed.memory).toEqual(["a"]);
+    const { frame } = stepEmphasis(
+      resumed,
+      63_000,
+      all(false),
+      new Set(),
+      HOLD,
+    );
+    expect(frame.people.get("a")).toMatchObject({
+      lit: false,
+      level: HOLD.afterglow,
+    });
   });
 });
 

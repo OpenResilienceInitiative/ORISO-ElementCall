@@ -20,6 +20,7 @@ import {
   type EmphasisParams,
   type EmphasisState,
   INITIAL_EMPHASIS,
+  resumeEmphasis,
   stepEmphasis,
 } from "./speakerEmphasis";
 import { type FormEmphasis } from "./emphasisStore";
@@ -45,6 +46,8 @@ export function useOrisoEmphasis(mediaId: string): FormEmphasis | undefined {
 /** Where the emphasis keeps its memory between two subscriptions. */
 export interface EmphasisMemory {
   state: EmphasisState;
+  /** When the last subscription ended, if it did. */
+  pausedAt?: number;
 }
 
 /**
@@ -76,6 +79,18 @@ export function speakerEmphasis$(
     let speaking: ReadonlyMap<string, boolean> = new Map();
     let pinned: ReadonlySet<string> = new Set();
     let timer: Subscription | undefined;
+    /*
+     * Picking up after a pause longer than a breath (a hidden page): what
+     * was going on then is over. A resubscription in the same moment (new
+     * tiles, a new level) keeps everything: dropping the floor there was
+     * the re-bin bug.
+     */
+    if (
+      memory.pausedAt !== undefined &&
+      scheduler.now() - memory.pausedAt > params.gapMs
+    )
+      memory.state = resumeEmphasis(memory.state, memory.pausedAt);
+    memory.pausedAt = undefined;
     const run = (): void => {
       const now = scheduler.now();
       const step = stepEmphasis(memory.state, now, speaking, pinned, params);
@@ -98,6 +113,7 @@ export function speakerEmphasis$(
     return (): void => {
       input.unsubscribe();
       timer?.unsubscribe();
+      memory.pausedAt = scheduler.now();
     };
   });
 }

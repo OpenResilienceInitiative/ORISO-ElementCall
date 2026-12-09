@@ -280,3 +280,28 @@ export function stepEmphasis(
     nextAt,
   };
 }
+
+/**
+ * The state to carry on from after nobody was listening since `pausedAt`.
+ *
+ * While the page was hidden nothing was heard, so nothing that was going
+ * on can still be going on: every run of speech ended when listening
+ * stopped, nobody holds the floor, and a shrink that was due counts its
+ * hold from then. Without this, the first step after showing again took
+ * the whole hidden minute for the tail of a sentence (#231 review).
+ */
+export function resumeEmphasis(
+  state: EmphasisState,
+  pausedAt: number,
+): EmphasisState {
+  const people = new Map<string, Person>();
+  for (const [id, person] of state.people)
+    people.set(id, {
+      ...person,
+      speaking: false,
+      runStart: null,
+      silentSince: null,
+      shrinkSince: person.level > 0 ? (person.shrinkSince ?? pausedAt) : null,
+    });
+  return { people, memory: state.memory, holding: [] };
+}

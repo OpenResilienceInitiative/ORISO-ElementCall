@@ -122,6 +122,8 @@ interface Stage {
   areas: () => Map<string, number>;
   /** Moments at which any slot moved or changed size: re-arrangements. */
   layouts: () => number;
+  /** The slots' ids in page order: reading and tab order. */
+  order: () => string[];
   /**
    * Hands the layout a new `grid` array with the same tiles in it, as
    * upstream does whenever its own speaker sorting re-bins somebody.
@@ -172,7 +174,7 @@ function stage(
     geometry.set(id, g);
     if (style?.inlineSize !== undefined)
       areas.set(id, style.inlineSize * (style.blockSize ?? 0));
-    return null;
+    return <div data-slot={id} />;
   };
   const layout = makeOrisoGroveLayout({
     minBounds$: new BehaviorSubject({ width: 1200, height: 760 }),
@@ -204,7 +206,7 @@ function stage(
       </OrisoPinsContext>
     </OrisoShapesContext>
   );
-  const { rerender } = render(view$(tiles));
+  const { rerender, container } = render(view$(tiles));
   counts.renders = 0;
   counts.plans = 0;
   counts.packs = 0;
@@ -215,6 +217,10 @@ function stage(
     slotChanges: () => changes,
     areas: () => areas,
     layouts: () => moments.size,
+    order: (): string[] =>
+      [...container.querySelectorAll("[data-slot]")].map(
+        (el) => el.getAttribute("data-slot")!,
+      ),
     rebin: (): void => rerender(view$([...tiles])),
   };
 }
@@ -332,14 +338,40 @@ describe("under load (emphasisLoad)", () => {
     });
   };
 
-  it("does nothing while the page is hidden", () => {
+  it("does nothing while the page is hidden, and works again once shown", () => {
     const s = stage("kreis", 4);
+    // Visible: somebody speaking grows (dev has no emphasis at all).
+    speak(s, "p2", 3000);
+    expect(s.store.get("p2")?.scale).toBe(EMPHASIS_DEFAULTS.growFactor);
     act(() => load.visible$.next(false));
     const before = s.store.get("p1");
     speak(s, "p1", 3000);
-    // Not a single new frame: the entry is the one from before hiding.
+    // Not a single new frame while hidden.
     expect(s.store.get("p1")).toBe(before);
-    expect(before?.scale ?? 1).toBe(1);
+    act(() => load.visible$.next(true));
+    act(() => {
+      vi.advanceTimersByTime(EMPHASIS_DEFAULTS.growDelayMs + 100);
+    });
+    expect(s.store.get("p1")?.scale).toBe(EMPHASIS_DEFAULTS.growFactor);
+  });
+
+  it("shows the settled stage at once when the page shows again", () => {
+    const s = stage("kreis", 4);
+    speak(s, "p1", 3000);
+    act(() => load.visible$.next(false));
+    act(() => {
+      s.speaking.get("p1")!.next(false);
+    });
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    act(() => load.visible$.next(true));
+    // A minute later p1 is a remembered speaker at the afterglow, drawn at
+    // once — not a speaker still holding the floor for another nine seconds.
+    const afterglow =
+      1 + (EMPHASIS_DEFAULTS.growFactor - 1) * EMPHASIS_DEFAULTS.afterglow;
+    expect(s.store.get("p1")).toMatchObject({ durationMs: 0 });
+    expect(s.store.get("p1")!.scale).toBeCloseTo(afterglow, 3);
   });
 
   it("jumps to where the conversation is when the page shows again", () => {
@@ -403,7 +435,8 @@ describe("the Felder around the conversation group", () => {
   const biggest = (s: Stage): string =>
     [...s.areas()].sort((a, b) => b[1] - a[1])[0][0];
 
-  it("starts as an even split", () => {
+  // Guard: dev starts even too; this keeps it so.
+  it("guard: starts as an even split", () => {
     const s = stage("felder", 6);
     const areas = [...s.areas().values()];
     expect(Math.max(...areas) / Math.min(...areas)).toBeLessThan(1.3);
@@ -427,7 +460,8 @@ describe("the Felder around the conversation group", () => {
     expect(s.slotChanges()).toBe(0);
   });
 
-  it("keeps a pinned person in the speaking wall", () => {
+  // Guard: dev gives the pinned the big field too; this keeps it so.
+  it("guard: keeps a pinned person in the speaking wall", () => {
     const s = stage("felder", 6, { pinned: ["p4"] });
     expect(biggest(s)).toBe("p4");
   });
@@ -447,4 +481,37 @@ describe("the Felder around the conversation group", () => {
     // minute with this script.
     expect(s.layouts() / MINUTES).toBeLessThan(15);
   });
+});
+
+describe("review of #231 (5c5729b)", () => {
+  const speak = (s: Stage, id: string, ms: number): void => {
+    act(() => {
+      s.speaking.get(id)!.next(true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  };
+
+  it("moves whoever has the floor to the top of the scrolling Felder (nine or more)", () => {
+    const s = stage("felder", 9);
+    expect(s.order()[0]).toBe("p0");
+    speak(s, "p3", 2000);
+    expect(s.order()[0]).toBe("p3");
+  });
+
+  it("keeps the Felder's page order when the speaking wall changes", () => {
+    const s = stage("felder", 6);
+    speak(s, "p4", 3000);
+    expect(s.order()).toEqual(["p0", "p1", "p2", "p3", "p4", "p5"]);
+  });
+
+  for (const view of ["hain", "felder"] as const)
+    it(`neither re-arranges nor grows the ${view} while a screen is shared`, () => {
+      const s = stage(view, 6, { sharing: true });
+      speak(s, "p1", 3000);
+      expect(counts.packs).toBe(0);
+      expect(s.slotChanges()).toBe(0);
+      expect(s.store.get("p1")?.scale ?? 1).toBe(1);
+    });
 });
