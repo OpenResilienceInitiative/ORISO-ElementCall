@@ -60,9 +60,15 @@ export function createLayoutModeSwitch(
         // We want screen shares to be big and readable, and we want flipping
         // your phone into landscape to be a quick way of maximising the
         // spotlight tile.
-        (hasRemoteScreenShares && !screenShareInGrid) || windowMode === "flat"
-          ? "spotlight"
-          : "grid",
+        //
+        // ORISO (B11): a group's own stage draws a remote share itself, also
+        // on a flat window (a phone on its side, which full screen locks it
+        // to), so while one runs neither rule applies.
+        hasRemoteScreenShares && screenShareInGrid
+          ? "grid"
+          : hasRemoteScreenShares || windowMode === "flat"
+            ? "spotlight"
+            : "grid",
     ),
   );
 
