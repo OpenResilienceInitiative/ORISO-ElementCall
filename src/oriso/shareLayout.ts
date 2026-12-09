@@ -104,7 +104,7 @@ export const SHARE_LIST_ROW = { height: 32, picture: 44, width: 176 };
 /** Distance to the stage's edge, and between screen and people, px. */
 const MARGIN = 8;
 const GAP = 8;
-/** Below this stage aspect the Felder and Kacheln may go below the screen. */
+/** Below this stage aspect (a tablet) the people may also go below the screen. */
 const TABLET_ASPECT = 1.6;
 /** A phone's place: picture and name, and the step between rows. */
 const PHONE_FORM = 44;
@@ -501,7 +501,9 @@ export function sharePlan(
     count,
     most,
   );
-  if (chosen === null) return emptyPlan({ x: 0, y: oy, width, height });
+  // No layout keeps the screen big enough (no such stage is known today):
+  // the phone's plan, which always places somebody and counts the rest.
+  if (chosen === null) return phonePlan(count, stage, oy, aspect);
   return {
     screen: chosen.screen,
     ...withMore(chosen.places, count),

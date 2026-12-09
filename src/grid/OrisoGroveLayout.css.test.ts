@@ -148,31 +148,15 @@ describe("the fixed screen-share slot", () => {
   });
 });
 
-describe("the scrolling sheet, while a screen is shared", () => {
+describe("the scrolling sheet", () => {
   /*
-   * This branch has no rectangle to take the band out of — it is a flex wrap
-   * that scrolls — so the room is added as padding on the edge the box is
-   * pinned to. The halo's own room has to survive underneath it: these are
-   * the same four sides the shorthand sets, and a longhand that replaced
-   * rather than added would clip a speaking form in the first or last row.
+   * B11: a shared screen is drawn on the group's stage beside the people
+   * (`sharePlan`), and the sheet never scrolls while one is shared, so it
+   * keeps no band for it: the halo's room on every side is all it pads.
    */
-  it("adds the band to the halo's room rather than replacing it", () => {
+  it("pads only the halo's room, on every side", () => {
     const body = bodyOf(".sheet");
-    for (const edge of ["start", "end"]) {
-      // Up to the semicolon: `[^)]*` inside the `calc()` stopped at the
-      // first `)`, which belongs to the `var()` this is looking for.
-      const rule = new RegExp(`padding-block-${edge}:([^;]*);`).exec(body)?.[1];
-      expect(rule).toBeDefined();
-      expect(rule).toContain("calc(");
-      expect(rule).toContain("var(--oriso-halo-room)");
-      expect(rule).toContain(`var(--oriso-spotlight-room-${edge}, 0px)`);
-    }
-  });
-
-  it("reserves nothing when the layout sets no band", () => {
-    // The fallback in the `var()` is what keeps a call with no shared screen
-    // on the whole stage; without it the sheet would lose the padding
-    // entirely and the halo room with it.
-    expect(bodyOf(".sheet")).toContain("--oriso-spotlight-room-start, 0px");
+    expect(body).toContain("padding: var(--oriso-halo-room);");
+    expect(body).not.toContain("--oriso-spotlight-room");
   });
 });

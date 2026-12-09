@@ -23,6 +23,8 @@ import { BehaviorSubject } from "rxjs";
 import { describe, expect, it, vi } from "vitest";
 import { type ReactNode } from "react";
 
+import { sharePlan } from "../oriso/shareLayout";
+
 vi.mock("./Grid", () => ({
   // The grid's own bookkeeping, which needs a Grid around it. Neither does
   // anything this test can observe.
@@ -136,9 +138,11 @@ describe.each(["kreis", "hain", "felder", "kacheln"] as const)(
         const rects = placedRects(people, view, true, "start");
         const screen = rects.find((_, i) => i === 0)!;
         // Everybody up to a dozen; with forty on this small stage the
-        // quietest are counted in "+N" rather than squeezing the screen.
-        if (people <= 12) expect(rects).toHaveLength(people + 1);
-        else expect(rects.length).toBeGreaterThan(12);
+        // quietest are counted in "+N" rather than squeezing the screen,
+        // and the drawn people plus that count are everybody.
+        const more = sharePlan(people, STAGE, view).more?.count ?? 0;
+        if (people <= 12) expect(more).toBe(0);
+        expect(rects.length - 1 + more).toBe(people);
         // At least three quarters of the stage's width, where the corner
         // view gave it well under two thirds; forty people take more, and
         // still leave the screen well over half.

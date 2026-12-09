@@ -247,3 +247,27 @@ describe("the name size", () => {
     );
   });
 });
+
+describe("a name beside a shared screen (B11)", () => {
+  const beside = (sel: string): boolean =>
+    sel.includes('[data-oriso-name-place="beside"]') &&
+    sel.includes('[data-oriso-speaking="true"]');
+
+  it("keeps a speaker's fitted name, so it stays in its own place", () => {
+    const shown = bodiesWhere((s) => beside(s) && s.includes(".nameShown"));
+    expect(shown.join("")).toMatch(/display:\s*inline/);
+    const full = bodiesWhere((s) => beside(s) && s.includes(".nameFull"));
+    expect(full.join("")).toMatch(/clip-path:\s*inset\(50%\)/);
+  });
+
+  it("still shows the full name on hover and focus", () => {
+    const selectors: string[] = [];
+    const pattern = /([^{}]+)\{[^{}]*\}/g;
+    let rule: RegExpExecArray | null;
+    while ((rule = pattern.exec(css)) !== null)
+      if (beside(rule[1])) selectors.push(rule[1]);
+    expect(selectors.length).toBeGreaterThan(0);
+    for (const sel of selectors)
+      expect(sel).toMatch(/:not\(\s*:hover,\s*:focus-within\s*\)/);
+  });
+});

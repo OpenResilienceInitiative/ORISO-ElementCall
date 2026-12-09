@@ -48,10 +48,7 @@ import { KreisCentre } from "../oriso/KreisCentre";
 import { FIELD_RADIUS, type TileShape } from "../oriso/shape";
 import { type ShareName, sharePlan } from "../oriso/shareLayout";
 import { EMPTY_SHARE_ORDER, nextShareOrder } from "../oriso/shareOrder";
-import {
-  type SpotlightSide,
-  stageBesideSpotlight,
-} from "../oriso/spotlightRoom";
+import { stageBesideSpotlight } from "../oriso/spotlightRoom";
 
 /** A speaker's share of the grove, relative to a quiet participant's 1. */
 export const SPEAKING_WEIGHT = 1.6;
@@ -218,30 +215,13 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
     const { pinned } = useOrisoPins();
 
     /*
-     * The shared screen gets its band, and the people get the rest.
-     *
-     * It is drawn in the fixed layer above this one, pinned to a corner, so
-     * packing the forms across the whole stage put somebody underneath it —
-     * which is what the 22 October live test photographed. Only the BLOCK
-     * half of the alignment is read: the band spans the full width, so
-     * dragging the box from one corner to the other along the same edge
-     * leaves the arrangement alone. See `spotlightRoom.ts`.
+     * B11: a shared screen is drawn on the stage itself, from the same plan
+     * as the people (`sharePlan`), so no band is kept for it any more.
      */
-    const spotlightBlock = useObservableEagerState(
-      useInitial(() =>
-        spotlightAlignment$.pipe(
-          map((alignment) => alignment.block),
-          distinctUntilChanged(),
-        ),
-      ),
-    );
-    // B11: a shared screen is on the stage itself, so no band is kept for it.
     const sharing = shareOnStage(model.spotlight);
-    const side: SpotlightSide =
-      model.spotlight === undefined || sharing ? null : spotlightBlock;
     const stage = useMemo(
-      () => stageBesideSpotlight(width, height, side),
-      [width, height, side],
+      () => stageBesideSpotlight(width, height, null),
+      [width, height],
     );
 
     /*
@@ -711,20 +691,6 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
               "--oriso-field-gutter": `${FIELD_GUTTER}px`,
               // The sheet pads rather than insets; see the stylesheet.
               "--oriso-halo-room": `${Math.round(haloRoomFor(width, height))}px`,
-              /*
-               * And the shared screen's band is padding here too.
-               *
-               * This branch has no rectangle to take the band out of — the
-               * sheet is a flex wrap that scrolls — so the room is added to
-               * the edge the box is pinned to. The halo's own padding stays
-               * on all four sides underneath it; see the stylesheet.
-               */
-              "--oriso-spotlight-room-start": `${
-                side === "start" ? height - stage.height : 0
-              }px`,
-              "--oriso-spotlight-room-end": `${
-                side === "end" ? height - stage.height : 0
-              }px`,
             } as never
           }
         >
