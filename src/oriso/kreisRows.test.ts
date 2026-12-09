@@ -206,3 +206,96 @@ describe("ring or rows", () => {
       }
   });
 });
+
+/*
+ * B15's calm speaker emphasis (#231): the plan keeps every seat at its
+ * listening size and says how far a seat may grow (`grow`), so that the
+ * speaker changes no layout, only a CSS scale.
+ */
+describe("room for somebody speaking to grow", () => {
+  const EMPHASIS = 1.3;
+  /** The neighbour a moment after it spoke: 30 % of the growth left. */
+  const AFTERGLOW = 0.3;
+  const STAGES = [LAPTOP, PHONE, { width: 1440, height: 860 }];
+
+  it("keeps a reserved plan the same whoever speaks", () => {
+    for (const stage of STAGES)
+      for (const count of COUNTS) {
+        const quiet = kreisSeats(count, stage, new Set(), {
+          emphasis: EMPHASIS,
+          reserve: true,
+        });
+        const speaking = kreisSeats(count, stage, new Set([0, 5]), {
+          emphasis: EMPHASIS,
+          reserve: true,
+        });
+        expect({ count, speaking }).toEqual({ count, speaking: quiet });
+        const rows = kreisRows(count, stage, new Set([1]), {
+          emphasis: EMPHASIS,
+          reserve: true,
+        });
+        expect(rows.seats).toEqual(
+          kreisRows(count, stage, new Set(), {
+            emphasis: EMPHASIS,
+            reserve: true,
+          }).seats,
+        );
+      }
+  });
+
+  it("lets a form grow only as far as it touches no neighbour and stays on the stage", () => {
+    for (const stage of STAGES)
+      for (const count of COUNTS) {
+        const plan = kreisSeats(count, stage, new Set(), {
+          emphasis: EMPHASIS,
+          reserve: true,
+        });
+        const { grow, seats } = plan;
+        expect(grow).toBeGreaterThanOrEqual(1);
+        expect(grow).toBeLessThanOrEqual(EMPHASIS);
+        const after = 1 + AFTERGLOW * (grow - 1);
+        let problems = 0;
+        seats.forEach((s, i) => {
+          const a = mid(s);
+          const r = (s.size * grow) / 2;
+          if (
+            a.x - r < -0.5 ||
+            a.x + r > stage.width + 0.5 ||
+            a.y - r < -0.5 ||
+            a.y + r > stage.height + 0.5
+          )
+            problems++;
+          seats.forEach((t, j) => {
+            if (j === i) return;
+            const b = mid(t);
+            if (
+              Math.hypot(a.x - b.x, a.y - b.y) <
+              r + (t.size * after) / 2 - 0.5
+            )
+              problems++;
+          });
+        });
+        expect({ stage: stage.width, count, grow, problems }).toEqual({
+          stage: stage.width,
+          count,
+          grow,
+          problems: 0,
+        });
+      }
+  });
+
+  it("uses the room the rows keep: a large group's speaker still grows", () => {
+    const plan = kreisSeats(40, LAPTOP, new Set(), {
+      emphasis: EMPHASIS,
+      reserve: true,
+    });
+    expect(plan.rows).toBeGreaterThan(1);
+    expect(plan.grow).toBeGreaterThan(1.15);
+  });
+
+  it("never grows more than asked", () => {
+    expect(
+      kreisSeats(12, LAPTOP, new Set(), { emphasis: 1.1, reserve: true }).grow,
+    ).toBeLessThanOrEqual(1.1);
+  });
+});

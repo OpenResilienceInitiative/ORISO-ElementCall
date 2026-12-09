@@ -64,6 +64,82 @@ interface Arc {
 export interface KreisRows extends KreisPlan {
   /** How many rows the seats stand in. */
   rows: number;
+  /**
+   * How far a listening form may grow while it speaks (B15, #231): at most
+   * the emphasis asked for, and only as far as it touches no neighbour that
+   * is still `AFTERGLOW` of its own growth larger, and stays on the stage.
+   * 1 where no gap is left.
+   */
+  grow: number;
+}
+
+/** How the speaker is shown (B15, #231). */
+export interface KreisEmphasis {
+  /** How much bigger a speaking or pinned form gets; `KREIS_EMPHASIS` if not given. */
+  emphasis?: number;
+  /**
+   * Every seat at its listening size, whoever speaks: the plan does not
+   * change with the speaker, who grows by a CSS scale up to `grow`.
+   */
+  reserve?: boolean;
+}
+
+/** The share of its growth a form keeps a moment after it spoke (B15, #231). */
+const AFTERGLOW = 0.3;
+
+type Stage = { width: number; height: number; offsetY?: number };
+
+/**
+ * The largest factor every one of `seats` may grow by, from where it
+ * stands: clear of each other seat grown by `AFTERGLOW` of that, and on the
+ * stage. Forms are round, so the test is between their middles.
+ */
+function growLimit(seats: readonly KreisSpot[], stage: Stage): number {
+  const top = stage.offsetY ?? 0;
+  let limit = Infinity;
+  for (const a of seats) {
+    const ax = a.x + a.size / 2;
+    const ay = a.y + a.size / 2;
+    const edge = Math.min(
+      ax,
+      stage.width - ax,
+      ay - top,
+      top + stage.height - ay,
+    );
+    limit = Math.min(limit, (2 * edge) / a.size);
+    for (const b of seats) {
+      if (b === a) continue;
+      const d = Math.hypot(b.x + b.size / 2 - ax, b.y + b.size / 2 - ay);
+      // a.size·g/2 + b.size·(1 + AFTERGLOW·(g − 1))/2 ≤ d, solved for g.
+      limit = Math.min(
+        limit,
+        (d - (b.size * (1 - AFTERGLOW)) / 2) /
+          (a.size / 2 + (b.size * AFTERGLOW) / 2),
+      );
+    }
+  }
+  return limit;
+}
+
+/** `limit` as the plan's `grow`: within 1 and the emphasis, a little under. */
+function growFrom(limit: number, emphasis: number): number {
+  return Math.max(1, Math.floor(Math.min(limit, emphasis) * 1000) / 1000);
+}
+
+/** The single ring as a `KreisRows`, with how far its forms may grow. */
+function ringOf(
+  count: number,
+  stage: Stage,
+  grown: ReadonlySet<number>,
+  emphasis: number,
+): KreisRows {
+  const ring = kreisPlan(count, stage, grown);
+  const listening = grown.size === 0 ? ring : kreisPlan(count, stage);
+  return {
+    ...ring,
+    rows: 1,
+    grow: growFrom(growLimit(listening.seats, stage), emphasis),
+  };
 }
 
 interface Layout {
@@ -73,11 +149,13 @@ interface Layout {
 
 export function kreisRows(
   count: number,
-  stage: { width: number; height: number; offsetY?: number },
+  stage: Stage,
   emphasised: ReadonlySet<number> = new Set(),
+  { emphasis = KREIS_EMPHASIS, reserve = false }: KreisEmphasis = {},
 ): KreisRows {
+  const grown = reserve ? new Set<number>() : emphasised;
   // Three or fewer are no rows; the ring's own small-group rules hold.
-  if (count <= 3) return { ...kreisPlan(count, stage, emphasised), rows: 1 };
+  if (count <= 3) return ringOf(count, stage, grown, emphasis);
   /*
    * Where everybody sits depends on how many there are and on the stage,
    * not on who speaks: worked out once and kept (it takes a few
@@ -85,16 +163,16 @@ export function kreisRows(
    */
   const key = `${count}:${stage.width}x${stage.height}+${stage.offsetY ?? 0}`;
   if (cache?.key !== key) cache = { key, plan: arrange(count, stage) };
-  const { centre, indicator, rows, places, size } = cache.plan;
-  if (places === null)
-    return { ...kreisPlan(count, stage, emphasised), rows: 1 };
-  const big = Math.min(size * KREIS_EMPHASIS, size * (1 + SPACE));
+  const { centre, indicator, rows, places, size, limit } = cache.plan;
+  if (places === null) return ringOf(count, stage, grown, emphasis);
+  const big = Math.min(size * emphasis, size * (1 + SPACE));
   return {
     centre,
     indicator,
     rows,
+    grow: growFrom(limit, emphasis),
     seats: places.map((p, i): KreisSpot => {
-      const s = emphasised.has(i) ? big : size;
+      const s = grown.has(i) ? big : size;
       return { x: p.x - s / 2, y: p.y - s / 2, size: s };
     }),
   };
@@ -107,14 +185,13 @@ interface Arrangement {
   size: number;
   /** The seats' middles in seat order; null where rows do not work. */
   places: Seat[] | null;
+  /** How far the listening forms may grow (`growLimit`). */
+  limit: number;
 }
 
 let cache: { key: string; plan: Arrangement } | null = null;
 
-function arrange(
-  count: number,
-  stage: { width: number; height: number; offsetY?: number },
-): Arrangement {
+function arrange(count: number, stage: Stage): Arrangement {
   const ring = kreisPlan(count, stage);
   const { centre, indicator } = ring;
   const offsetY = stage.offsetY ?? 0;
@@ -164,6 +241,7 @@ function arrange(
     rows: 1,
     size: 0,
     places: null,
+    limit: 1,
   };
   if (largest < SMALLEST) return none;
   // The biggest forms that seat everybody: halved down to the pixel, then
@@ -210,6 +288,14 @@ function arrange(
     rows: best.rows.length,
     size: best.size,
     places: seats,
+    limit: growLimit(
+      seats.map((p) => ({
+        x: p.x - best.size / 2,
+        y: p.y - best.size / 2,
+        size: best.size,
+      })),
+      stage,
+    ),
   };
 }
 
@@ -416,15 +502,20 @@ const ROWS_WORTH = 1.15;
  */
 export function kreisSeats(
   count: number,
-  stage: { width: number; height: number; offsetY?: number },
+  stage: Stage,
   emphasised: ReadonlySet<number> = new Set(),
+  how: KreisEmphasis = {},
 ): KreisRows {
-  const ring = kreisPlan(count, stage, emphasised);
-  if (count <= 3) return { ...ring, rows: 1 };
-  const rows = kreisRows(count, stage, emphasised);
+  const emphasis = how.emphasis ?? KREIS_EMPHASIS;
+  const ring = ringOf(
+    count,
+    stage,
+    how.reserve ? new Set() : emphasised,
+    emphasis,
+  );
+  if (count <= 3) return ring;
+  const rows = kreisRows(count, stage, emphasised, how);
   const base = (plan: KreisPlan): number =>
     Math.min(...plan.seats.map((s) => s.size));
-  return rows.rows > 1 && base(rows) >= base(ring) * ROWS_WORTH
-    ? rows
-    : { ...ring, rows: 1 };
+  return rows.rows > 1 && base(rows) >= base(ring) * ROWS_WORTH ? rows : ring;
 }
