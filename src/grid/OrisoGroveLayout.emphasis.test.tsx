@@ -87,7 +87,8 @@ vi.mock("../oriso/emphasisLoad", async (original) => {
 });
 
 const { makeOrisoGroveLayout } = await import("./OrisoGroveLayout");
-const { OrisoViewContext } = await import("../oriso/useOrisoView");
+const { OrisoPinsContext, OrisoViewContext } =
+  await import("../oriso/useOrisoView");
 const { OrisoShapeStore, OrisoShapesContext } =
   await import("../oriso/useOrisoShape");
 const { conversationScript, scriptIds } =
@@ -117,6 +118,10 @@ interface Stage {
   speaking: Map<string, BehaviorSubject<boolean>>;
   store: InstanceType<typeof OrisoShapeStore>["emphasis"];
   slotChanges: () => number;
+  /** Each slot's area as last laid out, by tile id. */
+  areas: () => Map<string, number>;
+  /** Moments at which any slot moved or changed size: re-arrangements. */
+  layouts: () => number;
   /**
    * Hands the layout a new `grid` array with the same tiles in it, as
    * upstream does whenever its own speaker sorting re-bins somebody.
@@ -125,9 +130,12 @@ interface Stage {
 }
 
 function stage(
-  view: "kreis" | "hain",
+  view: "kreis" | "hain" | "felder",
   people: number,
-  { sharing = false }: { sharing?: boolean } = {},
+  {
+    sharing = false,
+    pinned = [],
+  }: { sharing?: boolean; pinned?: string[] } = {},
 ): Stage {
   const speaking = new Map<string, BehaviorSubject<boolean>>();
   const tiles = scriptIds(people).map((id) => {
@@ -146,6 +154,8 @@ function stage(
     };
   });
   const geometry = new Map<string, string>();
+  const areas = new Map<string, number>();
+  const moments = new Set<number>();
   let changes = 0;
   const Slot = ({
     id,
@@ -155,8 +165,13 @@ function stage(
     style?: Record<string, number>;
   }): ReactNode => {
     const g = JSON.stringify(style ?? {});
-    if (geometry.has(id) && geometry.get(id) !== g) changes++;
+    if (geometry.has(id) && geometry.get(id) !== g) {
+      changes++;
+      moments.add(Date.now());
+    }
     geometry.set(id, g);
+    if (style?.inlineSize !== undefined)
+      areas.set(id, style.inlineSize * (style.blockSize ?? 0));
     return null;
   };
   const layout = makeOrisoGroveLayout({
@@ -174,17 +189,19 @@ function stage(
   const setVisibleTiles = (): void => {};
   const view$ = (grid: unknown[]): ReactNode => (
     <OrisoShapesContext value={shapes}>
-      <OrisoViewContext value={view}>
-        <Scrolling
-          ref={null}
-          model={{
-            grid,
-            spotlight: sharing ? { id: "screen" } : undefined,
-            setVisibleTiles,
-          }}
-          Slot={Slot}
-        />
-      </OrisoViewContext>
+      <OrisoPinsContext value={{ pinned: new Set(pinned), toggle: null }}>
+        <OrisoViewContext value={view}>
+          <Scrolling
+            ref={null}
+            model={{
+              grid,
+              spotlight: sharing ? { id: "screen" } : undefined,
+              setVisibleTiles,
+            }}
+            Slot={Slot}
+          />
+        </OrisoViewContext>
+      </OrisoPinsContext>
     </OrisoShapesContext>
   );
   const { rerender } = render(view$(tiles));
@@ -196,15 +213,17 @@ function stage(
     speaking,
     store,
     slotChanges: () => changes,
+    areas: () => areas,
+    layouts: () => moments.size,
     rebin: (): void => rerender(view$([...tiles])),
   };
 }
 
 /** Plays the script, keeping the clock in step with it. */
-function play(s: Stage, people: number): void {
+function play(s: Stage, people: number, core = people): void {
   let now = 0;
   let n = 0;
-  for (const e of conversationScript(people, MINUTES * 60_000)) {
+  for (const e of conversationScript(people, MINUTES * 60_000, 1, { core })) {
     // Upstream re-bins somebody about once per turn; a new array then.
     if (++n % 7 === 0) act(() => s.rebin());
     act(() => {
@@ -369,5 +388,63 @@ describe("while a screen is shared", () => {
       vi.advanceTimersByTime(3000);
     });
     expect(s.store.get("p1")?.scale).toBe(1);
+  });
+});
+
+describe("the Felder around the conversation group", () => {
+  const speak = (s: Stage, id: string, ms: number): void => {
+    act(() => {
+      s.speaking.get(id)!.next(true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(ms);
+    });
+  };
+  const biggest = (s: Stage): string =>
+    [...s.areas()].sort((a, b) => b[1] - a[1])[0][0];
+
+  it("starts as an even split", () => {
+    const s = stage("felder", 6);
+    const areas = [...s.areas().values()];
+    expect(Math.max(...areas) / Math.min(...areas)).toBeLessThan(1.3);
+  });
+
+  it("gives somebody who talks a field in the speaking wall", () => {
+    const s = stage("felder", 6);
+    speak(s, "p2", 3000);
+    expect(biggest(s)).toBe("p2");
+  });
+
+  it("does not move anything for an interjection", () => {
+    const s = stage("felder", 6);
+    speak(s, "p2", 400);
+    act(() => {
+      s.speaking.get("p2")!.next(false);
+    });
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+    expect(s.slotChanges()).toBe(0);
+  });
+
+  it("keeps a pinned person in the speaking wall", () => {
+    const s = stage("felder", 6, { pinned: ["p4"] });
+    expect(biggest(s)).toBe("p4");
+  });
+
+  it("gives everybody an equal field at the outline level", () => {
+    const s = stage("felder", 6);
+    act(() => load.level$.next("outline"));
+    speak(s, "p2", 3000);
+    const areas = [...s.areas().values()];
+    expect(Math.max(...areas) / Math.min(...areas)).toBeLessThan(1.3);
+  });
+
+  it("re-arranges a few times a minute in a discussion, not on every sound", () => {
+    const s = stage("felder", 6);
+    play(s, 6, 4);
+    // dev re-divided the fields on every microphone change, about 90 a
+    // minute with this script.
+    expect(s.layouts() / MINUTES).toBeLessThan(15);
   });
 });

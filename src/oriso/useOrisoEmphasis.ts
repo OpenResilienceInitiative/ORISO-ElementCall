@@ -23,6 +23,13 @@ import {
   stepEmphasis,
 } from "./speakerEmphasis";
 import { type FormEmphasis } from "./emphasisStore";
+import {
+  GROUP_DEFAULTS,
+  type GroupParams,
+  type GroupState,
+  INITIAL_GROUP,
+  stepGroup,
+} from "./conversationGroup";
 import { OrisoShapesContext } from "./useOrisoShape";
 
 /** How big this tile's form is drawn, if a layout said. */
@@ -91,6 +98,67 @@ export function speakerEmphasis$(
     return (): void => {
       input.unsubscribe();
       timer?.unsubscribe();
+    };
+  });
+}
+
+/** Where the conversation group keeps its shares between subscriptions. */
+export interface GroupMemory {
+  state: GroupState;
+}
+
+/**
+ * `stepGroup` over a call: on every change of who is speaking, and once a
+ * second besides, because shares fade with time and not only with sounds.
+ * The memory outlives the subscription for the same reason as the
+ * emphasis's (`speakerEmphasis$`).
+ */
+export function conversationGroup$(
+  speaking$: Observable<ReadonlyMap<string, boolean>>,
+  {
+    params = GROUP_DEFAULTS,
+    scheduler = asyncScheduler,
+    memory = { state: INITIAL_GROUP },
+    tickMs = 1000,
+  }: {
+    params?: GroupParams;
+    scheduler?: SchedulerLike;
+    memory?: GroupMemory;
+    tickMs?: number;
+  } = {},
+): Observable<GroupState> {
+  return new Observable<GroupState>((subscriber) => {
+    let speaking: ReadonlyMap<string, boolean> = new Map();
+    let started = false;
+    // Nothing heard between two subscriptions counts as speech.
+    memory.state = { ...memory.state, speaking: new Map() };
+    const step = (next: ReadonlyMap<string, boolean>): void => {
+      // Speech up to now counts for whoever was speaking until now.
+      const now = scheduler.now();
+      const from =
+        memory.state.at === 0 || now < memory.state.at
+          ? { ...memory.state, at: now }
+          : memory.state;
+      memory.state = stepGroup(from, now, next, params);
+      subscriber.next(memory.state);
+    };
+    const input = speaking$.subscribe({
+      next: (s) => {
+        speaking = s;
+        started = true;
+        step(s);
+      },
+      error: (e: unknown) => subscriber.error(e),
+    });
+    const tick = scheduler.schedule(function (this: {
+      schedule: (s?: unknown, delay?: number) => void;
+    }) {
+      if (started) step(speaking);
+      this.schedule(undefined, tickMs);
+    }, tickMs);
+    return (): void => {
+      input.unsubscribe();
+      tick.unsubscribe();
     };
   });
 }

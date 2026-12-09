@@ -43,7 +43,6 @@ import {
   ownShape,
   packShapes,
   pairShapes,
-  splitCells,
 } from "../oriso/layout";
 import { orderForFelder, splitsInto } from "../oriso/felder";
 import {
@@ -59,8 +58,17 @@ import {
 } from "../oriso/speakerEmphasis";
 import {
   type EmphasisMemory,
+  type GroupMemory,
+  conversationGroup$,
   speakerEmphasis$,
 } from "../oriso/useOrisoEmphasis";
+import {
+  GROUP_DEFAULTS,
+  INITIAL_GROUP,
+  groupFields,
+  memberWeights,
+  settleWeights,
+} from "../oriso/conversationGroup";
 import {
   emphasisLevel$,
   pageVisible$,
@@ -184,6 +192,15 @@ interface Stress {
   raised: ReadonlySet<string>;
 }
 
+/** The Felder's speaking wall as drawn: who, how big, as one key. */
+interface FieldGroup {
+  key: string;
+  members: readonly string[];
+  weights: ReadonlyMap<string, number>;
+}
+
+const NO_GROUP: FieldGroup = { key: "", members: [], weights: new Map() };
+
 const NO_STRESS: Stress = {
   floorKey: "",
   raisedKey: "",
@@ -210,6 +227,8 @@ function stressOf(frame: EmphasisFrame): Stress {
  * the floor (their packing, their order, their layer).
  */
 function sameStressFor(view: string, a: Stress, b: Stress): boolean {
+  // The subdivided Felder follow the conversation group, not the floor.
+  if (view === "felder-split") return true;
   return view === "kreis"
     ? a.raisedKey === b.raisedKey
     : a.floorKey === b.floorKey;
@@ -486,8 +505,9 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
      * returns the old state still runs this layer once before React bails
      * out, and that is every sound again.
      */
-    const viewNow = useRef(view);
-    viewNow.current = view;
+    const viewNow = useRef<string>(view);
+    viewNow.current =
+      view === "felder" && splitsInto(tiles.length) ? "felder-split" : view;
     const stressNow = useRef(stress);
     /** Back from hidden: the first frame jumps rather than animating. */
     const resumed = useRef(false);
@@ -510,6 +530,45 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       });
       return (): void => sub.unsubscribe();
     }, [speaking$, pinned$, publishForms, emphasisParams, visible]);
+    /*
+     * The Felder's conversation group (`conversationGroup.ts`): who stands
+     * in the speaking wall, and how big. Only while the subdivided Felder
+     * are shown, the page is visible and the device is not straining
+     * (`outline` gives everybody an equal field); the layer re-renders
+     * when the group or a drawn weight changes, not when a share drifts.
+     */
+    const subdividedFelder = view === "felder" && splitsInto(tiles.length);
+    const groupMemory = useRef<GroupMemory>({ state: INITIAL_GROUP });
+    const [fieldGroup, setFieldGroup] = useState<FieldGroup>(NO_GROUP);
+    const fieldGroupNow = useRef(fieldGroup);
+    useEffect(() => {
+      if (!subdividedFelder || !visible || level === "outline") {
+        if (fieldGroupNow.current !== NO_GROUP) {
+          fieldGroupNow.current = NO_GROUP;
+          setFieldGroup(NO_GROUP);
+        }
+        return;
+      }
+      const sub = conversationGroup$(speaking$, {
+        memory: groupMemory.current,
+      }).subscribe((state) => {
+        const prev = fieldGroupNow.current;
+        const weights = settleWeights(
+          prev.weights,
+          memberWeights(state, GROUP_DEFAULTS),
+          GROUP_DEFAULTS,
+        );
+        const key = state.members
+          .map((id) => `${id}:${weights.get(id)}`)
+          .join(",");
+        if (key === prev.key) return;
+        const next = { key, members: state.members, weights };
+        fieldGroupNow.current = next;
+        setFieldGroup(next);
+      });
+      return (): void => sub.unsubscribe();
+    }, [subdividedFelder, visible, level, speaking$]);
+
     // A view that reads the other half starts from the latest frame.
     useEffect(() => {
       if (!lastFrame.current) return;
@@ -542,15 +601,18 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
     // rebuilt on every render, so it cannot be a dependency itself; this is
     // the alternative to re-running a 240-pass relaxation every frame.
     // The Kreis does not depend on who speaks at all (`reserve` below).
+    // The Felder follow the conversation group and the pinned instead.
     const signature = `${view}:${stage.width}x${stage.height}+${
       stage.offsetY
     }:${seats
       .map((s) =>
         view === "kreis"
           ? `${s.mediaId}|${s.seed}`
-          : `${s.mediaId}|${s.seed}|${s.floor ? 1 : 0}|${s.pinned ? 1 : 0}`,
+          : view === "felder"
+            ? `${s.mediaId}|${s.seed}|${s.pinned ? 1 : 0}`
+            : `${s.mediaId}|${s.seed}|${s.floor ? 1 : 0}|${s.pinned ? 1 : 0}`,
       )
-      .join(",")}`;
+      .join(",")}${view === "felder" ? `:${fieldGroup.key}` : ""}`;
 
     /*
      * S6, design 2a: the room's sound in the middle, everybody around it.
@@ -669,54 +731,62 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       }
 
       /*
-       * Everybody who is speaking, not whoever is first in the grid.
-       *
-       * `speaking$` is per participant and two people talk over each other
-       * all the time; the grove already weights all of them. `findIndex`
-       * gave the emphasis to whichever speaker `model.grid` happened to list
-       * first and left the others at a listener's size.
-       */
-      const speakers = new Set(
-        seats.flatMap((seat, index) =>
-          seat.floor || seat.pinned ? [index] : [],
-        ),
-      );
-      /*
        * The fields divide an INSET rectangle, for the grove's reason.
        *
        * An edge cell is only half a gutter from the stage edge — three
        * pixels — while a speaking form's halo paints `HALO_ROOM_PX` past its
        * tile and the rise moves it further. `.inRoom` clips horizontally, so
        * anybody along an outer edge lost most of their speaking signal. The
-       * inset goes into the rectangle `splitCells` divides, so every cell
-       * comes back already inside it.
+       * inset goes into the rectangle the fields divide, so every cell comes
+       * back already inside it.
+       *
+       * Divided around the conversation group (B15): its members, and
+       * whoever is pinned ("bleibt groß"), stand in the speaking wall sized
+       * by their share; everybody else keeps an equal field beside it, in
+       * their order. A fixed 2.6x for the floor was "I speak, you keep
+       * quiet" and zoomed in and out hard.
        */
       const room = Math.round(haloRoomFor(stage.width, stage.height));
-      return splitCells(
-        seats.map((_, i) => i),
+      const pinnedIds = seats.filter((s) => s.pinned).map((s) => s.mediaId);
+      const members = [
+        ...pinnedIds,
+        ...fieldGroup.members.filter((id) => !pinnedIds.includes(id)),
+      ].filter((id) => seats.some((s) => s.mediaId === id));
+      const weights = new Map([
+        ...pinnedIds.map((id) => [id, 1] as const),
+        ...fieldGroup.weights,
+      ]);
+      const seatOf = new Map(seats.map((s) => [s.mediaId, s]));
+      return groupFields(
+        seats.map((s) => s.mediaId),
+        members,
+        weights,
         {
           x: room,
           y: stage.offsetY + room,
           w: Math.max(0, stage.width - 2 * room),
           h: Math.max(0, stage.height - 2 * room),
         },
-        speakers,
-      ).map((cell) => ({
-        id: seats[cell.i].model.id,
-        mediaId: seats[cell.i].mediaId,
-        model: seats[cell.i].model,
-        x: cell.x + FIELD_GUTTER / 2,
-        y: cell.y + FIELD_GUTTER / 2,
-        width: Math.max(1, cell.w - FIELD_GUTTER),
-        height: Math.max(1, cell.h - FIELD_GUTTER),
-        shape: {
-          radius: FIELD_RADIUS,
-          tilt: 0,
-          body: false,
-          contentShare: FIELD_FACE_SHARE,
-        },
-        speaking: seats[cell.i].floor || seats[cell.i].pinned,
-      }));
+        GROUP_DEFAULTS,
+      ).map((cell) => {
+        const seat = seatOf.get(cell.id)!;
+        return {
+          id: seat.model.id,
+          mediaId: seat.mediaId,
+          model: seat.model,
+          x: cell.x + FIELD_GUTTER / 2,
+          y: cell.y + FIELD_GUTTER / 2,
+          width: Math.max(1, cell.w - FIELD_GUTTER),
+          height: Math.max(1, cell.h - FIELD_GUTTER),
+          shape: {
+            radius: FIELD_RADIUS,
+            tilt: 0,
+            body: false,
+            contentShare: FIELD_FACE_SHARE,
+          },
+          speaking: members.includes(seat.mediaId),
+        };
+      });
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [signature, kreis]);
 
