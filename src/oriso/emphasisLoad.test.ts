@@ -5,15 +5,26 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-import { Subject, firstValueFrom, toArray } from "rxjs";
-import { afterEach, describe, expect, it } from "vitest";
+import {
+  BehaviorSubject,
+  Subject,
+  firstValueFrom,
+  toArray,
+  type Observable,
+} from "rxjs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   STRAIN_LONG_TASKS,
+  STRAIN_WARMUP_MS,
+  STRAIN_WINDOW_MS,
   emphasisLevel$,
+  lateTicks$,
   nextLevel,
+  pageTasks$,
   pageVisible$,
   paramsForLevel,
+  strainWindows$,
 } from "./emphasisLoad";
 import { EMPHASIS_DEFAULTS } from "./speakerEmphasis";
 
@@ -78,5 +89,123 @@ describe("pageVisible$", () => {
     set("visible");
     sub.unsubscribe();
     expect(seen).toEqual([true, false, true]);
+  });
+});
+
+describe("strainWindows$ (#231 review)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: [
+        "setTimeout",
+        "clearTimeout",
+        "setInterval",
+        "clearInterval",
+        "Date",
+      ],
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** Feeds `n` tasks now. */
+  const burst = (tasks$: Subject<number>, n: number): void => {
+    for (let i = 0; i < n; i++) tasks$.next(Date.now());
+  };
+
+  it("ignores the warm-up, then reports each window", () => {
+    const tasks$ = new Subject<number>();
+    const visible$ = new BehaviorSubject(true);
+    const seen: number[] = [];
+    const sub = strainWindows$(tasks$, visible$).subscribe((n) => seen.push(n));
+    burst(tasks$, 50); // joining: not counted
+    vi.advanceTimersByTime(STRAIN_WINDOW_MS); // window 1 overlaps the warm-up
+    expect(seen).toEqual([]);
+    vi.advanceTimersByTime(STRAIN_WARMUP_MS);
+    burst(tasks$, 7);
+    vi.advanceTimersByTime(STRAIN_WINDOW_MS);
+    expect(seen.at(-1)).toBe(7);
+    sub.unsubscribe();
+  });
+
+  it("counts nothing while hidden, nor in the first window after showing", () => {
+    const tasks$ = new Subject<number>();
+    const visible$ = new BehaviorSubject(true);
+    const seen: number[] = [];
+    const sub = strainWindows$(tasks$, visible$).subscribe((n) => seen.push(n));
+    vi.advanceTimersByTime(STRAIN_WARMUP_MS + STRAIN_WINDOW_MS);
+    const before = seen.length;
+    visible$.next(false);
+    burst(tasks$, 40);
+    vi.advanceTimersByTime(STRAIN_WINDOW_MS);
+    visible$.next(true);
+    burst(tasks$, 40); // catching up after showing
+    vi.advanceTimersByTime(STRAIN_WINDOW_MS);
+    expect(seen.slice(before).every((n) => n === 0)).toBe(true);
+    sub.unsubscribe();
+  });
+});
+
+describe("pageTasks$ (#231 review)", () => {
+  const original = globalThis.PerformanceObserver;
+  afterEach(() => {
+    globalThis.PerformanceObserver = original;
+    vi.useRealTimers();
+  });
+
+  it("counts this page's own long tasks only, not the host page's", () => {
+    let deliver: ((names: string[]) => void) | undefined;
+    class FakeObserver {
+      public static supportedEntryTypes = ["longtask"];
+      public constructor(
+        cb: (list: { getEntries(): { name: string }[] }) => void,
+      ) {
+        deliver = (names): void =>
+          cb({ getEntries: () => names.map((name) => ({ name })) });
+      }
+      public observe(): void {}
+      public disconnect(): void {}
+    }
+    globalThis.PerformanceObserver =
+      FakeObserver as unknown as typeof PerformanceObserver;
+    const seen: number[] = [];
+    const sub = pageTasks$(new BehaviorSubject(true)).subscribe((t) =>
+      seen.push(t),
+    );
+    deliver!(["self", "same-origin-ancestor", "self", "cross-origin-ancestor"]);
+    sub.unsubscribe();
+    expect(seen).toHaveLength(2);
+  });
+
+  it("falls back to late timer ticks where long tasks cannot be observed", () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    class NoLongTasks {
+      public static supportedEntryTypes = ["mark", "measure"];
+    }
+    globalThis.PerformanceObserver =
+      NoLongTasks as unknown as typeof PerformanceObserver;
+    const visible$ = new BehaviorSubject(true);
+    const seen: number[] = [];
+    const sub = pageTasks$(visible$).subscribe((t) => seen.push(t));
+    vi.advanceTimersByTime(1000); // on time: nothing
+    expect(seen).toHaveLength(0);
+    vi.setSystemTime(Date.now() + 400); // the main thread was blocked
+    vi.advanceTimersByTime(250);
+    expect(seen).toHaveLength(1);
+    // Hidden: no ticks at all, so a throttled timer is not mistaken for load.
+    visible$.next(false);
+    vi.setSystemTime(Date.now() + 5000);
+    vi.advanceTimersByTime(1000);
+    expect(seen).toHaveLength(1);
+    sub.unsubscribe();
+  });
+
+  it("reports a tick only when it is late", () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+    const seen: number[] = [];
+    const sub = (lateTicks$() as Observable<number>).subscribe((t) =>
+      seen.push(t),
+    );
+    vi.advanceTimersByTime(2000);
+    expect(seen).toHaveLength(0);
+    sub.unsubscribe();
   });
 });

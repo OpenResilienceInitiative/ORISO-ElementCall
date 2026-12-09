@@ -82,6 +82,7 @@ vi.mock("../oriso/emphasisLoad", async (original) => {
   return {
     ...real,
     emphasisLevel$: (): Observable<EmphasisLevel> => load.level$,
+    pageEmphasisLevel$: (): Observable<EmphasisLevel> => load.level$,
     pageVisible$: (): Observable<boolean> => load.visible$,
   };
 });

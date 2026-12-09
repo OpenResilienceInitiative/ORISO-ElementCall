@@ -6,13 +6,19 @@ Please see LICENSE in the repository root for full details.
 */
 
 import {
+  EMPTY,
   Observable,
+  type SchedulerLike,
+  asyncScheduler,
   distinctUntilChanged,
   fromEvent,
+  interval,
   map,
   of,
   scan,
+  shareReplay,
   startWith,
+  switchMap,
 } from "rxjs";
 
 import { type EmphasisParams } from "./speakerEmphasis";
@@ -36,6 +42,14 @@ import { type EmphasisParams } from "./speakerEmphasis";
 export type EmphasisLevel = "full" | "simple" | "outline";
 
 /** The tuned values, simplified for a level. */
+/**
+ * The simple level's timings: a recent speaker settles back within about a
+ * second and leaves no afterglow; the variant measured as cost-neutral
+ * against today's growth on the old pond (B6 rig, 135 % vs 136 %).
+ */
+const SIMPLE_SETTLE_MS = 1200;
+const SIMPLE_RELEASE_MS = 800;
+
 export function paramsForLevel(
   level: EmphasisLevel,
   params: EmphasisParams,
@@ -44,9 +58,9 @@ export function paramsForLevel(
   const simple: EmphasisParams = {
     ...params,
     afterglow: 0,
-    decayMs: Math.min(params.decayMs, 1200),
-    settleMs: Math.min(params.settleMs, 1200),
-    releaseMs: Math.min(params.releaseMs, 800),
+    decayMs: Math.min(params.decayMs, SIMPLE_SETTLE_MS),
+    settleMs: Math.min(params.settleMs, SIMPLE_SETTLE_MS),
+    releaseMs: Math.min(params.releaseMs, SIMPLE_RELEASE_MS),
   };
   return level === "simple" ? simple : { ...simple, growFactor: 1 };
 }
@@ -79,12 +93,14 @@ export function nextLevel(
 /**
  * The level for this page, from its long tasks.
  *
- * `windows$` emits the number of long tasks in each finished window after
- * the warm-up; `longTaskWindows$` is the browser's, and tests pass their
- * own. Where the browser cannot observe long tasks, the level stays full.
+ * `windows$` emits the number of long tasks in each finished window
+ * (`strainWindows$`); tests pass their own.
  */
 export function emphasisLevel$(
-  windows$: Observable<number> = longTaskWindows$(),
+  windows$: Observable<number> = strainWindows$(
+    pageTasks$(pageVisible$()),
+    pageVisible$(),
+  ),
 ): Observable<EmphasisLevel> {
   return windows$.pipe(
     scan(nextLevel, "full" as EmphasisLevel),
@@ -93,30 +109,99 @@ export function emphasisLevel$(
   );
 }
 
-/** Long tasks per window, after the warm-up, as the browser reports them. */
-export function longTaskWindows$(): Observable<number> {
-  if (
-    typeof PerformanceObserver === "undefined" ||
-    !PerformanceObserver.supportedEntryTypes?.includes("longtask")
-  )
-    return of();
+let pageLevel: Observable<EmphasisLevel> | undefined;
+
+/**
+ * The page's level, shared by every layout that asks and kept for the
+ * page's lifetime: a layout that is mounted again (a view switch, a screen
+ * share starting) finds the level where the call left it instead of
+ * starting full again on a device that already proved too slow.
+ */
+export function pageEmphasisLevel$(): Observable<EmphasisLevel> {
+  pageLevel ??= emphasisLevel$().pipe(
+    shareReplay({ bufferSize: 1, refCount: false }),
+  );
+  return pageLevel;
+}
+
+/**
+ * Long tasks per window while the page is seen.
+ *
+ * Not during the warm-up (joining is busy by nature), not while hidden
+ * (nothing is drawn, and the browser throttles the page), and not in the
+ * first window after showing again, which is the page catching up.
+ */
+export function strainWindows$(
+  tasks$: Observable<unknown>,
+  visible$: Observable<boolean>,
+  scheduler: SchedulerLike = asyncScheduler,
+): Observable<number> {
   return new Observable<number>((subscriber) => {
-    const started = performance.now();
+    let ignoreUntil = scheduler.now() + STRAIN_WARMUP_MS;
+    let visible = true;
     let count = 0;
-    const observer = new PerformanceObserver((list) => {
-      for (const entry of list.getEntries())
-        if (entry.startTime - started >= STRAIN_WARMUP_MS) count++;
-    });
-    observer.observe({ type: "longtask", buffered: false });
-    const timer = setInterval(() => {
-      if (performance.now() - started < STRAIN_WARMUP_MS) return;
-      subscriber.next(count);
+    const shown = visible$.subscribe((v) => {
+      if (v && !visible)
+        ignoreUntil = Math.max(ignoreUntil, scheduler.now() + STRAIN_WINDOW_MS);
+      visible = v;
       count = 0;
-    }, STRAIN_WINDOW_MS);
+    });
+    const tasks = tasks$.subscribe(() => {
+      if (visible && scheduler.now() >= ignoreUntil) count++;
+    });
+    const windows = interval(STRAIN_WINDOW_MS, scheduler).subscribe(() => {
+      if (visible && scheduler.now() - STRAIN_WINDOW_MS >= ignoreUntil)
+        subscriber.next(count);
+      count = 0;
+    });
     return (): void => {
-      observer.disconnect();
-      clearInterval(timer);
+      shown.unsubscribe();
+      tasks.unsubscribe();
+      windows.unsubscribe();
     };
+  });
+}
+
+/**
+ * This page's long tasks, one emission each.
+ *
+ * Only its own (`name === "self"`): the call runs in the host page's
+ * event loop, and the host's work is reported too, as an ancestor's.
+ * Where the browser cannot observe long tasks at all (Safari, Firefox,
+ * every iOS browser), a timer that comes late by `LATE_TICK_MS` stands in
+ * for one: it only fires late when the main thread was busy. It ticks only
+ * while the page is seen.
+ */
+export function pageTasks$(visible$: Observable<boolean>): Observable<number> {
+  if (
+    typeof PerformanceObserver !== "undefined" &&
+    PerformanceObserver.supportedEntryTypes?.includes("longtask")
+  )
+    return new Observable<number>((subscriber) => {
+      const observer = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries())
+          if (entry.name === "self") subscriber.next(Date.now());
+      });
+      observer.observe({ type: "longtask", buffered: false });
+      return (): void => observer.disconnect();
+    });
+  return visible$.pipe(switchMap((v) => (v ? lateTicks$() : EMPTY)));
+}
+
+/** How often the stand-in timer ticks, and how late counts as blocked. */
+export const TICK_MS = 250;
+export const LATE_TICK_MS = 100;
+
+/** A tick each time a `TICK_MS` timer fired `LATE_TICK_MS` late or more. */
+export function lateTicks$(): Observable<number> {
+  return new Observable<number>((subscriber) => {
+    let last = Date.now();
+    const timer = setInterval(() => {
+      const now = Date.now();
+      if (now - last - TICK_MS >= LATE_TICK_MS) subscriber.next(now);
+      last = now;
+    }, TICK_MS);
+    return (): void => clearInterval(timer);
   });
 }
 

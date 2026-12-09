@@ -65,7 +65,7 @@ import {
   settleWeights,
 } from "../oriso/conversationGroup";
 import {
-  emphasisLevel$,
+  pageEmphasisLevel$,
   pageVisible$,
   paramsForLevel,
 } from "../oriso/emphasisLoad";
@@ -434,7 +434,9 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
      * at all while nobody can see the page, and simpler, down to the
      * outline alone, when the page keeps blocking.
      */
-    const level = useObservableEagerState(useInitial(() => emphasisLevel$()));
+    const level = useObservableEagerState(
+      useInitial(() => pageEmphasisLevel$()),
+    );
     const visible = useObservableEagerState(useInitial(() => pageVisible$()));
     const emphasisParams = useMemo(
       () => paramsForLevel(level, EMPHASIS_DEFAULTS),
