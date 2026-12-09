@@ -541,10 +541,12 @@ unconditionally select the container so we can use cqmin units */
 }
 
 .media.oriso .orisoHand {
+  /* One value for the gap, so a compact capsule's hover can give it back. */
+  --oriso-hand-gap: 3px;
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 3px;
+  gap: var(--oriso-hand-gap);
   padding-inline-end: 6px;
   border-inline-end: 1px solid rgb(255 255 255 / 30%);
   color: #ffd27a;
@@ -950,5 +952,5 @@ unconditionally select the container so we can use cqmin units */
 /* Its time back on hover or focus, its gap back with it. */
 .media.oriso[data-oriso-name-compact="true"]:is(:hover, :focus-within)
   .orisoHand {
-  gap: 3px;
+  gap: var(--oriso-hand-gap);
 }
