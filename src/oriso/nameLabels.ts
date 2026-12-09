@@ -231,6 +231,15 @@ function meet(a: LabelForm, b: LabelForm, gap: number): boolean {
   );
 }
 
+/** Whether a capsule reaches into a form's round picture (its inscribed circle). */
+function meetsPicture(box: LabelForm, form: LabelForm): boolean {
+  const cx = form.x + form.width / 2;
+  const cy = form.y + form.height / 2;
+  const nx = Math.max(box.x, Math.min(cx, box.x + box.width));
+  const ny = Math.max(box.y, Math.min(cy, box.y + box.height));
+  return Math.hypot(nx - cx, ny - cy) < Math.min(form.width, form.height) / 2;
+}
+
 /** The steps a name can show, longest first. */
 const TIERS: readonly NameTier[] = ["full", "short", "number"];
 
@@ -307,10 +316,12 @@ function oneStep(
         boxes[k] = boxAt(k, at[k], extra[k]);
       };
       if (tier === "number") {
-        // A capsule over another person's form first (#248 verification):
-        // a hand's time pushed it there, past the stage's edge.
+        // A capsule over another person's picture first (#248
+        // verification): a hand's time pushed it there, past the stage's
+        // edge. The picture is the form's round middle, not its square:
+        // the Hain's forms overlap each other's squares by design.
         boxes.forEach((b, k) => {
-          if (forms.some((g, j) => j !== k && meet(b, g, 0))) shrink(k);
+          if (forms.some((g, j) => j !== k && meetsPicture(b, g))) shrink(k);
         });
         for (let i = 0; i < boxes.length; i++)
           for (let j = i + 1; j < boxes.length; j++) {
@@ -321,6 +332,20 @@ function oneStep(
               shrink(k);
             }
           }
+        // A pair compacted early may have been cleared since by a third
+        // going compact: whoever fits at full width again shows it all.
+        boxes.forEach((_, k) => {
+          if (!compact[k]) return;
+          const full = boxAt(k, at[k], statusWidth(status[k]));
+          const free =
+            boxes.every((c, j) => j === k || !meet(full, c, gap)) &&
+            forms.every((g, j) => j === k || !meetsPicture(full, g));
+          if (free) {
+            compact[k] = false;
+            extra[k] = statusWidth(status[k]);
+            boxes[k] = full;
+          } else boxAt(k, at[k], extra[k]);
+        });
       }
       return { fits: at, compact, boxes };
     }
@@ -558,6 +583,29 @@ export function groveLabels(
     boxAt,
     (i, box) => box.width <= room[i],
   );
+  /*
+   * `cap` is cautious: it keeps a name from its neighbour's middle, not
+   * from its neighbour's capsule. A squeezed capsule that at full width,
+   * with its microphone and hand's time, meets no other capsule and no
+   * other picture shows them after all (#248 verification).
+   */
+  result.fits.forEach((fit, i) => {
+    if (fit.tier !== "short" || !squeezed[i]) return;
+    const width = capsuleWidth(fit.text, scale, statusWidth(status[i]));
+    const placed = labelBox(forms[i], { place: "bottom" }, width, scale);
+    const sx = shiftInto(placed, bounds).sx;
+    const full = { ...placed, x: placed.x + sx };
+    if (
+      width <= stageWidth &&
+      result.boxes.every((c, j) => j === i || !meet(full, c, gap)) &&
+      forms.every((g, j) => j === i || !meetsPicture(full, g))
+    ) {
+      squeezed[i] = false;
+      maxText[i] = undefined;
+      shift[i] = sx;
+      result.boxes[i] = full;
+    }
+  });
   return result.fits.map((fit, i) => ({
     ...fit,
     place: "bottom" as const,

@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 import { kreisPlan } from "./kreis";
 import { groveBox, packShapes } from "./layout";
 import { trioShapes } from "./trio";
-import { CAPSULE_HEIGHT, capsuleWidth } from "./nameFit";
+import { CAPSULE_GAP, CAPSULE_HEIGHT, capsuleWidth } from "./nameFit";
 import {
   besideLabel,
   fieldLabel,
@@ -27,6 +27,8 @@ import {
   type LabelStatus,
   labelStatusWidth,
   labelWidth,
+  ringAnchor,
+  statusWidth,
   type NameLabel,
 } from "./nameLabels";
 
@@ -121,6 +123,75 @@ function faceOf(g: LabelForm): Box {
     t: g.y + g.height * 0.1,
     b: g.y + g.height * 0.6,
   };
+}
+
+/** Whether a capsule reaches into a form's round picture (its inscribed circle). */
+function meetsCircle(b: Box, g: LabelForm): boolean {
+  const cx = g.x + g.width / 2;
+  const cy = g.y + g.height / 2;
+  const nx = Math.max(b.l, Math.min(cx, b.r));
+  const ny = Math.max(b.t, Math.min(cy, b.b));
+  return Math.hypot(nx - cx, ny - cy) < Math.min(g.width, g.height) / 2;
+}
+
+/**
+ * Compact capsules that did not need to be: at full width, with their
+ * microphone and hand time, they would meet no other capsule and no other
+ * person's picture (#248 verification: muted microphones went missing for
+ * most of a mid-size Hain).
+ */
+function needlessCompact(
+  forms: readonly LabelForm[],
+  labels: readonly NameLabel[],
+  scale: number,
+  status: readonly (LabelStatus | undefined)[],
+  stage = { width: Infinity, height: Infinity },
+): number[] {
+  const drawn = boxes(forms, labels, scale, status);
+  const gap = CAPSULE_GAP * scale;
+  const n = forms.length;
+  const cx = forms.reduce((t, g) => t + g.x + g.width / 2, 0) / n;
+  const cy = forms.reduce((t, g) => t + g.y + g.height / 2, 0) / n;
+  return labels.flatMap((label, i) => {
+    if (!label.compact) return [];
+    const width = capsuleWidth(label.text, scale, statusWidth(status[i]));
+    const form = forms[i];
+    // On the ring a wider capsule hangs further out on its ray, then moves
+    // onto the stage, as `kreisLabels` places it.
+    const placed =
+      label.place === "ring"
+        ? {
+            ...label,
+            anchor: ringAnchor(
+              form,
+              Math.atan2(
+                form.y + form.height / 2 - cy,
+                form.x + form.width / 2 - cx,
+              ),
+              width,
+              CAPSULE_HEIGHT * scale,
+            ),
+          }
+        : label;
+    // Then onto the stage, as both places do: the ring on all four sides,
+    // the lower edge from the sides.
+    let f = labelBox(form, { ...placed, anchor: undefined }, width, scale);
+    if (label.place === "ring") f = labelBox(form, placed, width, scale);
+    f = {
+      ...f,
+      x: Math.min(Math.max(f.x, 0), stage.width - f.width),
+      y:
+        label.place === "ring"
+          ? Math.min(Math.max(f.y, 0), stage.height - f.height)
+          : f.y,
+    };
+    const full = { l: f.x, r: f.x + f.width, t: f.y, b: f.y + f.height };
+    const wide = { ...full, l: full.l - gap, r: full.r + gap };
+    const needed =
+      drawn.some((c, j) => j !== i && meet(wide, c)) ||
+      forms.some((g, j) => j !== i && meetsCircle(full, g));
+    return needed ? [] : [i];
+  });
 }
 
 function overlaps(list: readonly Box[]): number {
@@ -266,6 +337,64 @@ describe("the Kreis: names outside the ring, beside their form", () => {
           }
   });
 
+  it("keeps every name below a stage that starts lower down the page", () => {
+    // The grid passes the stage's own top (`offsetY`), not the page's.
+    const top = 120;
+    for (const [kind, statusFor] of KINDS)
+      for (const stage of [LAPTOP, PHONE])
+        for (const scale of [1, 1.25, 1.5])
+          for (const count of COUNTS) {
+            const forms = kreisPlan(count, {
+              ...stage,
+              offsetY: top,
+            }).seats.map((s) => ({
+              x: s.x,
+              y: s.y,
+              width: s.size,
+              height: s.size,
+            }));
+            const status = statusFor(count);
+            const labels = kreisLabels(
+              forms,
+              names(count),
+              stage.width,
+              scale,
+              status,
+              top + stage.height,
+              top,
+            );
+            const above = boxes(forms, labels, scale, status).filter(
+              (b) => b.t < top || b.b > top + stage.height,
+            ).length;
+            expect({ kind, stage: stage.width, scale, count, above }).toEqual({
+              kind,
+              stage: stage.width,
+              scale,
+              count,
+              above: 0,
+            });
+          }
+  });
+
+  it("moves a name down onto a stage that starts lower down the page", () => {
+    // A row of seats against the stage's top edge, 120px down the page,
+    // and one below: the names above the row have to come down onto the
+    // stage, and the row leaves no more room under its forms than there.
+    const top = 120;
+    const forms = [
+      { x: 100, y: top + 2, width: 60, height: 60 },
+      { x: 170, y: top + 2, width: 60, height: 60 },
+      { x: 240, y: top + 2, width: 60, height: 60 },
+      { x: 170, y: top + 200, width: 60, height: 60 },
+    ];
+    const labels = kreisLabels(forms, names(4), 400, 1, [], top + 300, top);
+    expect(labels[1].place).toBe("ring");
+    for (const b of boxes(forms, labels, 1)) {
+      expect(b.t).toBeGreaterThanOrEqual(top);
+      expect(b.b).toBeLessThanOrEqual(top + 500);
+    }
+  });
+
   it("shows every name in the ring at the same step", () => {
     for (const [kind, statusFor] of KINDS)
       for (const stage of [LAPTOP, PHONE])
@@ -344,6 +473,35 @@ describe("the Kreis: names outside the ring, beside their form", () => {
             scale,
             count,
             covered: 0,
+          });
+        }
+  });
+
+  it("makes no capsule compact that would fit at full width, as far as the ring has room", () => {
+    for (const [kind, statusFor] of KINDS)
+      for (const [stage, scale, most] of kind.startsWith("hands")
+        ? KREIS_FITS_HANDS
+        : KREIS_FITS)
+        for (const count of COUNTS) {
+          if (count > most) continue;
+          const forms = kreisForms(count, stage);
+          const status = statusFor(count);
+          const labels = kreisLabels(
+            forms,
+            names(count),
+            stage.width,
+            scale,
+            status,
+            stage.height,
+            0,
+          );
+          const needless = needlessCompact(forms, labels, scale, status, stage);
+          expect({ kind, stage: stage.width, scale, count, needless }).toEqual({
+            kind,
+            stage: stage.width,
+            scale,
+            count,
+            needless: [],
           });
         }
   });
@@ -526,6 +684,42 @@ describe("the Hain: names on the lower edge of the form", () => {
     );
     expect(labels.map((l) => l.tier)).toEqual(["short", "short"]);
     expect(labels.map((l) => l.compact ?? false)).toEqual([true, false]);
+  });
+
+  it("keeps the microphone in sight where nothing is in its way", () => {
+    // Seven in a laptop's Hain, all but one muted: on 2f9bac0 none was
+    // compact; touching a neighbour's square, not its picture, made four.
+    const forms = grove(7, LAPTOP);
+    const status = STATUSES.muted(7);
+    const labels = groveLabels(forms, names(7), 1, status, LAPTOP.width);
+    expect(needlessCompact(forms, labels, 1, status, LAPTOP)).toEqual([]);
+  });
+
+  it("makes no capsule compact that would fit at full width, as far as the grove has room", () => {
+    for (const [kind, statusFor] of KINDS)
+      for (const [stage, scale, most] of kind.startsWith("hands")
+        ? GROVE_FITS_HANDS
+        : GROVE_FITS)
+        for (const count of COUNTS) {
+          if (count > most) continue;
+          const forms = grove(count, stage);
+          const status = statusFor(count);
+          const labels = groveLabels(
+            forms,
+            names(count),
+            scale,
+            status,
+            stage.width,
+          );
+          const needless = needlessCompact(forms, labels, scale, status, stage);
+          expect({ kind, stage: stage.width, scale, count, needless }).toEqual({
+            kind,
+            stage: stage.width,
+            scale,
+            count,
+            needless: [],
+          });
+        }
   });
 
   it("makes only the capsule compact that has to be", () => {
