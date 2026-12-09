@@ -118,6 +118,25 @@ describe("the Kreis beside a shared screen (#2233 review)", () => {
     }
   });
 
+  it("leaves the name to the header while a screen is shared, on any grid (B11)", () => {
+    // The grove draws a shared screen on the Kreis's own stage and no centre
+    // beside it, so nothing on the stage says who speaks; a big grid used to
+    // leave the name to that missing centre.
+    const big = { width: 1920, height: 1080 };
+    for (const side of ["start", "end"] as const) {
+      expect(kreisNamesSpeakerBeside(big, side)).toBe(false);
+      expect(
+        speakerBandPlace({
+          ...desktop,
+          view: "kreis",
+          kreisNamesSpeaker: kreisNamesSpeakerBeside(big, side),
+        }),
+      ).toBe("header");
+    }
+    // Nothing shared: the centre names the speaker as before.
+    expect(kreisNamesSpeakerBeside(big, null)).toBe(true);
+  });
+
   it.each([null, "start", "end"] as const)(
     "agrees with the centre the grove draws (%s)",
     (side) => {

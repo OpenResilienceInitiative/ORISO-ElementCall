@@ -75,15 +75,16 @@ export function speakerBandPlace(input: SpeakerBandInput): SpeakerBandPlace {
 /**
  * Whether the Kreis's centre names the speaker, on the stage it really gets.
  *
- * With a shared screen the grove gives the Kreis only the stage beside it
- * (`stageBesideSpotlight`). Measured on the whole grid instead, the header
- * left the name to a centre too small to show it, and nobody was named at
- * all (#2233 review).
+ * Nothing shared: the centre names the speaker where it is big enough
+ * (`kreisCentreNamesSpeaker`). A shared screen (B11) takes the Kreis's own
+ * stage and the grove draws no centre beside it, so then the header must
+ * name the speaker, however big the grid is (review on #252).
  */
 export function kreisNamesSpeakerBeside(
   grid: { width: number; height: number },
   spotlight: SpotlightSide,
 ): boolean {
+  if (spotlight !== null) return false;
   return kreisCentreNamesSpeaker(
     stageBesideSpotlight(grid.width, grid.height, spotlight),
   );
