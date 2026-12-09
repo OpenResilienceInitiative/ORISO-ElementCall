@@ -360,16 +360,9 @@ describe("the name size", () => {
   });
 });
 
-/** Every selector (split at commas) of every rule matching a predicate. */
-function selectorsWhere(match: (selector: string) => boolean): string[] {
-  const out: string[] = [];
-  const pattern = /([^{}]+)\{[^{}]*\}/g;
-  let rule: RegExpExecArray | null;
-  while ((rule = pattern.exec(css)) !== null)
-    for (const sel of splitSelectors(rule[1].trim()).map((x) => x.trim()))
-      if (match(sel)) out.push(sel);
-  return out;
-}
+/** Every selector (one per comma, any body) that matches a predicate. */
+const selectorsWhere = (match: (selector: string) => boolean): string[] =>
+  rulesWhere(match, /[\s\S]*/).map((r) => r.selector);
 
 describe("a name beside a shared screen (B11)", () => {
   const beside = (sel: string): boolean =>
@@ -404,11 +397,7 @@ describe("a name beside a shared screen (B11)", () => {
   });
 
   it("still shows the full name on hover and focus", () => {
-    const selectors: string[] = [];
-    const pattern = /([^{}]+)\{[^{}]*\}/g;
-    let rule: RegExpExecArray | null;
-    while ((rule = pattern.exec(css)) !== null)
-      if (beside(rule[1])) selectors.push(rule[1]);
+    const selectors = selectorsWhere(beside);
     expect(selectors.length).toBeGreaterThan(0);
     for (const sel of selectors)
       expect(sel).toMatch(/:not\(\s*:hover,\s*:focus-within\s*\)/);
