@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-import { type ReactNode, useCallback, useMemo } from "react";
+import { type ReactNode, useCallback, useMemo, useRef } from "react";
 import { useObservableEagerState } from "observable-hooks";
 import { useTranslation } from "react-i18next";
 import { combineLatest, distinctUntilChanged, map, of, switchMap } from "rxjs";
@@ -34,6 +34,7 @@ import { usePublishOrisoShapes } from "../oriso/useOrisoShape";
 import { useOrisoPins, useOrisoView } from "../oriso/useOrisoView";
 import { kreisPlan } from "../oriso/kreis";
 import {
+  besideLabel,
   fieldLabel,
   groveLabels,
   kreisLabels,
@@ -45,6 +46,7 @@ import { trioShapes } from "../oriso/trio";
 import { kachelSize, orderForKacheln } from "../oriso/kacheln";
 import { KreisCentre } from "../oriso/KreisCentre";
 import { FIELD_RADIUS, type TileShape } from "../oriso/shape";
+import { sharePlan, shareTight } from "../oriso/shareLayout";
 import {
   type SpotlightSide,
   stageBesideSpotlight,
@@ -87,6 +89,19 @@ interface Placed {
    * doing its work.
    */
   speaking: boolean;
+  /** Beside a shared screen (B11): the room to the form's right for the name. */
+  nameRoom?: number;
+}
+
+/**
+ * Whether a shared screen takes the stage itself (B11): in every group view,
+ * whoever shares, the screen as big as the window allows and the people in a
+ * fixed raster of places around it (`sharePlan`). When the share ends each
+ * view comes back as it was. Today's spotlight (screen left, people on the
+ * right) is untouched and one click away.
+ */
+export function shareOnStage(spotlight: unknown): boolean {
+  return spotlight !== undefined;
 }
 
 /** What the engine needs to know about one person, and nothing more. */
@@ -172,7 +187,14 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
 
     return (
       <div ref={ref} className={styles.fixed}>
-        {model.spotlight && (
+        {/*
+         * B11: a shared screen is drawn in the scrolling layer, with the
+         * people, from the same plan as their places. In this layer,
+         * composited over the whole stage, a software compositor blended the
+         * full-size screen again for every camera frame underneath (+19
+         * points of a core in the B6 rig).
+         */}
+        {model.spotlight && !shareOnStage(model.spotlight) && (
           <Slot
             className={styles.slot}
             id="spotlight"
@@ -211,8 +233,10 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         ),
       ),
     );
+    // B11: a shared screen is on the stage itself, so no band is kept for it.
+    const sharing = shareOnStage(model.spotlight);
     const side: SpotlightSide =
-      model.spotlight === undefined ? null : spotlightBlock;
+      model.spotlight === undefined || sharing ? null : spotlightBlock;
     const stage = useMemo(
       () => stageBesideSpotlight(width, height, side),
       [width, height, side],
@@ -287,19 +311,56 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         })),
       [unpinned, pinned],
     );
+    /*
+     * B11, on a phone while a screen is shared: a raised hand first, then
+     * whoever speaks, then who spoke last, so the places beside the screen
+     * hold what is happening and the "+N" mark the quiet ones. On a desktop
+     * every place stays put: the ring shows who speaks, nobody jumps.
+     */
+    const spokeAt = useRef(new Map<string, number>());
+    const speakingIds = seats
+      .filter((s) => s.speaking)
+      .map((s) => s.mediaId)
+      .join(",");
+    const lastSpoke = useMemo(() => {
+      const now = Date.now();
+      for (const id of speakingIds.split(","))
+        if (id !== "") spokeAt.current.set(id, now);
+      return new Map(spokeAt.current);
+    }, [speakingIds]);
+    const tightShare = sharing && shareTight(stage);
+    const ordered = useMemo(
+      () =>
+        tightShare
+          ? [...seats].sort(
+              (a, b) =>
+                Number(b.handRaised) - Number(a.handRaised) ||
+                Number(b.speaking) - Number(a.speaking) ||
+                (lastSpoke.get(b.mediaId) ?? 0) -
+                  (lastSpoke.get(a.mediaId) ?? 0),
+            )
+          : seats,
+      [tightShare, seats, lastSpoke],
+    );
+    // The plan the places come from, so the screen and the places agree.
+    const sharedPlan = useMemo(
+      () => (sharing ? sharePlan(ordered.length, stage, view) : null),
+      [sharing, ordered.length, stage, view],
+    );
     // Somebody speaking or pinned stays big.
     const weightOf = (seat: Seat): number =>
       seat.speaking || seat.pinned ? SPEAKING_WEIGHT : 1;
 
     const scrolls =
-      view === "kacheln" || (view === "felder" && !splitsInto(seats.length));
+      !sharing &&
+      (view === "kacheln" || (view === "felder" && !splitsInto(seats.length)));
 
     // What the arrangement actually depends on, as one value. `seats` is
     // rebuilt on every render, so it cannot be a dependency itself; this is
     // the alternative to re-running a 240-pass relaxation every frame.
-    const signature = `${view}:${stage.width}x${stage.height}+${
-      stage.offsetY
-    }:${seats
+    const signature = `${view}:${sharing ? "screen" : ""}:${stage.width}x${
+      stage.height
+    }+${stage.offsetY}:${(sharing ? ordered : seats)
       .map(
         (s) =>
           `${s.mediaId}|${s.seed}|${s.speaking ? 1 : 0}|${s.pinned ? 1 : 0}`,
@@ -308,6 +369,39 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
 
     const placed: Placed[] = useMemo(() => {
       if (seats.length === 0) return [];
+
+      if (sharedPlan !== null) {
+        /*
+         * B11: the shared screen first, the people in the raster of places
+         * around it, in this view's own style (see `sharePlan`). Who has no
+         * place gets no tile and is counted in the "+N" mark.
+         */
+        const forms = view === "kreis" || view === "hain";
+        return sharedPlan.seats.flatMap((spot, i) => {
+          if (!sharedPlan.shown[i]) return [];
+          const seat = ordered[i];
+          const shape = ownShape(seat.seed);
+          return {
+            id: seat.model.id,
+            mediaId: seat.mediaId,
+            model: seat.model,
+            x: spot.x,
+            y: spot.y,
+            width: spot.width,
+            height: spot.height,
+            shape: forms
+              ? { radius: shape.blob, tilt: Number(shape.tilt) }
+              : {
+                  radius: FIELD_RADIUS,
+                  tilt: 0,
+                  body: false,
+                  contentShare: FIELD_FACE_SHARE,
+                },
+            speaking: seat.speaking,
+            nameRoom: spot.nameRoom,
+          };
+        });
+      }
 
       if (view === "kreis") {
         // S6, design 2a: the room's sound in the middle, everybody around it.
@@ -516,7 +610,19 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         return s && { hand: s.handRaised, muted: s.muted };
       };
       const map = new Map<string, TileShape>();
-      if (scrolls)
+      if (sharing)
+        // B11: beside the form, in the room its place leaves (one line).
+        for (const p of placed)
+          map.set(p.mediaId, {
+            ...p.shape,
+            nameLabel: besideLabel(
+              nameOf(p.mediaId),
+              p.nameRoom ?? 0,
+              scale,
+              statusOf(p.mediaId),
+            ),
+          });
+      else if (scrolls)
         for (const seat of sheet)
           map.set(seat.mediaId, {
             radius: FIELD_RADIUS,
@@ -559,6 +665,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
           });
       return map;
     }, [
+      sharing,
       scrolls,
       sheet,
       sheetWidth,
@@ -624,7 +731,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
     // With the same emphasis as the seats: a small group is centred as a
     // whole, so where the disc sits depends on how big the speaker is.
     const kreis =
-      view === "kreis"
+      view === "kreis" && !sharing
         ? kreisPlan(
             seats.length,
             stage,
@@ -642,8 +749,39 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         data-testid="oriso-grove"
         data-view={view}
         data-mode="split"
+        data-oriso-share-stage={sharing ? "true" : undefined}
         style={{ width, height }}
       >
+        {sharing && model.spotlight && sharedPlan !== null && (
+          <Slot
+            className={styles.screenSlot}
+            id="spotlight"
+            model={model.spotlight}
+            data-oriso-share-stage="true"
+            style={{
+              position: "absolute",
+              insetInlineStart: sharedPlan.screen.x,
+              insetBlockStart: sharedPlan.screen.y,
+              inlineSize: sharedPlan.screen.width,
+              blockSize: sharedPlan.screen.height,
+            }}
+          />
+        )}
+        {sharedPlan?.more && (
+          <div
+            className={styles.shareMore}
+            role="img"
+            aria-label={t("oriso.share_more", { count: sharedPlan.more.count })}
+            style={{
+              insetInlineStart: sharedPlan.more.box.x,
+              insetBlockStart: sharedPlan.more.box.y,
+              inlineSize: sharedPlan.more.box.width,
+              blockSize: sharedPlan.more.box.height,
+            }}
+          >
+            +{sharedPlan.more.count}
+          </div>
+        )}
         {kreis?.indicator && (
           <KreisCentre
             plan={kreis.centre}

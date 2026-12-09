@@ -59,7 +59,7 @@ const tile = (id: string): unknown => ({
 
 const placedRects = (
   people: number,
-  view: "hain" | "felder",
+  view: "kreis" | "hain" | "felder" | "kacheln",
   sharing: boolean,
   block: "start" | "end",
 ): Rect[] => {
@@ -116,36 +116,52 @@ const placedRects = (
   return [...rects.values()];
 };
 
-/** The band the shared screen occupies, as the stylesheet draws it. */
+/** The band the shared screen occupied in the corner, before B11. */
 const band = spotlightBlockSize(STAGE.width);
 
-describe.each(["hain", "felder"] as const)("the %s, while sharing", (view) => {
-  describe.each([2, 3, 5, 8] as const)("with %i people", (people) => {
-    it("leaves the shared screen's band at the top empty", () => {
-      const rects = placedRects(people, view, true, "start");
-      expect(rects).toHaveLength(people);
-      for (const rect of rects) expect(rect.top).toBeGreaterThanOrEqual(band);
-    });
+const overlaps = (a: Rect, b: Rect): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-    it("leaves it empty at the bottom too", () => {
-      const rects = placedRects(people, view, true, "end");
-      expect(rects).toHaveLength(people);
-      for (const rect of rects)
-        expect(rect.bottom).toBeLessThanOrEqual(STAGE.height - band);
+/*
+ * B11 (Frank, 8 Dec 2026): in every group view the shared screen is as big as
+ * the stage allows and everybody sits close together beside it (see
+ * `sharePlan`). Nobody on the screen, nobody off the stage — at two people
+ * and at forty.
+ */
+describe.each(["kreis", "hain", "felder", "kacheln"] as const)(
+  "the %s, while sharing",
+  (view) => {
+    describe.each([2, 3, 5, 8, 12, 40] as const)("with %i people", (people) => {
+      it("makes the screen big and puts nobody on it", () => {
+        const rects = placedRects(people, view, true, "start");
+        const screen = rects.find((_, i) => i === 0)!;
+        expect(rects).toHaveLength(people + 1);
+        // At least three quarters of the stage's width, where the corner
+        // view gave it well under two thirds; forty people with their names
+        // beside them take more, and still leave the screen well over half.
+        expect(screen.right - screen.left).toBeGreaterThan(
+          STAGE.width * (people > 12 ? 0.6 : 0.75),
+        );
+        for (const rect of rects) {
+          expect(rect.left).toBeGreaterThanOrEqual(0);
+          expect(rect.top).toBeGreaterThanOrEqual(0);
+          expect(rect.right).toBeLessThanOrEqual(STAGE.width);
+          expect(rect.bottom).toBeLessThanOrEqual(STAGE.height);
+        }
+        for (const rect of rects.slice(1))
+          expect(overlaps(rect, screen)).toBe(false);
+      });
     });
-  });
-});
+  },
+);
 
 describe("the grove with nothing shared", () => {
   /*
-   * The band is reserved only when there is something to reserve it for.
-   * Without this the arrangement would give away a sixth of a counselling
-   * call's stage for a screen nobody is sharing.
+   * Room for a screen is made only when there is something to make it for.
    */
   it("still uses the whole stage", () => {
-    const sharing = placedRects(5, "hain", true, "start");
     const alone = placedRects(5, "hain", false, "start");
+    expect(alone).toHaveLength(5);
     expect(Math.min(...alone.map((r) => r.top))).toBeLessThan(band);
-    expect(Math.min(...sharing.map((r) => r.top))).toBeGreaterThanOrEqual(band);
   });
 });

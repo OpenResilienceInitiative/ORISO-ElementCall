@@ -145,3 +145,23 @@ Please see LICENSE in the repository root for full details.
 .fixed > .slot[data-inline-alignment="end"] {
   inset-inline-start: unset;
 }
+
+/* B11: the shared screen on the group view's own stage, in the stage layer
+   with the people. Placed by the raster (`sharePlan`), inline. */
+.screenSlot {
+  position: absolute;
+}
+
+/* B11, while a screen is shared: how many people have no place (on a phone:
+   the quiet ones; whoever speaks or raises a hand moves to the front). */
+.shareMore {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--cpd-color-bg-subtle-secondary);
+  color: var(--cpd-color-text-secondary);
+  font: var(--cpd-font-body-sm-semibold);
+  pointer-events: none;
+}

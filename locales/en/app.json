@@ -186,6 +186,8 @@
   "microphone_on": "Microphone on",
   "mute_microphone_button_label": "Mute microphone",
   "oriso": {
+    "share_more_one": "{{count, number}} more person",
+    "share_more_other": "{{count, number}} more people",
     "atmosphere_carrier": "Organisation's motif",
     "atmosphere_carrier_hint": "Set centrally by the organisation and counselling centre",
     "atmosphere_duene": "Dune · still",

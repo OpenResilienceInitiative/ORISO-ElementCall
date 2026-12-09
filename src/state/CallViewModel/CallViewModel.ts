@@ -384,6 +384,8 @@ export interface CallViewModel {
   toggleSpotlightExpanded$: Behavior<(() => void) | null>;
   gridMode$: Behavior<GridMode>;
   setGridMode: (value: GridMode) => void;
+  /** ORISO (B11): keep grid mode when somebody else shares a screen. */
+  setScreenShareInGrid: (value: boolean) => void;
 
   // media view models and layout
   grid$: Behavior<UserMediaViewModel[]>;
@@ -1157,10 +1159,13 @@ export function createCallViewModel$(
     spotlightExpandedToggle$.pipe(accumulate(false, (expanded) => !expanded)),
   );
 
+  // ORISO (B11): whether the Kreis keeps a remote share in its middle.
+  const screenShareInGrid$ = new BehaviorSubject<boolean>(false);
   const { setGridMode, gridMode$ } = createLayoutModeSwitch(
     scope,
     windowMode$,
     hasRemoteScreenShares$,
+    scope.behavior(screenShareInGrid$),
   );
 
   const gridLayoutMedia$: Observable<GridLayoutMedia> = combineLatest(
@@ -1842,6 +1847,8 @@ export function createCallViewModel$(
     toggleSpotlightExpanded$: toggleSpotlightExpanded$,
     gridMode$: gridMode$,
     setGridMode: setGridMode,
+    setScreenShareInGrid: (value: boolean): void =>
+      screenShareInGrid$.next(value),
     grid$: grid$,
     spotlight$: spotlight$,
     pip$: pip$,

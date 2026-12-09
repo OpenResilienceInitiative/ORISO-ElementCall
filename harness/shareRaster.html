@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ORISO B11 — Kreis für alle, Bildschirm im Kreis</title>
+    <style>
+      body {
+        margin: 0;
+        background: #1f1e1b;
+        font-family:
+          Inter,
+          -apple-system,
+          system-ui,
+          sans-serif;
+        color: #fff;
+        overflow: hidden;
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 0 16px;
+        box-sizing: border-box;
+        font-size: 13px;
+        background: #2d2c28;
+      }
+      .toolbar .stat {
+        margin-inline-start: auto;
+        font-variant-numeric: tabular-nums;
+        color: #d8d4cc;
+      }
+      .panes {
+        display: flex;
+        gap: 8px;
+      }
+      .pane {
+        position: relative;
+        overflow: hidden;
+        /* InCallView's layers are fixed/absolute; a transform keeps each
+           window's layers inside its own box. */
+        transform: translateZ(0);
+        background: #f3efe8;
+      }
+      .paneHeader {
+        display: flex;
+        gap: 10px;
+        align-items: baseline;
+        block-size: 40px;
+        padding: 0 14px;
+        box-sizing: border-box;
+        line-height: 40px;
+        font-size: 13px;
+        color: #2d2c28;
+        background: #fbfaf8;
+        border-block-end: 1px solid #e2ddd3;
+      }
+      .paneHeader span {
+        color: #5c5a55;
+      }
+      .paneStage {
+        position: relative;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/harness/shareRaster.tsx"></script>
+  </body>
+</html>

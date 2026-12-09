@@ -905,6 +905,15 @@ export const InCallView: FC<InCallViewProps> = ({
     },
     [setGridMode, setStoredView, storedView],
   );
+  /*
+   * B11: in a group a shared screen takes the view's own stage, big, with
+   * the people in a fixed raster beside it, so somebody else's share no
+   * longer pushes the call into the spotlight. The spotlight (screen left,
+   * people on the right) is unchanged and stays one click away.
+   */
+  useEffect(() => {
+    vm.setScreenShareInGrid(orisoEnabled && orisoGroup);
+  }, [vm, orisoEnabled, orisoGroup]);
   // A call that was left in the spotlight starts in it again.
   const restoredView = useRef(false);
   useEffect(() => {
