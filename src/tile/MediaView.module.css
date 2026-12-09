@@ -422,7 +422,7 @@ unconditionally select the container so we can use cqmin units */
  * How big the names are, as the person chose it (#245, Frank 8 Dec 2026:
  * "teilweise auch sehr klein"). One factor on the type and on the capsule
  * around it, so the capsule keeps its proportions; the name layouts
- * (`kreisNames`, `nameSideFor`) measure with the same factor.
+ * (`nameLabels`) measure with the same factor.
  */
 [data-oriso-name-size="gross"] .media.oriso {
   --oriso-name-scale: 1.25;
@@ -562,7 +562,7 @@ unconditionally select the container so we can use cqmin units */
   block-size: calc(15px * var(--oriso-name-scale, 1));
 }
 
-/* The raised hand's own 14px (the width `kreisNames` plans for it). */
+/* The raised hand's own 14px (the width `nameLabels` plans for it). */
 .media.oriso .orisoHand > svg {
   inline-size: calc(14px * var(--oriso-name-scale, 1));
   block-size: calc(14px * var(--oriso-name-scale, 1));
