@@ -295,86 +295,14 @@ describe("the name size", () => {
   });
 });
 
-/** Split at top-level commas (not inside brackets or parentheses). */
-function splitTop(list: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let i = 0; i < list.length; i++) {
-    const ch = list[i];
-    if (ch === "(" || ch === "[") depth++;
-    else if (ch === ")" || ch === "]") depth--;
-    else if (ch === "," && depth === 0) {
-      out.push(list.slice(start, i).trim());
-      start = i + 1;
-    }
-  }
-  out.push(list.slice(start).trim());
-  return out.filter((s) => s !== "");
-}
-
-/** A selector's specificity [ids, classes/attributes/pseudo-classes, types]. */
-function specificity(selector: string): [number, number, number] {
-  const total: [number, number, number] = [0, 0, 0];
-  const add = (s: [number, number, number]): void => {
-    total[0] += s[0];
-    total[1] += s[1];
-    total[2] += s[2];
-  };
-  let i = 0;
-  while (i < selector.length) {
-    const rest = selector.slice(i);
-    const fn = /^:(is|not|where)\(/.exec(rest);
-    if (fn) {
-      let depth = 1;
-      let j = i + fn[0].length;
-      for (; j < selector.length && depth > 0; j++) {
-        if (selector[j] === "(") depth++;
-        else if (selector[j] === ")") depth--;
-      }
-      const args = selector.slice(i + fn[0].length, j - 1);
-      if (fn[1] !== "where")
-        add(
-          splitTop(args)
-            .map(specificity)
-            .reduce((m, s) => (compare(s, m) > 0 ? s : m), [0, 0, 0]),
-        );
-      i = j;
-      continue;
-    }
-    const attr = /^\[[^\]]*\]/.exec(rest);
-    const cls = /^\.[\w-]+/.exec(rest);
-    const pseudoEl = /^::[\w-]+/.exec(rest);
-    const pseudo = /^:[\w-]+/.exec(rest);
-    const id = /^#[\w-]+/.exec(rest);
-    const type = /^[a-zA-Z][\w-]*/.exec(rest);
-    const m = attr ?? cls ?? pseudoEl ?? pseudo ?? id ?? type;
-    if (m === null) {
-      i++;
-      continue;
-    }
-    if (m === id) total[0]++;
-    else if (m === pseudoEl || m === type) total[2]++;
-    else total[1]++;
-    i += m[0].length;
-  }
-  return total;
-}
-
-function compare(
-  a: [number, number, number],
-  b: [number, number, number],
-): number {
-  return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
-}
-
 /** Every selector (split at commas) of every rule matching a predicate. */
 function selectorsWhere(match: (selector: string) => boolean): string[] {
   const out: string[] = [];
   const pattern = /([^{}]+)\{[^{}]*\}/g;
   let rule: RegExpExecArray | null;
   while ((rule = pattern.exec(css)) !== null)
-    for (const sel of splitTop(rule[1].trim())) if (match(sel)) out.push(sel);
+    for (const sel of splitSelectors(rule[1].trim()).map((x) => x.trim()))
+      if (match(sel)) out.push(sel);
   return out;
 }
 
