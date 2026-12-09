@@ -25,8 +25,8 @@
  * repainted large multiplied gradients and full-canvas blurs at full
  * resolution 30 times a second. Everything it draws is soft, so it is now
  * drawn on a quarter-size canvas and copied up once per frame, and the clock
- * wakes `rate` times a second (attribute, default 5) instead of on every
- * display frame. The look, the presets and the motion constants are as
+ * wakes `rate` times a second (attribute, default 5, at least 2) instead of
+ * on every display frame. The look, the presets and the motion constants are as
  * designed.
  */
 /* eslint-disable */
@@ -245,15 +245,23 @@ class OrisoPond extends HTMLElement {
 		this.lo.width = Math.max(1, Math.ceil(this.w / 4));
 		this.lo.height = Math.max(1, Math.ceil(this.h / 4));
 		const sx = this.lo.width / this.w, sy = this.lo.height / this.h;
+		this.sx = sx;
+		this.dpr = dpr;
 		this.loCtx.setTransform(sx, 0, 0, sy, 0, 0);
 		this.off.width = this.lo.width;
 		this.off.height = this.lo.height;
 		this.offCtx.setTransform(sx, 0, 0, sy, 0, 0);
-		// Resizing clears the canvases. A running loop repaints on its next
-		// step; anything else — reduced motion (read once at import, so it
-		// can turn on mid-call after `Atmosphere` stopped the loop) or a still
-		// palette — must repaint now, or the backdrop stays blank.
-		if (!this.running) this.frame();
+		// Resizing clears the canvases. Repaint now: the next wake can be a
+		// second away, and a still palette or reduced motion has none at all.
+		this.frame();
+	}
+
+	// Canvas filters measure blur in canvas pixels; the transform does not
+	// scale them. The original drew at the device pixel ratio, so its blur was
+	// `blur / dpr` CSS pixels; on the small canvas the same CSS size is
+	// `blur / dpr` times its scale.
+	blurPx(blur) {
+		return (blur * (this.sx || 0.25)) / (this.dpr || 1);
 	}
 
 	stop() {
@@ -274,17 +282,19 @@ class OrisoPond extends HTMLElement {
 		// Wake `rate` times a second, not on every display frame: the masses
 		// drift too slowly for more to be visible, and each wake costs the
 		// call's main thread. The host lowers the rate on phones and slow
-		// machines.
-		const rate = Math.max(0.2, Math.min(30, Number(this.getAttribute('rate')) || 5));
+		// machines; the drift keeps its speed and only takes coarser steps.
+		// Below two steps a second the fire's breathing starts to judder.
+		const rate = Math.max(2, Math.min(30, Number(this.getAttribute('rate')) || 5));
 		this.timer = setTimeout(
 			() => (this.raf = requestAnimationFrame(() => this.step())),
 			1000 / rate
 		);
 		// Clock is wall-time based (so it is identical on a 60Hz and a 120Hz
-		// display) and runs at 2x, which is what the motion constants below and
-		// the ripple durations are tuned against.
+		// display) and runs at 2x, which is what the motion constants below are
+		// tuned against. One step advances it by at most two wakes' worth, so
+		// after a hidden tab it resumes where it was instead of jumping.
 		const now = performance.now();
-		const dt = Math.min(5, (now - (this.last || now)) / 1000);
+		const dt = Math.min(2 / rate, (now - (this.last || now)) / 1000);
 		this.last = now;
 		this.t += dt * 2;
 		this.frame();
@@ -421,7 +431,7 @@ class OrisoPond extends HTMLElement {
 		g.globalAlpha = 1;
 		ctx.save();
 		ctx.globalCompositeOperation = cfg.blend || 'multiply';
-		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur * 0.25}px)`;
+		if ('filter' in ctx) ctx.filter = `blur(${this.blurPx(cfg.blur)}px)`;
 		ctx.globalAlpha = ('filter' in ctx ? 0.9 : 0.35) * (cfg.alpha ?? 1);
 		ctx.drawImage(this.off, 0, 0, w, h);
 		ctx.restore();
@@ -432,7 +442,7 @@ class OrisoPond extends HTMLElement {
 		const { ctx, w, h } = this;
 		ctx.save();
 		ctx.globalCompositeOperation = 'lighter';
-		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur * 0.25}px)`;
+		if ('filter' in ctx) ctx.filter = `blur(${this.blurPx(cfg.blur)}px)`;
 		for (let i = 0; i < cfg.count; i++) {
 			// Deterministic scatter — the sky is the same every time you open it.
 			const sx = (((Math.sin(i * 12.9898) * 43758.5453) % 1) + 1) % 1;
@@ -481,7 +491,7 @@ class OrisoPond extends HTMLElement {
 		g.globalAlpha = 1;
 		ctx.save();
 		ctx.globalCompositeOperation = 'screen';
-		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur * 0.25}px)`;
+		if ('filter' in ctx) ctx.filter = `blur(${this.blurPx(cfg.blur)}px)`;
 		ctx.globalAlpha = cfg.alpha ?? 0.5;
 		ctx.drawImage(this.off, 0, 0, w, h);
 		ctx.restore();
@@ -495,7 +505,7 @@ class OrisoPond extends HTMLElement {
 			cy = h * 0.52,
 			d = Math.hypot(w, h);
 		ctx.save();
-		if ('filter' in ctx) ctx.filter = `blur(${cfg.blur * 0.25}px)`;
+		if ('filter' in ctx) ctx.filter = `blur(${this.blurPx(cfg.blur)}px)`;
 
 		ctx.globalCompositeOperation = 'screen';
 		ctx.globalAlpha = 0.5;

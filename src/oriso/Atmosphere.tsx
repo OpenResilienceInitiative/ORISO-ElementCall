@@ -77,12 +77,19 @@ export interface DeviceHints {
  *
  * The masses drift so slowly that five wakes a second look the same as
  * thirty, and each wake is work on the call's main thread. On a phone or a
- * slow machine the call needs that thread more than the backdrop needs to
- * move, so it moves even less there.
+ * slow machine the call needs that thread more, so the backdrop wakes less
+ * often there: it drifts at the same speed, in coarser steps. Two is the
+ * floor; below it the fire's breathing judders.
+ *
+ * A phone is a touch screen that is also small; a narrow desktop window or
+ * an embedding panel is not one. "Slow" needs `deviceMemory`, which only
+ * Chromium reports: a core count alone is not trusted, because Firefox with
+ * resistFingerprinting reports two cores on any machine.
  */
 export function pondRate(d: DeviceHints): number {
-  if (d.coarsePointer || d.width < 700) return 1;
-  if ((d.cores ?? 8) <= 4 || (d.memoryGb ?? 8) <= 4) return 2;
+  if (d.coarsePointer && d.width < 1024) return 2;
+  if (d.memoryGb !== undefined && (d.memoryGb <= 4 || (d.cores ?? 8) <= 4))
+    return 3;
   return 5;
 }
 
@@ -90,8 +97,8 @@ function currentDeviceHints(): DeviceHints {
   const nav = navigator as Navigator & { deviceMemory?: number };
   return {
     coarsePointer:
-      typeof matchMedia === "function" &&
-      matchMedia("(pointer: coarse)").matches,
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches,
     width: window.innerWidth,
     cores: nav.hardwareConcurrency,
     memoryGb: nav.deviceMemory,
@@ -136,10 +143,14 @@ export const Atmosphere: React.FC<AtmosphereProps> = ({
     ref.current?.setAttribute("palette", palette);
   }, [palette]);
 
-  // Set before the element's first wake; it reads the attribute on every
-  // wake, so no restart is needed.
+  // The element reads `rate` on every wake, so updating the attribute is
+  // enough; it is recomputed when the window is resized or rotated.
   React.useEffect(() => {
-    ref.current?.setAttribute("rate", String(pondRate(currentDeviceHints())));
+    const apply = (): void =>
+      ref.current?.setAttribute("rate", String(pondRate(currentDeviceHints())));
+    apply();
+    window.addEventListener("resize", apply);
+    return (): void => window.removeEventListener("resize", apply);
   }, []);
 
   /*
