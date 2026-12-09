@@ -29,8 +29,8 @@ Please see LICENSE in the repository root for full details.
  * screen takes the full width at the top and the people sit below it in two
  * columns with their names. Turned sideways (full screen turns it), the screen
  * takes the height and the people sit beside it in one column. The caller
- * orders the people (raised hand, then speaking, then who spoke last), so the
- * "+N" mark holds the quiet ones.
+ * decides who gets the places (`nextShareOrder`): everybody keeps theirs,
+ * and somebody speaking or with a raised hand comes in from "+N".
  *
  * Pure, so every client draws the same stage and the tests pin it.
  */

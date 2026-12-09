@@ -5,7 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-import { type ReactNode, useCallback, useMemo, useRef } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { useObservableEagerState } from "observable-hooks";
 import { useTranslation } from "react-i18next";
 import { combineLatest, distinctUntilChanged, map, of, switchMap } from "rxjs";
@@ -46,7 +46,8 @@ import { trioShapes } from "../oriso/trio";
 import { kachelSize, orderForKacheln } from "../oriso/kacheln";
 import { KreisCentre } from "../oriso/KreisCentre";
 import { FIELD_RADIUS, type TileShape } from "../oriso/shape";
-import { type ShareName, sharePlan, shareTight } from "../oriso/shareLayout";
+import { type ShareName, sharePlan } from "../oriso/shareLayout";
+import { EMPTY_SHARE_ORDER, nextShareOrder } from "../oriso/shareOrder";
 import {
   type SpotlightSide,
   stageBesideSpotlight,
@@ -313,41 +314,38 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       [unpinned, pinned],
     );
     /*
-     * B11, on a phone while a screen is shared: a raised hand first, then
-     * whoever speaks, then who spoke last, so the places beside the screen
-     * hold what is happening and the "+N" mark the quiet ones. On a desktop
-     * every place stays put: the ring shows who speaks, nobody jumps.
+     * B11: who gets the places beside a shared screen. Everybody keeps the
+     * place they have; only somebody speaking or with a raised hand who is in
+     * "+N" comes in, taking the place of whoever was quiet longest
+     * (`nextShareOrder`). The places do not depend on the order, so the plan
+     * is made from the count alone.
      */
-    const spokeAt = useRef(new Map<string, number>());
-    const speakingIds = seats
-      .filter((s) => s.speaking)
-      .map((s) => s.mediaId)
-      .join(",");
-    const lastSpoke = useMemo(() => {
-      const now = Date.now();
-      for (const id of speakingIds.split(","))
-        if (id !== "") spokeAt.current.set(id, now);
-      return new Map(spokeAt.current);
-    }, [speakingIds]);
-    const tightShare = sharing && shareTight(stage);
-    const ordered = useMemo(
-      () =>
-        tightShare
-          ? [...seats].sort(
-              (a, b) =>
-                Number(b.handRaised) - Number(a.handRaised) ||
-                Number(b.speaking) - Number(a.speaking) ||
-                (lastSpoke.get(b.mediaId) ?? 0) -
-                  (lastSpoke.get(a.mediaId) ?? 0),
-            )
-          : seats,
-      [tightShare, seats, lastSpoke],
-    );
-    // The plan the places come from, so the screen and the places agree.
     const sharedPlan = useMemo(
-      () => (sharing ? sharePlan(ordered.length, stage, view) : null),
-      [sharing, ordered.length, stage, view],
+      () => (sharing ? sharePlan(seats.length, stage, view) : null),
+      [sharing, seats.length, stage, view],
     );
+    const shownCount =
+      sharedPlan === null
+        ? seats.length
+        : sharedPlan.shown.filter(Boolean).length;
+    const [shareOrder, setShareOrder] = useState(EMPTY_SHARE_ORDER);
+    const nextOrder = sharing
+      ? nextShareOrder(
+          shareOrder,
+          seats.map((s) => ({
+            id: s.mediaId,
+            active: s.speaking || s.handRaised,
+          })),
+          shownCount,
+        )
+      : EMPTY_SHARE_ORDER;
+    // Derived state, adjusted while rendering: the next render reads it.
+    if (nextOrder !== shareOrder) setShareOrder(nextOrder);
+    const ordered = useMemo(() => {
+      if (!sharing) return seats;
+      const byId = new Map(seats.map((s) => [s.mediaId, s]));
+      return nextOrder.order.flatMap((id) => byId.get(id) ?? []);
+    }, [sharing, seats, nextOrder]);
     // Somebody speaking or pinned stays big.
     const weightOf = (seat: Seat): number =>
       seat.speaking || seat.pinned ? SPEAKING_WEIGHT : 1;
