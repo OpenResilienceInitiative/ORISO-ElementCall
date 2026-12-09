@@ -731,6 +731,29 @@ describe.each([
   });
 
   /*
+   * B11, review on #252: joining a group call while somebody already shares
+   * a screen. The group's stage shows it from the first frame; the flag used
+   * to start false and be set by an effect, so the spotlight flashed first.
+   */
+  it("shows a group's running share on its own stage from the first frame (B11)", () => {
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: constant([aliceSharingScreen, bobParticipant]),
+          rtcMembers$: constant([localRtcMember, aliceRtcMember, bobRtcMember]),
+          windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
+        },
+        (vm) => {
+          expectObservable(
+            summarizeLayout$(vm.layout$).pipe(map((l) => l.type)),
+          ).toBe("a", { a: "grid" });
+        },
+        { orisoDesign: true, orisoCallType: "group" },
+      );
+    });
+  });
+
+  /*
    * Live test, 16 Nov (#2233): a screen share in a 1:1 is not a third
    * person. It used to make a third media tile, so the sharer got the Felder
    * and the viewer the Fokus, both with the view rail and the atmosphere.

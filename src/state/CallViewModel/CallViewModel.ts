@@ -1159,8 +1159,17 @@ export function createCallViewModel$(
     spotlightExpandedToggle$.pipe(accumulate(false, (expanded) => !expanded)),
   );
 
-  // ORISO (B11): whether the Kreis keeps a remote share in its middle.
-  const screenShareInGrid$ = new BehaviorSubject<boolean>(false);
+  /*
+   * ORISO (B11): whether a group's own stage shows a remote share (beside
+   * the people, `sharePlan`) instead of the spotlight. It starts from the
+   * conversation type, so somebody joining while a share runs sees no
+   * spotlight first; `InCallView` then follows the stage plan.
+   */
+  const screenShareInGrid$ = new BehaviorSubject<boolean>(
+    options.orisoDesign === true &&
+      options.orisoCallType != null &&
+      options.orisoCallType !== "single",
+  );
   const { setGridMode, gridMode$ } = createLayoutModeSwitch(
     scope,
     windowMode$,
