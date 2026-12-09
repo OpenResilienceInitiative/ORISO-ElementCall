@@ -460,7 +460,13 @@ describe("a compact capsule", () => {
         sel.includes(":hover") &&
         sel.trim().endsWith(".orisoHand"),
     ).join();
-    expect(back).toMatch(/gap:\s*3px/);
+    const gapOf = (body: string): string | undefined =>
+      /(?:^|;)\s*gap:\s*([^;]+)/.exec(body)?.[1].trim();
+    const base = bodiesWhere(
+      (sel) => sel.trim() === ".media.oriso .orisoHand",
+    ).join(";");
+    expect(gapOf(back)).toBeDefined();
+    expect(gapOf(back)).toBe(gapOf(base));
   });
 });
 
