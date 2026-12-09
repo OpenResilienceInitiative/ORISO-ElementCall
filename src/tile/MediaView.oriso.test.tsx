@@ -748,6 +748,50 @@ describe("the name where the layout placed it", () => {
     );
   });
 
+  it("keeps a compact capsule's hand and its time for screen readers", () => {
+    render(
+      <MediaView
+        {...base}
+        orisoIdentity={FOX}
+        raisedHandTime={new Date(Date.now() - 100_000)}
+        orisoShape={{
+          ...ring,
+          nameLabel: {
+            ...ring.nameLabel,
+            tier: "number",
+            text: "432",
+            compact: true,
+          },
+        }}
+      />,
+    );
+    expect(
+      screen.getByRole("img", { name: /Hand raised for 1:4\d/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("passes a lower-edge name's shift onto the stage to the stylesheet", () => {
+    render(
+      <MediaView
+        {...base}
+        orisoIdentity={FOX}
+        orisoShape={{
+          radius: "50%",
+          tilt: 0,
+          nameLabel: {
+            place: "bottom",
+            tier: "number",
+            text: "432",
+            anchor: { dx: -12.5, dy: 0, bx: 0.5, by: 1 },
+          },
+        }}
+      />,
+    );
+    expect(
+      screen.getByTestId("videoTile").style.getPropertyValue("--oriso-name-dx"),
+    ).toBe("-12.5px");
+  });
+
   it("is accessible with the short name showing", async () => {
     const { container } = render(
       <MediaView {...base} orisoIdentity={FOX} orisoShape={ring} />,

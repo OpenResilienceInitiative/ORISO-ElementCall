@@ -302,7 +302,7 @@ export const MediaView: FC<Props> = ({
    */
   const nameLabel =
     orisoIdentity === undefined ? undefined : orisoShape?.nameLabel;
-  const nameAnchor = nameLabel?.place === "ring" ? nameLabel.anchor : undefined;
+  const nameAnchor = nameLabel?.anchor;
   const shownName =
     nameLabel === undefined || nameLabel.tier === "full"
       ? undefined

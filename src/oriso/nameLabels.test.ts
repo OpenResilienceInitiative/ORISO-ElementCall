@@ -19,6 +19,7 @@ import { CAPSULE_HEIGHT, capsuleWidth } from "./nameFit";
 import {
   besideLabel,
   fieldLabel,
+  fieldLabels,
   groveLabels,
   kreisLabels,
   labelBox,
@@ -29,21 +30,34 @@ import {
 } from "./nameLabels";
 
 /*
- * What else stands in the capsules (#248 review): nobody muted, everybody
- * muted but one (a lecture), and a third with a hand up on top of that.
+ * What else stands in the capsules (#248 reviews): nobody muted, everybody
+ * muted but one (a lecture), and on top of that a third with a hand up, in
+ * all three arrangements of that third.
  */
+const handsAt =
+  (offset: number) =>
+  (count: number): LabelStatus[] =>
+    Array.from({ length: count }, (_, i) => ({
+      hand: i % 3 === offset,
+      muted: i > 0,
+    }));
 const STATUSES: Readonly<
   Record<string, (count: number) => (LabelStatus | undefined)[]>
 > = {
   none: () => [],
   muted: (count) =>
     Array.from({ length: count }, (_, i) => ({ hand: false, muted: i > 0 })),
-  hands: (count) =>
-    Array.from({ length: count }, (_, i) => ({
-      hand: i % 3 === 1,
-      muted: i > 0,
-    })),
+  hands0: handsAt(0),
+  hands1: handsAt(1),
+  hands2: handsAt(2),
 };
+const KINDS = Object.entries(STATUSES);
+const COUNTS = [3, 6, 9, 12, 14, 16, 18, 20, 24, 28, 32, 40];
+
+/** Every label of a view at the same step (Frank, 9 Dec: "Harmonie"). */
+function tiers(labels: readonly NameLabel[]): string[] {
+  return [...new Set(labels.map((l) => l.tier))];
+}
 
 const NAMES = [
   "ruhiger Fuchs 432",
@@ -157,24 +171,35 @@ describe("the Kreis: names outside the ring, beside their form", () => {
   });
 
   /*
-   * As far as a ring has room for a line of names. Past these counts the
-   * seats are closer together than a capsule is wide or high, even showing
-   * only the number and every other one a row further out; the Kreis above
-   * ~24 people is a view to leave (#245, follow-up).
+   * As far as one ring has room for one line of names, every name at the
+   * same step (Frank, 9 Dec 2026). Past these counts the seats are closer
+   * together than a capsule is wide or high, even showing only the number;
+   * a crowded Kreis gets more rings instead (#245, the follow-up).
    */
   const KREIS_FITS: readonly (readonly [typeof LAPTOP, number, number])[] = [
-    [LAPTOP, 1, 40],
-    [LAPTOP, 1.25, 32],
-    [LAPTOP, 1.5, 28],
-    [PHONE, 1, 28],
-    [PHONE, 1.25, 24],
-    [PHONE, 1.5, 16],
+    [LAPTOP, 1, 32],
+    [LAPTOP, 1.25, 24],
+    [LAPTOP, 1.5, 20],
+    [PHONE, 1, 18],
+    [PHONE, 1.25, 16],
+    [PHONE, 1.5, 14],
+  ];
+  // With every third hand up: a hand keeps its symbol even when compact.
+  const KREIS_FITS_HANDS: typeof KREIS_FITS = [
+    [LAPTOP, 1, 24],
+    [LAPTOP, 1.25, 20],
+    [LAPTOP, 1.5, 14],
+    [PHONE, 1, 14],
+    [PHONE, 1.25, 12],
+    [PHONE, 1.5, 9],
   ];
 
   it("keeps every capsule clear of every other, as far as the ring has room, with microphones off and hands up", () => {
-    for (const [kind, statusFor] of Object.entries(STATUSES))
-      for (const [stage, scale, most] of KREIS_FITS)
-        for (const count of [3, 6, 9, 12, 14, 16, 18, 20, 24, 28, 32, 40]) {
+    for (const [kind, statusFor] of KINDS)
+      for (const [stage, scale, most] of kind.startsWith("hands")
+        ? KREIS_FITS_HANDS
+        : KREIS_FITS)
+        for (const count of COUNTS) {
           if (count > most) continue;
           const forms = kreisForms(count, stage);
           const status = statusFor(count);
@@ -196,40 +221,64 @@ describe("the Kreis: names outside the ring, beside their form", () => {
         }
   });
 
-  it("keeps every name on the stage, top and bottom too", () => {
-    for (const stage of [LAPTOP, PHONE])
-      for (const scale of [1, 1.25, 1.5])
-        for (const count of [3, 12, 18, 24, 28]) {
-          const forms = kreisForms(count, stage);
-          const labels = kreisLabels(
-            forms,
-            names(count),
-            stage.width,
-            scale,
-            [],
-            stage.height,
-          );
-          for (const b of boxes(forms, labels, scale))
+  it("keeps every name on the stage, on all four sides, whatever stands beside it", () => {
+    for (const [kind, statusFor] of KINDS)
+      for (const stage of [LAPTOP, PHONE])
+        for (const scale of [1, 1.25, 1.5])
+          for (const count of COUNTS) {
+            const forms = kreisForms(count, stage);
+            const status = statusFor(count);
+            const labels = kreisLabels(
+              forms,
+              names(count),
+              stage.width,
+              scale,
+              status,
+              stage.height,
+            );
+            for (const b of boxes(forms, labels, scale, status))
+              expect({
+                kind,
+                stage: stage.width,
+                scale,
+                count,
+                inside:
+                  b.l >= 0 &&
+                  b.r <= stage.width &&
+                  b.t >= 0 &&
+                  b.b <= stage.height,
+              }).toEqual({
+                kind,
+                stage: stage.width,
+                scale,
+                count,
+                inside: true,
+              });
+          }
+  });
+
+  it("shows every name in the ring at the same step", () => {
+    for (const [kind, statusFor] of KINDS)
+      for (const stage of [LAPTOP, PHONE])
+        for (const scale of [1, 1.25, 1.5])
+          for (const count of COUNTS) {
+            const forms = kreisForms(count, stage);
+            const labels = kreisLabels(
+              forms,
+              names(count),
+              stage.width,
+              scale,
+              statusFor(count),
+              stage.height,
+            );
             expect({
+              kind,
               stage: stage.width,
               scale,
               count,
-              inside: b.t >= 0 && b.b <= stage.height,
-            }).toEqual({ stage: stage.width, scale, count, inside: true });
-        }
-  });
-
-  it("never runs a name past the stage's edge", () => {
-    for (const stage of [LAPTOP, PHONE])
-      for (const count of [3, 12, 18]) {
-        const forms = kreisForms(count, stage);
-        const labels = kreisLabels(forms, names(count), stage.width, 1.5);
-        for (const b of boxes(forms, labels, 1.5)) {
-          if (labels.every((l) => l.tier === "number")) continue;
-          expect(b.l).toBeGreaterThanOrEqual(0);
-          expect(b.r).toBeLessThanOrEqual(stage.width);
-        }
-      }
+              steps: tiers(labels).length,
+            }).toEqual({ kind, stage: stage.width, scale, count, steps: 1 });
+          }
   });
 
   it("leaves room for a raised hand beside the name", () => {
@@ -289,18 +338,18 @@ describe("the Hain: names on the lower edge of the form", () => {
   const GROVE_FITS_HANDS: typeof GROVE_FITS = [
     [LAPTOP, 1, 40],
     [LAPTOP, 1.25, 32],
-    [LAPTOP, 1.5, 18],
+    [LAPTOP, 1.5, 20],
     [PHONE, 1, 14],
-    [PHONE, 1.25, 12],
-    [PHONE, 1.5, 12],
+    [PHONE, 1.25, 9],
+    [PHONE, 1.5, 6],
   ];
 
   it("keeps every capsule clear of every other, as far as the grove has room, with microphones off and hands up", () => {
-    for (const [kind, statusFor] of Object.entries(STATUSES))
-      for (const [stage, scale, most] of kind === "hands"
+    for (const [kind, statusFor] of KINDS)
+      for (const [stage, scale, most] of kind.startsWith("hands")
         ? GROVE_FITS_HANDS
         : GROVE_FITS)
-        for (const count of [3, 6, 9, 12, 14, 16, 18, 20, 24, 28, 32, 40]) {
+        for (const count of COUNTS) {
           if (count > most) continue;
           const forms = grove(count, stage);
           const status = statusFor(count);
@@ -313,6 +362,61 @@ describe("the Hain: names on the lower edge of the form", () => {
             overlaps: overlaps(boxes(forms, labels, scale, status)),
           }).toEqual({ kind, stage: stage.width, scale, count, overlaps: 0 });
         }
+  });
+
+  it("shows every name in the grove at the same step, and keeps it on the stage", () => {
+    for (const [kind, statusFor] of KINDS)
+      for (const stage of [LAPTOP, PHONE])
+        for (const scale of [1, 1.25, 1.5])
+          for (const count of COUNTS) {
+            const forms = grove(count, stage);
+            const status = statusFor(count);
+            const labels = groveLabels(
+              forms,
+              names(count),
+              scale,
+              status,
+              stage.width,
+            );
+            const outside = boxes(forms, labels, scale, status).filter(
+              (b) => b.l < 0 || b.r > stage.width,
+            ).length;
+            expect({
+              kind,
+              stage: stage.width,
+              scale,
+              count,
+              steps: tiers(labels).length,
+              outside,
+            }).toEqual({
+              kind,
+              stage: stage.width,
+              scale,
+              count,
+              steps: 1,
+              outside: 0,
+            });
+          }
+  });
+
+  it("makes only the capsule compact that has to be", () => {
+    // Two forms side by side; the first with a raised hand, the second
+    // muted. Dropping the first one's hand time is enough to clear them.
+    const forms = [
+      { x: 0, y: 0, width: 60, height: 60 },
+      { x: 70, y: 0, width: 60, height: 60 },
+    ];
+    const labels = groveLabels(
+      forms,
+      ["a 1", "b 2"],
+      1,
+      [
+        { hand: true, muted: false },
+        { hand: false, muted: true },
+      ],
+      400,
+    );
+    expect(labels.map((l) => l.compact ?? false)).toEqual([true, false]);
   });
 
   it("shows the full name where the form is wide enough", () => {
@@ -341,6 +445,26 @@ describe("Felder and Kacheln: the name at the field's lower left", () => {
     expect(
       fieldLabel({ ...field, width: 130 }, "Beratung · Frau Keller"),
     ).toEqual({ place: "inside", tier: "short", text: "Frau Keller" });
+  });
+
+  it("shows every field's name at the same step", () => {
+    // Felder of different widths, as the split stage makes them.
+    const fields = [
+      { x: 0, y: 0, width: 400, height: 300 },
+      { x: 400, y: 0, width: 130, height: 300 },
+      { x: 530, y: 0, width: 220, height: 300 },
+    ];
+    const labels = fieldLabels(fields, [
+      "ruhiger Fuchs 432",
+      "Beratung · Frau Keller",
+      "stilles Pferd 907",
+    ]);
+    expect(tiers(labels)).toEqual(["short"]);
+    expect(labels.map((l) => l.text)).toEqual([
+      "Fuchs 432",
+      "Frau Keller",
+      "Pferd 907",
+    ]);
   });
 
   it("keeps the capsule's height in mind at a bigger size", () => {

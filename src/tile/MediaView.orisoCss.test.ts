@@ -374,3 +374,48 @@ describe("a name beside a shared screen (B11)", () => {
       expect(sel).toMatch(/:not\(\s*:hover,\s*:focus-within\s*\)/);
   });
 });
+
+/*
+ * A compact capsule (#245) keeps its muted microphone and its hand's time
+ * for screen readers only, and shows them again on hover and on focus.
+ */
+describe("a compact capsule", () => {
+  // Selectors as one line: the formatter breaks long ones.
+  const where = (match: (sel: string) => boolean): string[] =>
+    bodiesWhere((sel) => match(sel.replace(/\s+/g, " ")));
+  const hidden = where((sel) =>
+    sel.includes('[data-oriso-name-compact="true"] .orisoHand > span'),
+  ).join();
+  const shown = where(
+    (sel) =>
+      sel.includes(":hover") &&
+      sel.includes('[data-oriso-name-compact="true"]') &&
+      sel.includes(".orisoHand > span"),
+  ).join();
+
+  it("hides the microphone and the hand's time visually, not from screen readers", () => {
+    expect(hidden).toMatch(/clip-path:\s*inset\(50%\)/);
+    expect(hidden).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+  });
+
+  it("shows them again on hover and on focus", () => {
+    expect(shown).toMatch(/clip-path:\s*none/);
+    expect(
+      where(
+        (sel) =>
+          sel.includes(":focus-within") &&
+          sel.includes('[data-oriso-name-compact="true"]'),
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+});
+
+describe("a name on the lower edge", () => {
+  it("follows the layout's shift onto the stage", () => {
+    const body = bodiesWhere(
+      (sel) =>
+        sel.trim() === '.media.oriso[data-oriso-name-place="bottom"] .nameTag',
+    ).join();
+    expect(body).toMatch(/left:\s*calc\(50% \+ var\(--oriso-name-dx, 0px\)\)/);
+  });
+});

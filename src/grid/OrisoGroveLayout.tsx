@@ -29,10 +29,11 @@ import { useOrisoPins, useOrisoView } from "../oriso/useOrisoView";
 import { kreisPlan } from "../oriso/kreis";
 import {
   besideLabel,
-  fieldLabel,
+  fieldLabels,
   groveLabels,
   kreisLabels,
   type LabelStatus,
+  type NameLabel,
 } from "../oriso/nameLabels";
 import { NAME_SCALE, useNameSize } from "../oriso/nameSize";
 import { shownNameOnStage, useOrisoStage } from "../oriso/useOrisoIdentities";
@@ -549,48 +550,68 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       const map = new Map<string, TileShape>();
       if (sharing) {
         // B11: on a form's lower edge, inside a rectangle, or beside a
-        // list's small picture, as the view's look has it.
-        const onForms = placed.filter((p) => p.shareName === "bottom");
-        const formLabels = groveLabels(
-          onForms,
-          onForms.map((p) => nameOf(p.mediaId)),
-          scale,
-          onForms.map((p) => statusOf(p.mediaId)),
-          stage.width,
-        );
-        const formLabel = new Map(
-          onForms.map((p, i) => [p.mediaId, formLabels[i]]),
-        );
+        // list's small picture, as the view's look has it; one step for
+        // each kind (#245).
+        const group = (kind: string): Placed[] =>
+          placed.filter((p) => p.shareName === kind);
+        const labelsFor = (
+          kind: string,
+          fit: (ps: Placed[]) => NameLabel[],
+        ): [string, NameLabel][] => {
+          const ps = group(kind);
+          const labels = fit(ps);
+          return ps.map((p, i) => [p.mediaId, labels[i]]);
+        };
+        const label = new Map([
+          ...labelsFor("bottom", (ps) =>
+            groveLabels(
+              ps,
+              ps.map((p) => nameOf(p.mediaId)),
+              scale,
+              ps.map((p) => statusOf(p.mediaId)),
+              stage.width,
+            ),
+          ),
+          ...labelsFor("inside", (ps) =>
+            fieldLabels(
+              ps,
+              ps.map((p) => nameOf(p.mediaId)),
+              scale,
+              ps.map((p) => statusOf(p.mediaId)),
+            ),
+          ),
+          ...labelsFor("beside", (ps) =>
+            ps.map((p) =>
+              besideLabel(
+                nameOf(p.mediaId),
+                p.nameRoom ?? 0,
+                scale,
+                statusOf(p.mediaId),
+              ),
+            ),
+          ),
+        ]);
         for (const p of placed)
-          map.set(p.mediaId, {
-            ...p.shape,
-            nameLabel:
-              p.shareName === "beside"
-                ? besideLabel(
-                    nameOf(p.mediaId),
-                    p.nameRoom ?? 0,
-                    scale,
-                    statusOf(p.mediaId),
-                  )
-                : p.shareName === "inside"
-                  ? fieldLabel(p, nameOf(p.mediaId), scale, statusOf(p.mediaId))
-                  : formLabel.get(p.mediaId),
-          });
-      } else if (scrolls)
-        for (const seat of sheet)
+          map.set(p.mediaId, { ...p.shape, nameLabel: label.get(p.mediaId) });
+      } else if (scrolls) {
+        // Every field of the sheet is the same size; one step for all.
+        const tile = { x: 0, y: 0, width: sheetWidth, height: sheetHeight };
+        const labels = fieldLabels(
+          sheet.map(() => tile),
+          sheet.map((seat) => nameOf(seat.mediaId)),
+          scale,
+          sheet.map((seat) => statusOf(seat.mediaId)),
+        );
+        sheet.forEach((seat, i) =>
           map.set(seat.mediaId, {
             radius: FIELD_RADIUS,
             tilt: 0,
             body: false,
             contentShare: FIELD_FACE_SHARE,
-            nameLabel: fieldLabel(
-              { x: 0, y: 0, width: sheetWidth, height: sheetHeight },
-              nameOf(seat.mediaId),
-              scale,
-              statusOf(seat.mediaId),
-            ),
-          });
-      else if (view === "kreis" || view === "hain") {
+            nameLabel: labels[i],
+          }),
+        );
+      } else if (view === "kreis" || view === "hain") {
         const forms = placed.map((p) => ({
           x: p.x,
           y: p.y,
@@ -614,17 +635,18 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         placed.forEach((p, i) =>
           map.set(p.mediaId, { ...p.shape, nameLabel: labels[i] }),
         );
-      } else
-        for (const p of placed)
-          map.set(p.mediaId, {
-            ...p.shape,
-            nameLabel: fieldLabel(
-              p,
-              nameOf(p.mediaId),
-              scale,
-              statusOf(p.mediaId),
-            ),
-          });
+      } else {
+        // The split Felder differ in size; the narrowest sets the step.
+        const labels = fieldLabels(
+          placed,
+          placed.map((p) => nameOf(p.mediaId)),
+          scale,
+          placed.map((p) => statusOf(p.mediaId)),
+        );
+        placed.forEach((p, i) =>
+          map.set(p.mediaId, { ...p.shape, nameLabel: labels[i] }),
+        );
+      }
       return map;
     }, [
       sharing,
