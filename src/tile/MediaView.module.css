@@ -946,3 +946,9 @@ unconditionally select the container so we can use cqmin units */
 .media.oriso[data-oriso-name-compact="true"] .orisoHand {
   gap: 0;
 }
+
+/* Its time back on hover or focus, its gap back with it. */
+.media.oriso[data-oriso-name-compact="true"]:is(:hover, :focus-within)
+  .orisoHand {
+  gap: 3px;
+}
