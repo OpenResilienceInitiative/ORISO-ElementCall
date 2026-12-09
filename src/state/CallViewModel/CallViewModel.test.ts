@@ -754,6 +754,74 @@ describe.each([
   });
 
   /*
+   * B11, re-review on #252: the flag follows the stage plan in the view
+   * model. While the plan is a 1:1 (up to two people) a share goes to the
+   * spotlight; from the third person the group's stage shows it, without a
+   * flash of the other first.
+   */
+  it("moves a running share onto the group's stage as people arrive one by one (B11)", () => {
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: behavior("ab", {
+            a: [aliceSharingScreen],
+            b: [aliceSharingScreen, bobParticipant],
+          }),
+          rtcMembers$: behavior("ab", {
+            a: [localRtcMember, aliceRtcMember],
+            b: [localRtcMember, aliceRtcMember, bobRtcMember],
+          }),
+          windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
+        },
+        (vm) => {
+          expectObservable(
+            summarizeLayout$(vm.layout$).pipe(map((l) => l.type)),
+          ).toBe("ab", { a: "spotlight-landscape", b: "grid" });
+        },
+        { orisoDesign: true, orisoCallType: "group" },
+      );
+    });
+  });
+
+  it("shows a group's running share on its stage without a conversation type (B11)", () => {
+    // No `orisoCallType` on the URL, but three people: the stage plan is a
+    // group's, and so is the share's place, from the first frame.
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: constant([aliceSharingScreen, bobParticipant]),
+          rtcMembers$: constant([localRtcMember, aliceRtcMember, bobRtcMember]),
+          windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
+        },
+        (vm) => {
+          expectObservable(
+            summarizeLayout$(vm.layout$).pipe(map((l) => l.type)),
+          ).toBe("a", { a: "grid" });
+        },
+        { orisoDesign: true },
+      );
+    });
+  });
+
+  it("keeps a two-person group's share in the spotlight, with no flash (B11)", () => {
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: constant([aliceSharingScreen]),
+          rtcMembers$: constant([localRtcMember, aliceRtcMember]),
+          windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
+        },
+        (vm) => {
+          expectObservable(
+            summarizeLayout$(vm.layout$).pipe(map((l) => l.type)),
+          ).toBe("a", { a: "spotlight-landscape" });
+        },
+        { orisoDesign: true, orisoCallType: "group" },
+      );
+    });
+  });
+
+  /*
    * Live test, 16 Nov (#2233): a screen share in a 1:1 is not a third
    * person. It used to make a third media tile, so the sharer got the Felder
    * and the viewer the Fokus, both with the view rail and the atmosphere.

@@ -146,6 +146,7 @@ import {
   type OrisoCallType,
   type StagePlan,
   stagePlan,
+  isGroupPlan,
 } from "../../oriso/stageViews.ts";
 import { cameraOnInOneOnOne$ } from "../../oriso/oneOnOneCamera.ts";
 import {
@@ -384,8 +385,6 @@ export interface CallViewModel {
   toggleSpotlightExpanded$: Behavior<(() => void) | null>;
   gridMode$: Behavior<GridMode>;
   setGridMode: (value: GridMode) => void;
-  /** ORISO (B11): keep grid mode when somebody else shares a screen. */
-  setScreenShareInGrid: (value: boolean) => void;
 
   // media view models and layout
   grid$: Behavior<UserMediaViewModel[]>;
@@ -1159,22 +1158,48 @@ export function createCallViewModel$(
     spotlightExpandedToggle$.pipe(accumulate(false, (expanded) => !expanded)),
   );
 
+  const orisoPeople$ = mediaItems$.pipe(
+    map((mediaItems) =>
+      // People as the 1:1 counts them: my own second device is still me.
+      peopleCount(
+        mediaItems
+          .filter((m): m is UserMedia => m instanceof UserMedia)
+          .map((m) => m.vm),
+      ),
+    ),
+    distinctUntilChanged(),
+  );
+  const orisoPlan$ = scope.behavior(
+    orisoPeople$.pipe(
+      map((people) =>
+        stagePlan({
+          people,
+          callType: options.orisoCallType ?? null,
+          intent: options.orisoCallIntent ?? null,
+        }),
+      ),
+      // One to two people, or three to four, is the same plan.
+      distinctUntilChanged(
+        (a, b) => a.offer === b.offer && a.fallback === b.fallback,
+      ),
+    ),
+  );
   /*
    * ORISO (B11): whether a group's own stage shows a remote share (beside
-   * the people, `sharePlan`) instead of the spotlight. It starts from the
-   * conversation type, so somebody joining while a share runs sees no
-   * spotlight first; `InCallView` then follows the stage plan.
+   * the people, `sharePlan`) instead of the spotlight: whenever the stage
+   * plan is a group's. Derived here, from the first frame and as people
+   * arrive, rather than set by the view afterwards (review on #252).
    */
-  const screenShareInGrid$ = new BehaviorSubject<boolean>(
-    options.orisoDesign === true &&
-      options.orisoCallType != null &&
-      options.orisoCallType !== "single",
+  const screenShareInGrid$ = scope.behavior(
+    options.orisoDesign === true
+      ? orisoPlan$.pipe(map(isGroupPlan), distinctUntilChanged())
+      : of(false),
   );
   const { setGridMode, gridMode$ } = createLayoutModeSwitch(
     scope,
     windowMode$,
     hasRemoteScreenShares$,
-    scope.behavior(screenShareInGrid$),
+    screenShareInGrid$,
   );
 
   const gridLayoutMedia$: Observable<GridLayoutMedia> = combineLatest(
@@ -1369,17 +1394,6 @@ export function createCallViewModel$(
    * the plan: below three the 1:1's rules apply, the person waiting alone for
    * the other one included (Frank, 1 Dec 2026).
    */
-  const orisoPeople$ = mediaItems$.pipe(
-    map((mediaItems) =>
-      // People as the 1:1 counts them: my own second device is still me.
-      peopleCount(
-        mediaItems
-          .filter((m): m is UserMedia => m instanceof UserMedia)
-          .map((m) => m.vm),
-      ),
-    ),
-    distinctUntilChanged(),
-  );
   const orisoPictureShown$ = scope.behavior(
     mediaItems$.pipe(
       switchMap((mediaItems) => {
@@ -1856,8 +1870,6 @@ export function createCallViewModel$(
     toggleSpotlightExpanded$: toggleSpotlightExpanded$,
     gridMode$: gridMode$,
     setGridMode: setGridMode,
-    setScreenShareInGrid: (value: boolean): void =>
-      screenShareInGrid$.next(value),
     grid$: grid$,
     spotlight$: spotlight$,
     pip$: pip$,
@@ -1893,21 +1905,7 @@ export function createCallViewModel$(
     ),
     orisoCameraOn$: orisoCameraOn$,
     orisoPictureShown$: orisoPictureShown$,
-    orisoPlan$: scope.behavior(
-      orisoPeople$.pipe(
-        map((people) =>
-          stagePlan({
-            people,
-            callType: options.orisoCallType ?? null,
-            intent: options.orisoCallIntent ?? null,
-          }),
-        ),
-        // One to two people, or three to four, is the same plan.
-        distinctUntilChanged(
-          (a, b) => a.offer === b.offer && a.fallback === b.fallback,
-        ),
-      ),
-    ),
+    orisoPlan$: orisoPlan$,
     orisoSpeaker$,
     tileStoreGeneration$: tileStoreGeneration$,
     showSpotlightIndicators$: showSpotlightIndicators$,
