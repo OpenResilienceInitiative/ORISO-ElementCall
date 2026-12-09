@@ -50,6 +50,7 @@ export default defineConfig({
         orisoStage: "harness/orisoStage.html",
         selectionRing: "harness/selectionRing.html",
         settings: "harness/settings.html",
+        shareRaster: "harness/shareRaster.html",
       },
     },
   },
