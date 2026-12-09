@@ -330,7 +330,10 @@ export const MediaView: FC<Props> = ({
          */
         <>
           <span className={styles.nameShown} aria-hidden="true">
-            {shownName}
+            {/* Head and tail: a short name held narrower than its text
+                (`nameLabel.max`) loses its middle, never its number. */}
+            <span className={styles.nameHead}>{splitName(shownName).head}</span>
+            <span className={styles.nameTail}>{splitName(shownName).tail}</span>
           </span>
           <span className={styles.nameFull}>{displayName}</span>
         </>
@@ -361,10 +364,14 @@ export const MediaView: FC<Props> = ({
       style={
         orisoFocusShift === undefined &&
         orisoCircle === undefined &&
-        nameAnchor === undefined
+        nameAnchor === undefined &&
+        nameLabel?.max === undefined
           ? style
           : {
               ...style,
+              ...(nameLabel?.max === undefined
+                ? {}
+                : { "--oriso-name-max": `${nameLabel.max}px` }),
               ...(nameAnchor === undefined
                 ? {}
                 : {

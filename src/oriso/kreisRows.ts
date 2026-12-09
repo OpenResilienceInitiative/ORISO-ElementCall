@@ -76,9 +76,47 @@ export function kreisRows(
   stage: { width: number; height: number; offsetY?: number },
   emphasised: ReadonlySet<number> = new Set(),
 ): KreisRows {
-  const ring = kreisPlan(count, stage, emphasised);
+  // Three or fewer are no rows; the ring's own small-group rules hold.
+  if (count <= 3) return { ...kreisPlan(count, stage, emphasised), rows: 1 };
+  /*
+   * Where everybody sits depends on how many there are and on the stage,
+   * not on who speaks: worked out once and kept (it takes a few
+   * milliseconds for 40), while somebody speaking only changes sizes.
+   */
+  const key = `${count}:${stage.width}x${stage.height}+${stage.offsetY ?? 0}`;
+  if (cache?.key !== key) cache = { key, plan: arrange(count, stage) };
+  const { centre, indicator, rows, places, size } = cache.plan;
+  if (places === null)
+    return { ...kreisPlan(count, stage, emphasised), rows: 1 };
+  const big = Math.min(size * KREIS_EMPHASIS, size * (1 + SPACE));
+  return {
+    centre,
+    indicator,
+    rows,
+    seats: places.map((p, i): KreisSpot => {
+      const s = emphasised.has(i) ? big : size;
+      return { x: p.x - s / 2, y: p.y - s / 2, size: s };
+    }),
+  };
+}
+
+interface Arrangement {
+  centre: KreisSpot;
+  indicator: boolean;
+  rows: number;
+  size: number;
+  /** The seats' middles in seat order; null where rows do not work. */
+  places: Seat[] | null;
+}
+
+let cache: { key: string; plan: Arrangement } | null = null;
+
+function arrange(
+  count: number,
+  stage: { width: number; height: number; offsetY?: number },
+): Arrangement {
+  const ring = kreisPlan(count, stage);
   const { centre, indicator } = ring;
-  if (count <= 0) return { ...ring, rows: 0 };
   const offsetY = stage.offsetY ?? 0;
   const room = haloRoomFor(stage.width, stage.height);
   const bounds = {
@@ -120,10 +158,32 @@ export function kreisRows(
 
   // The biggest forms that seat everybody, then fewer rows where that costs
   // the forms little.
-  let best: Layout | null = null;
-  for (let size = largest; size >= SMALLEST && best === null; size--)
-    best = layoutFor(size);
-  if (best === null) return { ...ring, rows: 1 };
+  const none: Arrangement = {
+    centre,
+    indicator,
+    rows: 1,
+    size: 0,
+    places: null,
+  };
+  if (largest < SMALLEST) return none;
+  // The biggest forms that seat everybody: halved down to the pixel, then
+  // a few pixels above checked, since room does not shrink quite evenly.
+  let lo = SMALLEST - 1;
+  let hi = largest;
+  if (layoutFor(SMALLEST) === null) return none;
+  lo = SMALLEST;
+  while (hi - lo > 1) {
+    const midSize = Math.floor((lo + hi) / 2);
+    if (layoutFor(midSize) !== null) lo = midSize;
+    else hi = midSize;
+  }
+  if (layoutFor(hi) !== null) lo = hi;
+  let best = layoutFor(lo)!;
+  for (let size = lo + 1; size <= Math.min(largest, lo + 4); size++) {
+    const bigger = layoutFor(size);
+    if (bigger !== null) best = bigger;
+  }
+  // Fewer rows where that costs the forms little.
   for (
     let size = best.size - 1;
     size >= Math.max(SMALLEST, best.size * FEWER_ROWS);
@@ -132,21 +192,24 @@ export function kreisRows(
     const fewer = layoutFor(size);
     if (fewer !== null && fewer.rows.length < best.rows.length) best = fewer;
   }
-
-  const seats = seat(best, count, cx, cy);
-  if (seats === null) return { ...ring, rows: 1 };
+  // Seated, or a size smaller where the mirror cannot be kept.
+  let seats: Seat[] | null = null;
+  for (let tries = 0; seats === null && tries < 8; tries++) {
+    seats = seat(best, count, cx, cy);
+    if (seats !== null) break;
+    const smaller = layoutFor(best.size - 1);
+    if (smaller === null) return none;
+    best = smaller;
+  }
+  if (seats === null) return none;
   // Around the circle from the top, inner rows first.
   seats.sort((a, b) => a.row - b.row || turn(a.angle) - turn(b.angle));
-  const { size } = best;
-  const big = Math.min(size * KREIS_EMPHASIS, size * (1 + SPACE));
   return {
     centre,
     indicator,
     rows: best.rows.length,
-    seats: seats.map((p, i): KreisSpot => {
-      const s = emphasised.has(i) ? big : size;
-      return { x: p.x - s / 2, y: p.y - s / 2, size: s };
-    }),
+    size: best.size,
+    places: seats,
   };
 }
 
@@ -168,7 +231,7 @@ function arcsOn(
   size: number,
   b: { left: number; right: number; top: number; bottom: number },
 ): Arc[] {
-  const steps = 720;
+  const steps = 360;
   const da = (2 * Math.PI) / steps;
   // Measured from the middle line, so a seat and its mirror image are
   // judged alike to the last bit.
@@ -341,4 +404,27 @@ function spread(
     if (!moved) break;
   }
   return left === 0 ? each : null;
+}
+
+/** How much bigger rows must make the forms before they replace the ring. */
+const ROWS_WORTH = 1.15;
+
+/**
+ * The Kreis as it is drawn: the single ring (`kreisPlan`, `rows: 1`) while
+ * it gives the forms nearly as much room, rows (`kreisRows`) where they
+ * make the forms clearly bigger.
+ */
+export function kreisSeats(
+  count: number,
+  stage: { width: number; height: number; offsetY?: number },
+  emphasised: ReadonlySet<number> = new Set(),
+): KreisRows {
+  const ring = kreisPlan(count, stage, emphasised);
+  if (count <= 3) return { ...ring, rows: 1 };
+  const rows = kreisRows(count, stage, emphasised);
+  const base = (plan: KreisPlan): number =>
+    Math.min(...plan.seats.map((s) => s.size));
+  return rows.rows > 1 && base(rows) >= base(ring) * ROWS_WORTH
+    ? rows
+    : { ...ring, rows: 1 };
 }

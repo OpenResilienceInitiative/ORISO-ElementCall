@@ -844,6 +844,8 @@ unconditionally select the container so we can use cqmin units */
 }
 
 .media.oriso[data-oriso-name-place] .nameTag > .name {
+  /* A short name the layout held narrower (`nameLabel.max`). */
+  max-inline-size: var(--oriso-name-max, none);
   display: inline-flex;
   overflow-wrap: normal;
   hyphens: manual;
@@ -965,4 +967,11 @@ unconditionally select the container so we can use cqmin units */
 
 .media.oriso[data-oriso-name-compact="true"] .orisoHand {
   gap: 0;
+}
+
+/* The shown short name cuts like the full one: the head gives way. */
+.media.oriso .nameShown {
+  display: inline-flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }

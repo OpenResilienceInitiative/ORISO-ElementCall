@@ -671,8 +671,8 @@ describe("the name where the layout placed it", () => {
     render(<MediaView {...base} orisoIdentity={FOX} orisoShape={ring} />);
     const tag = screen.getByTestId("name_tag");
     expect(tag).toHaveAttribute("title", "ruhiger Fuchs 432");
-    const shown = screen.getByText("Fuchs 432");
-    expect(shown).toHaveAttribute("aria-hidden", "true");
+    const shown = tag.querySelector("[aria-hidden='true']");
+    expect(shown?.textContent).toBe("Fuchs 432");
     const full = screen.getByText("ruhiger Fuchs 432");
     expect(full.closest("[aria-hidden]")).toBeNull();
     expect(tag.contains(full)).toBe(true);
@@ -690,10 +690,10 @@ describe("the name where the layout placed it", () => {
         }}
       />,
     );
-    expect(screen.getByText("Mehmet Y.")).toHaveAttribute(
-      "aria-hidden",
-      "true",
-    );
+    expect(
+      screen.getByTestId("name_tag").querySelector("[aria-hidden='true']")
+        ?.textContent,
+    ).toBe("Mehmet Y.");
   });
 
   it("shows only the full name where all of it fits", () => {
@@ -790,6 +790,31 @@ describe("the name where the layout placed it", () => {
     expect(
       screen.getByTestId("videoTile").style.getPropertyValue("--oriso-name-dx"),
     ).toBe("-12.5px");
+  });
+
+  it("holds a cut short name to its width and keeps its number", () => {
+    render(
+      <MediaView
+        {...base}
+        displayName="flinkes Eichhorn 46"
+        orisoIdentity={FOX}
+        orisoShape={{
+          radius: "50%",
+          tilt: 0,
+          nameLabel: {
+            place: "bottom",
+            tier: "short",
+            text: "Eichhorn 46",
+            max: 60,
+          },
+        }}
+      />,
+    );
+    const tile = screen.getByTestId("videoTile");
+    expect(tile.style.getPropertyValue("--oriso-name-max")).toBe("60px");
+    const shown = screen.getByTestId("name_tag").querySelector("[aria-hidden]");
+    // Head and tail, so the stylesheet cuts the middle, never the number.
+    expect(shown?.lastElementChild?.textContent).toBe("n 46");
   });
 
   it("is accessible with the short name showing", async () => {

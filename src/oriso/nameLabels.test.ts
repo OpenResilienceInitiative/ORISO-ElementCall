@@ -26,6 +26,7 @@ import {
   type LabelForm,
   type LabelStatus,
   labelStatusWidth,
+  labelWidth,
   type NameLabel,
 } from "./nameLabels";
 
@@ -100,7 +101,7 @@ function boxes(
     const b = labelBox(
       forms[i],
       label,
-      capsuleWidth(label.text, scale, labelStatusWidth(label, status[i])),
+      labelWidth(label, scale, status[i]),
       scale,
     );
     return { l: b.x, r: b.x + b.width, t: b.y, b: b.y + b.height };
@@ -397,6 +398,62 @@ describe("the Hain: names on the lower edge of the form", () => {
               outside: 0,
             });
           }
+  });
+
+  it("lets a name pass a round neighbour's corner", () => {
+    // The forms are round: the second one's square box reaches into the
+    // first one's name line, its round shape does not.
+    const forms = [
+      { x: 0, y: 0, width: 100, height: 100 },
+      { x: 95, y: 75, width: 100, height: 100 },
+    ];
+    const labels = groveLabels(
+      forms,
+      ["ruhiger Fuchs 432", "stilles Pferd 907"],
+      1,
+      [],
+      400,
+    );
+    expect(labels.map((l) => l.text)).toEqual(["Fuchs 432", "Pferd 907"]);
+  });
+
+  it("cuts one long short name in the middle rather than show only numbers", () => {
+    // Two forms of 96px, 100px apart: "Eichhorn 46" needs about 101px.
+    const forms = [
+      { x: 0, y: 0, width: 96, height: 96 },
+      { x: 100, y: 0, width: 96, height: 96 },
+    ];
+    const labels = groveLabels(
+      forms,
+      ["flinkes Eichhorn 46", "stilles Pferd 907"],
+      1,
+      [],
+      400,
+    );
+    expect(labels.map((l) => l.tier)).toEqual(["short", "short"]);
+    expect(labels.map((l) => l.text)).toEqual(["Eichhorn 46", "Pferd 907"]);
+    // The first is held narrower than its text; the stylesheet cuts its
+    // middle and keeps the number.
+    expect(labels[0].max).toBeLessThan(capsuleWidth("Eichhorn 46") - 24);
+    expect(labels[1].max).toBeUndefined();
+    const [a, b] = boxes(forms, labels, 1);
+    expect(meet(a, b)).toBe(false);
+  });
+
+  it("makes one capsule with a raised hand compact rather than show only numbers", () => {
+    const forms = [
+      { x: 0, y: 0, width: 96, height: 96 },
+      { x: 110, y: 0, width: 96, height: 96 },
+    ];
+    const labels = groveLabels(
+      forms,
+      ["stilles Pferd 907", "naher Otter 303"],
+      1,
+      [{ hand: true, muted: true }, undefined],
+      400,
+    );
+    expect(labels.map((l) => l.tier)).toEqual(["short", "short"]);
+    expect(labels.map((l) => l.compact ?? false)).toEqual([true, false]);
   });
 
   it("makes only the capsule compact that has to be", () => {

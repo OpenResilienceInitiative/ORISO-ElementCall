@@ -16,7 +16,7 @@ Please see LICENSE in the repository root for full details.
 import { describe, expect, it } from "vitest";
 
 import { kreisPlan, type KreisSpot } from "./kreis";
-import { kreisRows } from "./kreisRows";
+import { kreisRows, kreisSeats } from "./kreisRows";
 import { haloRoomFor } from "./layout";
 
 const LAPTOP = { width: 1440, height: 700 };
@@ -168,5 +168,41 @@ describe("the Kreis in rows", () => {
         (seats[0].size + s.size) / 2 - 0.5,
       );
     }
+  });
+});
+
+/*
+ * One ring while it gives the forms almost as much room as rows would — it
+ * is the Kreis everybody knows, with the names outside — and rows where
+ * they make the forms clearly bigger.
+ */
+describe("ring or rows", () => {
+  it("keeps the single ring for a small group", () => {
+    expect(kreisSeats(6, LAPTOP).rows).toBe(1);
+    expect(kreisSeats(6, LAPTOP).seats).toEqual(kreisPlan(6, LAPTOP).seats);
+  });
+
+  it("takes rows where they make the forms clearly bigger", () => {
+    for (const count of [16, 20, 28, 40]) {
+      const chosen = kreisSeats(count, LAPTOP);
+      expect({ count, rows: chosen.rows > 1 }).toEqual({ count, rows: true });
+    }
+  });
+
+  it("never gives smaller forms than the ring would", () => {
+    for (const stage of [LAPTOP, PHONE])
+      for (const count of COUNTS) {
+        const ring = kreisPlan(count, stage).seats[0].size;
+        const chosen = Math.min(
+          ...kreisSeats(count, stage).seats.map((s) => s.size),
+        );
+        expect({ stage: stage.width, count, ok: chosen >= ring - 0.5 }).toEqual(
+          {
+            stage: stage.width,
+            count,
+            ok: true,
+          },
+        );
+      }
   });
 });
