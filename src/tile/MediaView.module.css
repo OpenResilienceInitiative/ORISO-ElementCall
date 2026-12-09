@@ -927,6 +927,33 @@ unconditionally select the container so we can use cqmin units */
 }
 
 /*
+ * Beside a shared screen (B11) every name has its own place up to the next
+ * person, and a speaker's full name would reach into the neighbour's: there
+ * the speaker keeps the name that fits (the ring shows who speaks). Hover
+ * and focus still show it in full, on request.
+ */
+.media.oriso[data-oriso-name-place="beside"][data-oriso-speaking="true"]:not(
+    :hover,
+    :focus-within
+  )
+  .nameShown {
+  display: inline;
+}
+
+.media.oriso[data-oriso-name-place="beside"][data-oriso-speaking="true"]:not(
+    :hover,
+    :focus-within
+  )
+  .nameFull {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/*
  * A full name on hover or focus reaches over the neighbours, so its tile
  * comes to the front. `!important` because the grid springs each tile's
  * `z-index` in as an inline style; the speaker already has its own layer.
