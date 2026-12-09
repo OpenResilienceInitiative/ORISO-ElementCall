@@ -136,6 +136,32 @@ describe("the pond's clock", () => {
   });
 });
 
+describe("the pond on resize", () => {
+  it("repaints at once while running, not on the next wake", () => {
+    el = make("5");
+    document.body.appendChild(el);
+    const spy = vi.spyOn(el, "frame");
+    (el as Pond & { resize: () => void }).resize();
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+
+  it("repaints once per animation frame while a window is dragged", () => {
+    el = make("5");
+    document.body.appendChild(el);
+    el.stop();
+    const p = el as Pond & { resize: () => void; scheduleResize: () => void };
+    const spy = vi.spyOn(p, "resize");
+    p.scheduleResize();
+    p.scheduleResize();
+    p.scheduleResize();
+    expect(spy).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(20);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+});
+
 describe("the pond's blur on the small canvas", () => {
   it("keeps the original blur size in CSS pixels at every pixel ratio", () => {
     el = make("5");

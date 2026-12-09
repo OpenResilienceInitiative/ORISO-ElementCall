@@ -207,7 +207,9 @@ class OrisoPond extends HTMLElement {
 	}
 
 	connectedCallback() {
-		this.ro = new ResizeObserver(() => this.resize());
+		// While a window is dragged the observer fires every display frame;
+		// one repaint per animation frame is enough.
+		this.ro = new ResizeObserver(() => this.scheduleResize());
 		this.ro.observe(this);
 		this.resize();
 		if (REDUCED || this.palette.still) this.frame();
@@ -216,7 +218,17 @@ class OrisoPond extends HTMLElement {
 
 	disconnectedCallback() {
 		this.ro && this.ro.disconnect();
+		cancelAnimationFrame(this.resizeRaf);
+		this.resizeRaf = 0;
 		this.stop();
+	}
+
+	scheduleResize() {
+		if (this.resizeRaf) return;
+		this.resizeRaf = requestAnimationFrame(() => {
+			this.resizeRaf = 0;
+			this.resize();
+		});
 	}
 
 	attributeChangedCallback(name, prev) {

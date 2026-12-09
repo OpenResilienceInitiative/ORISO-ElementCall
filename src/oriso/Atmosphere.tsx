@@ -144,7 +144,12 @@ export const Atmosphere: React.FC<AtmosphereProps> = ({
   }, [palette]);
 
   // The element reads `rate` on every wake, so updating the attribute is
-  // enough; it is recomputed when the window is resized or rotated.
+  // enough; it is recomputed when the window is resized or rotated. The
+  // first value is rendered with the element, so its very first wake after
+  // a remount already uses it.
+  const [initialRate] = React.useState(() =>
+    String(pondRate(currentDeviceHints())),
+  );
   React.useEffect(() => {
     const apply = (): void =>
       ref.current?.setAttribute("rate", String(pondRate(currentDeviceHints())));
@@ -209,6 +214,7 @@ export const Atmosphere: React.FC<AtmosphereProps> = ({
   return (
     <oriso-pond
       ref={ref}
+      rate={initialRate}
       class={className}
       aria-hidden="true"
       style={{ position: "absolute", inset: 0 }}
@@ -229,6 +235,7 @@ declare module "react" {
         HTMLElement
       > & {
         palette?: string;
+        rate?: string;
         class?: string;
         ref?: React.Ref<HTMLElement>;
       };
