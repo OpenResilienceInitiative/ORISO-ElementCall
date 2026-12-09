@@ -5,17 +5,8 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-import {
-  type FC,
-  type ReactNode,
-  use,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { useObservable, useObservableEagerState } from "observable-hooks";
+import { type FC, type ReactNode, useMemo, useState } from "react";
+import { useObservableEagerState } from "observable-hooks";
 import { useTranslation } from "react-i18next";
 import {
   type Observable,
@@ -29,7 +20,6 @@ import {
 import { type GridLayout as GridLayoutModel } from "../state/layout-types.ts";
 import { type GridTileViewModel } from "../state/TileViewModel.ts";
 import styles from "./OrisoGroveLayout.module.css";
-import { useInitial } from "../useInitial";
 import { type CallLayout } from "./CallLayout";
 import { SPEAKING_LAYER, useUpdateLayout, useVisibleTiles } from "./Grid";
 import {
@@ -40,35 +30,11 @@ import {
   pairShapes,
 } from "../oriso/layout";
 import { orderForFelder, splitsInto } from "../oriso/felder";
-import {
-  OrisoShapesContext,
-  usePublishOrisoShapes,
-} from "../oriso/useOrisoShape";
+import { usePublishOrisoShapes } from "../oriso/useOrisoShape";
 import { useOrisoPins, useOrisoView } from "../oriso/useOrisoView";
 import { type KreisPlan, kreisPlan } from "../oriso/kreis";
-import {
-  EMPHASIS_DEFAULTS,
-  type EmphasisFrame,
-  INITIAL_EMPHASIS,
-} from "../oriso/speakerEmphasis";
-import {
-  type EmphasisMemory,
-  type GroupMemory,
-  conversationGroup$,
-  speakerEmphasis$,
-} from "../oriso/useOrisoEmphasis";
-import {
-  GROUP_DEFAULTS,
-  INITIAL_GROUP,
-  groupFields,
-  memberWeights,
-  settleWeights,
-} from "../oriso/conversationGroup";
-import {
-  pageEmphasisLevel$,
-  pageVisible$,
-  paramsForLevel,
-} from "../oriso/emphasisLoad";
+import { EMPHASIS_DEFAULTS } from "../oriso/speakerEmphasis";
+import { GROUP_DEFAULTS, groupFields } from "../oriso/conversationGroup";
 import {
   besideLabel,
   fieldLabels,
@@ -82,6 +48,7 @@ import { shownNameOnStage, useOrisoStage } from "../oriso/useOrisoIdentities";
 import { trioShapes } from "../oriso/trio";
 import { kachelSize, orderForKacheln } from "../oriso/kacheln";
 import { KreisCentre } from "../oriso/KreisCentre";
+import { useStageEmphasis } from "./useStageEmphasis";
 import { FIELD_RADIUS, type TileShape } from "../oriso/shape";
 import { type ShareName, sharePlan } from "../oriso/shareLayout";
 import { EMPTY_SHARE_ORDER, nextShareOrder } from "../oriso/shareOrder";
@@ -188,100 +155,36 @@ interface Seat {
 }
 
 /**
- * The part of the emphasis this layer itself depends on: who has the floor
- * (the Hain and the Felder re-pack around them) and who is drawn bigger
- * (their tiles go on the speaking layer). It changes when the floor passes,
- * not on every sound; `key` lets a re-emission with the same people be
- * dropped before it renders anything.
- */
-interface Stress {
-  floorKey: string;
-  raisedKey: string;
-  floor: ReadonlySet<string>;
-  raised: ReadonlySet<string>;
-}
-
-/** The Felder's speaking wall as drawn: who, how big, as one key. */
-interface FieldGroup {
-  key: string;
-  members: readonly string[];
-  weights: ReadonlyMap<string, number>;
-}
-
-const NO_GROUP: FieldGroup = { key: "", members: [], weights: new Map() };
-
-const NO_STRESS: Stress = {
-  floorKey: "",
-  raisedKey: "",
-  floor: new Set(),
-  raised: new Set(),
-};
-
-function stressOf(frame: EmphasisFrame): Stress {
-  const floor = [...frame.turn].sort();
-  const raised = [...frame.people]
-    .flatMap(([id, e]) => (e.level > 0 ? [id] : []))
-    .sort();
-  return {
-    floorKey: floor.join(","),
-    raisedKey: raised.join(","),
-    floor: new Set(floor),
-    raised: new Set(raised),
-  };
-}
-
-/**
- * Whether a new stress changes anything this view draws. The Kreis reads
- * only who is raised (their layer); the Hain and the Felder only who has
- * the floor (their packing, their order, their layer).
- */
-function sameStressFor(view: string, a: Stress, b: Stress): boolean {
-  // The subdivided Felder follow the conversation group, not the floor.
-  if (view === "felder-split") return true;
-  return view === "kreis"
-    ? a.raisedKey === b.raisedKey
-    : a.floorKey === b.floorKey;
-}
-
-/**
  * The Kreis's centre, naming whoever the microphones say is speaking.
  *
  * It listens for itself, so that a sound re-renders the disc and nothing
- * else: the layer around it renders on the floor passing (`Stress`).
+ * else: the layer around it renders on the floor passing (`Stress`). What it
+ * listens to is the layer's own `speaking$`, shared, so every microphone is
+ * subscribed once (#231 review).
  */
 const KreisCentreLive: FC<{
   plan: KreisPlan["centre"];
-  tiles: readonly GridTileViewModel[];
-}> = ({ plan, tiles }) => {
-  const speaker$ = useMemo(
+  /** Everybody on the stage, in seat order: the first one speaking wins. */
+  seats: readonly Pick<Seat, "mediaId" | "userId" | "displayName">[];
+  speaking$: Observable<ReadonlyMap<string, boolean>>;
+}> = ({ plan, seats, speaking$ }) => {
+  const order = seats.map((seat) => seat.mediaId).join("\n");
+  const speakerId$ = useMemo(
     () =>
-      tiles.length === 0
-        ? of(undefined)
-        : combineLatest(
-            tiles.map((tile) =>
-              tile.media$.pipe(
-                switchMap((media) =>
-                  combineLatest([media.speaking$, media.displayName$]).pipe(
-                    map(([speaking, displayName]) =>
-                      speaking
-                        ? { userId: media.userId, displayName }
-                        : undefined,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ).pipe(
-            map((all) => all.find((s) => s !== undefined)),
-            distinctUntilChanged(
-              (a, b) =>
-                a?.userId === b?.userId && a?.displayName === b?.displayName,
-            ),
-          ),
-    [tiles],
+      speaking$.pipe(
+        map((speaking) => order.split("\n").find((id) => speaking.get(id))),
+        distinctUntilChanged(),
+      ),
+    [speaking$, order],
   );
-  const speaker = useObservableEagerState(speaker$);
-  return <KreisCentre plan={plan} speaker={speaker} />;
+  const speakerId = useObservableEagerState(speakerId$);
+  const seat = seats.find((s) => s.mediaId === speakerId);
+  return (
+    <KreisCentre
+      plan={plan}
+      speaker={seat && { userId: seat.userId, displayName: seat.displayName }}
+    />
+  );
 };
 
 /**
@@ -293,8 +196,10 @@ const KreisCentreLive: FC<{
  * Splitting them would mean two registry entries, two media types and two
  * cases in `layoutMedia$` for one decision the user makes with one button.
  *
- * Placement comes from the prototype's own functions, unchanged —
- * `packShapes` for the grove, `splitCells` for the fields. The slots this
+ * Placement comes from the prototype's own functions — `packShapes` for
+ * the grove, unchanged — and, for the fields, from the conversation group's
+ * rows (`groupFields`, B15), which replaced the prototype's `splitCells`
+ * there; the harness still draws with it. The slots this
  * renders are invisible: `Grid` measures them and springs the real tiles into
  * place, so the motion, the dragging and the spotlight all keep working.
  */
@@ -390,165 +295,40 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
     const unpinned = useObservableEagerState(seats$);
 
     /*
-     * Who is drawn bigger, from the conversation rather than the microphone.
+     * S6, design 2a: the room's sound in the middle, everybody around it.
      *
-     * `speaking$` used to be part of every seat, so each sound re-rendered
-     * this layer, bumped the grid's generation and re-planned the stage —
-     * about 90 times a minute in a scripted group conversation (B15). It is
-     * now read here, run through `speakerEmphasis$`, and split two ways:
-     * every form's size goes straight to the tiles through the emphasis
-     * store, and this layer re-renders only when the floor passes or
-     * somebody joins or leaves the remembered speakers.
+     * Planned once per stage and head count, with the room kept for the
+     * grown forms. The growth itself is the form's own `scale`
+     * (`OrisoFace`), animated by the compositor; nothing here runs again
+     * when somebody speaks (B15). Not while a screen is shared: then the
+     * people sit beside it (`sharePlan`). Planned before the emphasis,
+     * because its room for growth caps the forms.
      */
-    /*
-     * Keyed by the tiles' ids, not by the array: upstream hands over a new
-     * `grid` array whenever its own speaker sorting re-bins somebody, with
-     * the same tiles in the same places (`TileStore` keeps them stationary).
-     */
-    const tileIds = tiles.map((tile) => tile.id).join("\n");
-    const speaking$ = useMemo(
-      (): Observable<ReadonlyMap<string, boolean>> =>
-        tiles.length === 0
-          ? of(new Map())
-          : combineLatest(
-              tiles.map((tile) =>
-                tile.media$.pipe(
-                  switchMap((media) =>
-                    media.speaking$.pipe(
-                      map((speaking) => [media.id, speaking] as const),
-                    ),
-                  ),
-                ),
-              ),
-            ).pipe(map((entries) => new Map(entries))),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [tileIds],
-    );
-    const pinned$ = useObservable(
-      (inputs$) => inputs$.pipe(map(([p]) => p as ReadonlySet<string>)),
-      [pinned],
-    );
-    const emphasisStore = use(OrisoShapesContext).emphasis;
-    /*
-     * As much emphasis as this device can afford (`emphasisLoad.ts`): none
-     * at all while nobody can see the page, and simpler, down to the
-     * outline alone, when the page keeps blocking.
-     */
-    const level = useObservableEagerState(
-      useInitial(() => pageEmphasisLevel$()),
-    );
-    const visible = useObservableEagerState(useInitial(() => pageVisible$()));
-    const emphasisParams = useMemo(
-      () => paramsForLevel(level, EMPHASIS_DEFAULTS),
-      [level],
-    );
-    const [stress, setStress] = useState<Stress>(NO_STRESS);
-    /** The Kreis's growth cap, read when publishing (see `kreis` below). */
-    const growCap = useRef(1);
-    const emphasisMemory = useRef<EmphasisMemory>({ state: INITIAL_EMPHASIS });
-    const lastFrame = useRef<EmphasisFrame | null>(null);
-    const growFactor = useRef(emphasisParams.growFactor);
-    growFactor.current = emphasisParams.growFactor;
-    const publishForms = useCallback(
-      (frame: EmphasisFrame, instant = false): void => {
-        const grow = Math.min(growFactor.current, growCap.current);
-        emphasisStore.publish(
-          new Map(
-            [...frame.people].map(([id, e]) => [
-              id,
-              {
-                scale: Number((1 + (grow - 1) * e.level).toFixed(4)),
-                durationMs: instant ? 0 : e.durationMs,
-              },
-            ]),
-          ),
-        );
-      },
-      [emphasisStore],
+    const kreis: KreisPlan | null = useMemo(
+      () =>
+        view === "kreis" && !sharing
+          ? kreisPlan(tiles.length, stage, new Set(), {
+              emphasis: EMPHASIS_DEFAULTS.growFactor,
+              reserve: true,
+            })
+          : null,
+      [view, sharing, tiles.length, stage],
     );
     /*
-     * Compared here rather than in a `setStress` updater: an updater that
-     * returns the old state still runs this layer once before React bails
-     * out, and that is every sound again.
+     * Who is drawn bigger, from the conversation rather than the microphone
+     * (`useStageEmphasis`): the forms' sizes go straight to the tiles, and
+     * this layer re-renders only when the floor passes, somebody joins or
+     * leaves the remembered speakers, or the Felder's group changes.
      */
-    const viewNow = useRef<string>(view);
-    viewNow.current = sharing
-      ? "share"
-      : view === "felder" && splitsInto(tiles.length)
-        ? "felder-split"
-        : view;
-    const stressNow = useRef(stress);
-    /** Back from hidden: the first frame jumps rather than animating. */
-    const resumed = useRef(false);
-    useEffect(() => {
-      if (!visible) {
-        resumed.current = true;
-        return;
-      }
-      const sub = speakerEmphasis$(speaking$, pinned$, {
-        params: emphasisParams,
-        memory: emphasisMemory.current,
-      }).subscribe((frame) => {
-        lastFrame.current = frame;
-        publishForms(frame, resumed.current);
-        resumed.current = false;
-        const next = stressOf(frame);
-        if (sameStressFor(viewNow.current, stressNow.current, next)) return;
-        stressNow.current = next;
-        setStress(next);
-      });
-      return (): void => sub.unsubscribe();
-    }, [speaking$, pinned$, publishForms, emphasisParams, visible]);
-    /*
-     * The Felder's conversation group (`conversationGroup.ts`): who stands
-     * in the speaking wall, and how big. Only while the subdivided Felder
-     * are shown, the page is visible and the device is not straining
-     * (`outline` gives everybody an equal field); the layer re-renders
-     * when the group or a drawn weight changes, not when a share drifts.
-     */
-    const subdividedFelder =
-      view === "felder" && !sharing && splitsInto(tiles.length);
-    const groupMemory = useRef<GroupMemory>({ state: INITIAL_GROUP });
-    const [fieldGroup, setFieldGroup] = useState<FieldGroup>(NO_GROUP);
-    const fieldGroupNow = useRef(fieldGroup);
-    useEffect(() => {
-      if (!subdividedFelder || !visible || level === "outline") {
-        if (fieldGroupNow.current !== NO_GROUP) {
-          fieldGroupNow.current = NO_GROUP;
-          setFieldGroup(NO_GROUP);
-        }
-        return;
-      }
-      const sub = conversationGroup$(speaking$, {
-        memory: groupMemory.current,
-      }).subscribe((state) => {
-        const prev = fieldGroupNow.current;
-        const weights = settleWeights(
-          prev.weights,
-          memberWeights(state, GROUP_DEFAULTS),
-          GROUP_DEFAULTS,
-        );
-        const key = state.members
-          .map((id) => `${id}:${weights.get(id)}`)
-          .join(",");
-        if (key === prev.key) return;
-        const next = { key, members: state.members, weights };
-        fieldGroupNow.current = next;
-        setFieldGroup(next);
-      });
-      return (): void => sub.unsubscribe();
-    }, [subdividedFelder, visible, level, speaking$]);
-
-    // A view that reads the other half starts from the latest frame.
-    useEffect(() => {
-      if (!lastFrame.current) return;
-      stressNow.current = stressOf(lastFrame.current);
-      setStress(stressNow.current);
-    }, [view]);
-    useEffect(
-      () => (): void => emphasisStore.publish(new Map()),
-      [emphasisStore],
-    );
+    const { speaking$, stress, fieldGroup } = useStageEmphasis(tiles, {
+      view,
+      sharing,
+      pinned,
+      // Forms grow only where the arrangement kept room for it, and never
+      // while a screen is shared: there the people sit beside the screen
+      // and the product owner wants the outline alone (B11/B15, 8 Dec 2026).
+      growCap: sharing ? 1 : (kreis?.grow ?? 1),
+    });
 
     const seats: Seat[] = useMemo(
       () =>
@@ -624,38 +404,6 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
     }+${stage.offsetY}:${(sharing ? ordered : seats).map(seatKey).join(",")}${
       view === "felder" && !scrolls && !sharing ? `:${fieldGroup.key}` : ""
     }`;
-
-    /*
-     * S6, design 2a: the room's sound in the middle, everybody around it.
-     *
-     * Planned once per stage and head count, with the room kept for the
-     * grown forms. The growth itself is the form's own `scale`
-     * (`OrisoFace`), animated by the compositor; nothing here runs again
-     * when somebody speaks (B15). Not while a screen is shared: then the
-     * people sit beside it (`sharePlan`).
-     */
-    const kreis: KreisPlan | null = useMemo(
-      () =>
-        view === "kreis" && !sharing
-          ? kreisPlan(seats.length, stage, new Set(), {
-              emphasis: EMPHASIS_DEFAULTS.growFactor,
-              reserve: true,
-            })
-          : null,
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [view, sharing, seats.length, stage.width, stage.height, stage.offsetY],
-    );
-    /*
-     * Forms grow only where the arrangement kept room for it, and never
-     * while a screen is shared: there the people sit beside the screen and
-     * the product owner wants the outline alone (B11/B15, 8 Dec 2026).
-     */
-    const cap = sharing ? 1 : (kreis?.grow ?? 1);
-    useEffect(() => {
-      if (growCap.current === cap) return;
-      growCap.current = cap;
-      if (lastFrame.current) publishForms(lastFrame.current);
-    }, [cap, publishForms]);
 
     const placed: Placed[] = useMemo(() => {
       if (seats.length === 0) return [];
@@ -1096,7 +844,11 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
           </div>
         )}
         {kreis?.indicator && (
-          <KreisCentreLive plan={kreis.centre} tiles={tiles} />
+          <KreisCentreLive
+            plan={kreis.centre}
+            seats={unpinned}
+            speaking$={speaking$}
+          />
         )}
         {/*
          * Top to bottom, so that a form further down paints later. A name

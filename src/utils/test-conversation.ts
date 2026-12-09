@@ -8,10 +8,10 @@ Please see LICENSE in the repository root for full details.
 /**
  * A scripted group conversation, as a microphone would report it.
  *
- * Used to count how often the stage re-lays out (the B15 KPI), to test the
- * emphasis over a whole conversation rather than one sound at a time, and
- * to play the same conversation in the tuning preview. Seeded, so the same
- * arguments always give the same conversation.
+ * Test-only. Used to count how often the stage re-lays out (the B15 KPI),
+ * to test the emphasis over a whole conversation rather than one sound at a
+ * time, and to play the same conversation in the tuning preview. Seeded, so
+ * the same arguments always give the same conversation.
  *
  * What it contains, because that is what made the old behaviour restless:
  *
@@ -30,7 +30,7 @@ import {
   type EmphasisParams,
   INITIAL_EMPHASIS,
   stepEmphasis,
-} from "./speakerEmphasis";
+} from "../oriso/speakerEmphasis";
 
 /** One change of one microphone. */
 export interface SpeechEvent {

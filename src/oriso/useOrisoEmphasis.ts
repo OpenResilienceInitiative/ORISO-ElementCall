@@ -124,8 +124,16 @@ export interface GroupMemory {
 }
 
 /**
- * `stepGroup` over a call: on every change of who is speaking, and once a
- * second besides, because shares fade with time and not only with sounds.
+ * How often the conversation group is stepped while nobody's microphone
+ * changes. Shares fade with a 20 s half-life (`GROUP_DEFAULTS`), so one
+ * step moves a share by about 3 %.
+ */
+const GROUP_TICK_MS = 1000;
+
+/**
+ * `stepGroup` over a call: on every change of who is speaking, and every
+ * `GROUP_TICK_MS` besides, because shares fade with time and not only with
+ * sounds.
  * The memory outlives the subscription for the same reason as the
  * emphasis's (`speakerEmphasis$`).
  */
@@ -135,7 +143,7 @@ export function conversationGroup$(
     params = GROUP_DEFAULTS,
     scheduler = asyncScheduler,
     memory = { state: INITIAL_GROUP },
-    tickMs = 1000,
+    tickMs = GROUP_TICK_MS,
   }: {
     params?: GroupParams;
     scheduler?: SchedulerLike;

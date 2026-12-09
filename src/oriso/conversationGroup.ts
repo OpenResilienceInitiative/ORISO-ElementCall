@@ -271,9 +271,8 @@ export function groupFields(
   params: GroupParams,
 ): GroupCell[] {
   const listeners = everybody.filter((id) => !members.includes(id));
-  const cellsFor = arrangeRows;
   if (members.length === 0 || listeners.length === 0)
-    return cellsFor(
+    return arrangeRows(
       members.length === 0 ? everybody : members,
       rect,
       (id) => weights.get(id) ?? 1,
@@ -287,7 +286,7 @@ export function groupFields(
     ? { ...rect, x: rect.x + zone.w, w: rect.w - zone.w }
     : { ...rect, y: rect.y + zone.h, h: rect.h - zone.h };
   return [
-    ...cellsFor(members, zone, (id) => weights.get(id) ?? 1),
-    ...cellsFor(listeners, rest, () => 1),
+    ...arrangeRows(members, zone, (id) => weights.get(id) ?? 1),
+    ...arrangeRows(listeners, rest, () => 1),
   ];
 }

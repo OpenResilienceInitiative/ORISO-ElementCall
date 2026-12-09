@@ -27,7 +27,7 @@ Please see LICENSE in the repository root for full details.
  *   Hain,  6 people: 89 renders,  89 packs, 536 slot changes a minute
  */
 import { act, render } from "@testing-library/react";
-import { BehaviorSubject, type Observable } from "rxjs";
+import { BehaviorSubject, Observable } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ReactNode, useEffect } from "react";
 
@@ -93,7 +93,7 @@ const { OrisoPinsContext, OrisoViewContext } =
 const { OrisoShapeStore, OrisoShapesContext } =
   await import("../oriso/useOrisoShape");
 const { conversationScript, scriptIds } =
-  await import("../oriso/conversationScript");
+  await import("../utils/test-conversation");
 const { EMPHASIS_DEFAULTS } = await import("../oriso/speakerEmphasis");
 
 beforeEach(() => {
@@ -117,6 +117,10 @@ const MINUTES = 3;
 
 interface Stage {
   speaking: Map<string, BehaviorSubject<boolean>>;
+  /** Open subscriptions to the tiles' `speaking$`, all tiles together. */
+  listening: () => number;
+  /** The name the Kreis's centre shows, if any. */
+  centre: () => string | undefined;
   store: InstanceType<typeof OrisoShapeStore>["emphasis"];
   slotChanges: () => number;
   /** Each slot's area as last laid out, by tile id. */
@@ -141,9 +145,18 @@ function stage(
   }: { sharing?: boolean; pinned?: string[] } = {},
 ): Stage {
   const speaking = new Map<string, BehaviorSubject<boolean>>();
+  let listening = 0;
   const tiles = scriptIds(people).map((id) => {
-    const speaking$ = new BehaviorSubject(false);
-    speaking.set(id, speaking$);
+    const mic$ = new BehaviorSubject(false);
+    speaking.set(id, mic$);
+    const speaking$ = new Observable<boolean>((subscriber) => {
+      listening++;
+      const inner = mic$.subscribe(subscriber);
+      return (): void => {
+        listening--;
+        inner.unsubscribe();
+      };
+    });
     return {
       id,
       media$: new BehaviorSubject({
@@ -214,6 +227,10 @@ function stage(
   changes = 0;
   return {
     speaking,
+    listening: () => listening,
+    centre: (): string | undefined =>
+      container.querySelector("[data-testid='oriso-kreis-speaker']")
+        ?.textContent ?? undefined,
     store,
     slotChanges: () => changes,
     areas: () => areas,
@@ -515,4 +532,25 @@ describe("review of #231 (5c5729b)", () => {
       expect(s.slotChanges()).toBe(0);
       expect(s.store.get("p1")?.scale ?? 1).toBe(1);
     });
+});
+
+describe("the Kreis's centre (#231 review)", () => {
+  it("names whoever speaks from the layer's own subscription", () => {
+    const s = stage("kreis", 4);
+    // One subscription per microphone: the layer's, shared with the centre.
+    expect(s.listening()).toBe(4);
+    expect(s.centre()).toBeUndefined();
+    const [, second, third] = scriptIds(4);
+    act(() => s.speaking.get(third)!.next(true));
+    expect(s.centre()).toContain(`ruhiger Fuchs ${third}`);
+    // The first in seat order, as before, when two speak at once.
+    act(() => s.speaking.get(second)!.next(true));
+    expect(s.centre()).toContain(`ruhiger Fuchs ${second}`);
+    act(() => {
+      s.speaking.get(second)!.next(false);
+      s.speaking.get(third)!.next(false);
+    });
+    expect(s.centre()).toBeUndefined();
+    expect(s.listening()).toBe(4);
+  });
 });

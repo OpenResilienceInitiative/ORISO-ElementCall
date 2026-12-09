@@ -22,7 +22,7 @@ import {
   replayEmphasis,
   scriptIds,
   type SpeechEvent,
-} from "./conversationScript";
+} from "../utils/test-conversation";
 
 const P: EmphasisParams = {
   ...EMPHASIS_DEFAULTS,

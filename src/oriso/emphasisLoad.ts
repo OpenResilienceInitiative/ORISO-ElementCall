@@ -109,7 +109,7 @@ export function emphasisLevel$(
   );
 }
 
-let pageLevel: Observable<EmphasisLevel> | undefined;
+let pageLevel$: Observable<EmphasisLevel> | undefined;
 
 /**
  * The page's level, shared by every layout that asks and kept for the
@@ -118,10 +118,10 @@ let pageLevel: Observable<EmphasisLevel> | undefined;
  * starting full again on a device that already proved too slow.
  */
 export function pageEmphasisLevel$(): Observable<EmphasisLevel> {
-  pageLevel ??= emphasisLevel$().pipe(
+  pageLevel$ ??= emphasisLevel$().pipe(
     shareReplay({ bufferSize: 1, refCount: false }),
   );
-  return pageLevel;
+  return pageLevel$;
 }
 
 /**
