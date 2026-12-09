@@ -25,6 +25,8 @@ ORISO calls are often small groups: a counsellor and an advice seeker, then an i
 
 A join never changes the key. The newcomer gets each person's current key. Every leave still changes the key, for everybody who stays.
 
+Because a join no longer sends a fresh key to everybody, it can no longer repair a key that got lost on its way. So every key that is sent, to a newcomer or to everybody after a leave, is sent again after 3, 10 and 30 seconds to whoever is still in the call. A change of key that fails before the key is in use is undone, so the next change of membership tries again.
+
 This replaces the earlier rule from #227, which shared the current key only in a call of two.
 
 ## Consequences
@@ -32,13 +34,14 @@ This replaces the earlier rule from #227, which shared the current key only in a
 Better:
 
 - Nobody's video or audio freezes when someone joins. See "Evidence".
-- The newcomer no longer waits for everybody's key change (up to `use_key_delay_ms`). How fast the first key reaches a brand-new device is not changed by this decision.
+- The newcomer no longer has to wait for the others to switch to a new key (up to `use_key_delay_ms`). In the 3 measured runs this did not show up as a faster first picture: how fast the first key reaches a brand-new device decided that, and it varied from 2 to 12 seconds with both rules (see "Evidence").
 - Fewer key messages per join: each person sends their key to the newcomer only, not to everybody again.
 
 Worse, and accepted:
 
 - A newcomer receives the key that has been in use since the last leave. Anyone who had recorded the encrypted media since that leave, for example from the media server, and then joins, can decrypt that recording. Media from before the last leave stays protected, because every leave changes the key.
 - The person who left can read media for up to `use_key_delay_ms` (3 s) after their leave, as before. This decision does not change that.
+- More key messages per leave: each person sends the new key again three times to everybody who stays.
 - This differs from upstream Element Call. The rule lives in the yarn patch and has to be carried over on every matrix-js-sdk upgrade. The tests in `src/e2ee/rtcKeyReshare.test.ts` fail if it is lost.
 
 ## Alternatives considered
