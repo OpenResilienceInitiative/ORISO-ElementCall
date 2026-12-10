@@ -10053,7 +10053,7 @@ __metadata:
 
 "matrix-js-sdk@patch:matrix-js-sdk@npm%3A39.4.0#~/.yarn/patches/matrix-js-sdk-npm-39.4.0-40ff01f5ec.patch":
   version: 39.4.0
-  resolution: "matrix-js-sdk@patch:matrix-js-sdk@npm%3A39.4.0#~/.yarn/patches/matrix-js-sdk-npm-39.4.0-40ff01f5ec.patch::version=39.4.0&hash=887c56"
+  resolution: "matrix-js-sdk@patch:matrix-js-sdk@npm%3A39.4.0#~/.yarn/patches/matrix-js-sdk-npm-39.4.0-40ff01f5ec.patch::version=39.4.0&hash=b14751"
   dependencies:
     "@babel/runtime": "npm:^7.12.5"
     "@matrix-org/matrix-sdk-crypto-wasm": "npm:^15.3.0"
@@ -10069,7 +10069,7 @@ __metadata:
     sdp-transform: "npm:^3.0.0"
     unhomoglyph: "npm:^1.0.6"
     uuid: "npm:13"
-  checksum: 10c0/a93f359ccfc808226ff1e7e61c2d9b6f94abfc30d6fe10d2c555960cd02e664e2f258db81f026e8737a79abd06584e61204626bb651991b46692a9d953411492
+  checksum: 10c0/e17ee73196900d0f6f1c61c5ac219858f0190a9214ffb8a81297cb89e7d6175fe0247c65348ca400683452da28a52620b4d4eb91b2e3eecd8842f4e83c8643ab
   languageName: node
   linkType: hard
 

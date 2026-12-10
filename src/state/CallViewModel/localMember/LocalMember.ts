@@ -895,6 +895,11 @@ export function enterRTCSession(
         matrixRtcSessionConfig?.delayed_leave_event_restart_local_timeout_ms,
       networkErrorRetryMs: matrixRtcSessionConfig?.network_error_retry_ms,
       makeKeyDelay: matrixRtcSessionConfig?.wait_for_key_rotation_ms,
+      // The to-device key manager ignores makeKeyDelay; useKeyDelay is the
+      // wait between sending a new key and encrypting with it.
+      useKeyDelay:
+        matrixRtcSessionConfig?.use_key_delay_ms ??
+        matrixRtcSessionConfig?.wait_for_key_rotation_ms,
       membershipEventExpiryMs:
         matrixRtcSessionConfig?.membership_event_expiry_ms,
       useExperimentalToDeviceTransport: true,
