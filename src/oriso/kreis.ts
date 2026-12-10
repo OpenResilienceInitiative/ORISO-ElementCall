@@ -27,6 +27,27 @@ export interface KreisPlan {
   seats: KreisSpot[];
   /** Whether the indicator is drawn at all (`KREIS_CENTRE_MIN`). */
   indicator: boolean;
+  /**
+   * How much an emphasised form may grow here: the emphasis asked for, or
+   * less where the stage's cap (`FORM_SHARE`) stops it.
+   */
+  grow: number;
+}
+
+export interface KreisPlanOptions {
+  /** How much bigger an emphasised form is; `KREIS_EMPHASIS` by default. */
+  emphasis?: number;
+  /**
+   * Plan the ring once, for whoever will speak.
+   *
+   * Every seat gets its listening size, and the ring keeps the room one
+   * form grown by `emphasis` needs. The growth itself is then a `scale` on
+   * the form (`speakerEmphasis.ts`), which the compositor animates, and
+   * nothing here has to run again when somebody starts or stops speaking.
+   * Without it, every sound re-planned the ring, resized the speaker's slot
+   * and, in a small group, moved everybody to re-centre them (B15).
+   */
+  reserve?: boolean;
 }
 
 /** The indicator's share of the stage's shorter side. */
@@ -40,6 +61,8 @@ export const KREIS_CENTRE_SHARE = 0.3;
  * the wave band above it already names who speaks.
  */
 export const KREIS_CENTRE_MIN = 96;
+/** Pixels kept between two grown neighbours in a reserved Kreis. */
+const PAIR_SPARE_PX = 2;
 /** Below this the indicator shows its bars only, without name and status. */
 export const KREIS_CENTRE_TEXT_MIN = 136;
 /** How much bigger a speaking or pinned form is than a listening one. */
@@ -94,6 +117,7 @@ export function kreisPlan(
   count: number,
   stage: { width: number; height: number; offsetY?: number },
   emphasised: ReadonlySet<number> = new Set(),
+  { emphasis = KREIS_EMPHASIS, reserve = false }: KreisPlanOptions = {},
 ): KreisPlan {
   const offsetY = stage.offsetY ?? 0;
   const side = Math.max(0, Math.min(stage.width, stage.height));
@@ -120,7 +144,7 @@ export function kreisPlan(
     size: centreSize,
   });
   if (count <= 0 || side === 0)
-    return { centre: centreAt(0), seats: [], indicator };
+    return { centre: centreAt(0), seats: [], indicator, grow: emphasis };
 
   const room = haloRoomFor(stage.width, stage.height);
   const outer = side / 2 - room;
@@ -164,8 +188,18 @@ export function kreisPlan(
     ring: number;
     ringMax: number;
   } => {
-    const big = Math.min(base * KREIS_EMPHASIS, side * caps.big);
-    const largest = emphasised.size > 0 ? big : base;
+    /*
+     * The cap on a speaker's size follows the emphasis asked for when the
+     * room is reserved. Measured against a cap tuned for 1.3, a crowd's
+     * speaker at the cap got 1.2 (`crowdBig` 0.3 over `crowd` 0.25), so a
+     * growth chosen in the tuning preview would not have been the growth
+     * drawn (B15).
+     */
+    const bigCap = reserve
+      ? Math.max(caps.big, caps.base * emphasis)
+      : caps.big;
+    const big = Math.max(base, Math.min(base * emphasis, side * bigCap));
+    const largest = reserve || emphasised.size > 0 ? big : base;
     const ringMax = small
       ? Math.min(
           (stage.height / 2 - room - largest / 2) / reachY,
@@ -184,10 +218,18 @@ export function kreisPlan(
   };
   let sized = fit(Math.min(side * caps.base, perSeat * 0.72));
   // A small group around a disc on a narrow stage: smaller forms rather than
-  // forms in the halo's room. (A crowd keeps its old behaviour.)
-  while (small && sized.ring > sized.ringMax + 0.5 && sized.base > 1)
+  // forms in the halo's room. A crowd keeps its old behaviour, except where
+  // the room is reserved: a form grown by the emphasis has to stay on the
+  // stage even when the disc pushes the ring out (B15: at 1.46, four people
+  // on a laptop put the top speaker 20px past the stage's edge).
+  while (
+    (small || reserve) &&
+    sized.ring > sized.ringMax + 0.5 &&
+    sized.base > 1
+  )
     sized = fit(sized.base * 0.97);
   const { base, big, largest, ring } = sized;
+  let grow = base > 0 ? big / base : emphasis;
 
   /*
    * Without the indicator the circle may become an oval.
@@ -210,20 +252,45 @@ export function kreisPlan(
   const ringX = stretch(stage.width, small && across > 1e-6 ? across : 1);
   const ringY = stretch(stage.height, small ? reachY : 1);
 
+  /*
+   * Two neighbours grown at once — two people talking over each other, or
+   * a pinned form beside the speaker — must not cover each other. The
+   * reserved growth is capped to what the closest pair of seats on the
+   * ring leaves room for, rather than shrinking every listener for it: a
+   * crowded ring grows its speakers a little less (#231 review).
+   */
+  if (reserve && count >= 2 && base > 0) {
+    let closest = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < count; i++) {
+      const a = angles[i];
+      const b = angles[(i + 1) % count];
+      closest = Math.min(
+        closest,
+        Math.hypot(
+          ringX * (Math.cos(a) - Math.cos(b)),
+          ringY * (Math.sin(a) - Math.sin(b)),
+        ),
+      );
+    }
+    // Rounded seats: the size is rounded below, so a pixel is kept spare.
+    grow = Math.max(1, Math.min(grow, (closest - PAIR_SPARE_PX) / (base + 1)));
+    grow = Math.floor(grow * 1000) / 1000;
+  }
+
   const place = (shiftY: number): KreisSpot[] =>
     angles.map((angle, i) => {
-      const size = Math.round(emphasised.has(i) ? big : base);
+      const size = Math.round(!reserve && emphasised.has(i) ? big : base);
       return {
         x: Math.round(cx + ringX * Math.cos(angle) - size / 2),
         y: Math.round(cy + shiftY + ringY * Math.sin(angle) - size / 2),
         size,
       };
     });
-  if (!small) return { centre: centreAt(0), seats: place(0), indicator };
+  if (!small) return { centre: centreAt(0), seats: place(0), indicator, grow };
   // The small group's forms, sizes and all, centred on the stage as one.
   const unshifted = place(0);
   const top = Math.min(...unshifted.map((s) => s.y));
   const bottom = Math.max(...unshifted.map((s) => s.y + s.size));
   const shiftY = Math.round(cy - (top + bottom) / 2);
-  return { centre: centreAt(shiftY), seats: place(shiftY), indicator };
+  return { centre: centreAt(shiftY), seats: place(shiftY), indicator, grow };
 }

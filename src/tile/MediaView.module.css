@@ -489,6 +489,23 @@ unconditionally select the container so we can use cqmin units */
   grid-template-rows: calc(26px * var(--oriso-name-scale, 1)) 1fr;
 }
 
+/* A form grown by the conversation (B15) reaches further out; its name
+   moves out with it, at the form's own pace (`emphasisNameShift`). A
+   `translate`, so it composes with the placing `transform`s and stays on
+   the compositor. */
+.media.oriso .nameTag {
+  translate: var(--oriso-emphasis-shift-x, 0px)
+    var(--oriso-emphasis-shift-y, 0px);
+  transition: translate var(--oriso-emphasis-ms, 0ms)
+    var(--oriso-emphasis-ease, ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .media.oriso .nameTag {
+    transition: none;
+  }
+}
+
 /* Speaking loses the transparency. That is the only difference, so the
    capsule carries it rather than a second element. */
 .media.oriso[data-oriso-speaking="true"] .nameTag {
