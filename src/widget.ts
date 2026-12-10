@@ -50,11 +50,10 @@ export enum ElementWidgetActions {
 export enum OrisoWidgetActions {
   // toWidget: who knocks on this call's link, and its "Anklopfen" setting
   //   { waiting: number, knock: boolean | null } — null: no link to switch.
-  //   The host sends it whenever either changes (#108).
+  //   The host sends it whenever either changes (#108). The call shows the
+  //   count on ⋮; "Anklopfen" is switched in the host's share button only
+  //   (#233), so `org.oriso.call.set_knock` is no longer sent.
   KnockState = "org.oriso.call.knock_state",
-  // fromWidget: the person flipped "Anklopfen" in the call menu. The link
-  //   belongs to the host, so the call only asks: { knock: boolean }.
-  SetKnock = "org.oriso.call.set_knock",
   // fromWidget: a window button in the call's header (`orisoHostChrome`).
   //   The window belongs to the host, so the call only asks:
   //   { command: "minimise" | "toggle_fullscreen" }, response {}.
@@ -62,14 +61,11 @@ export enum OrisoWidgetActions {
   // toWidget: whether the host shows the call full screen, so the header's
   //   button can say which way it goes: { fullscreen: boolean }.
   WindowState = "org.oriso.call.window_state",
-  // fromWidget: "Link teilen" in the header (`orisoInvite`). The host makes
-  //   or reuses the call's link: {} → { url: string } | { error: string }.
-  //   The error is a field of a normal reply, not a widget error.
-  InviteLink = "org.oriso.call.invite_link",
   // toWidget: whether this call may offer its link at all, when the host
   //   learns it during the call: { available: boolean }, response {}.
-  //   `orisoInvite` is the start; false hides "Link teilen" and
-  //   "Einladelink senden" live, true brings them back (#1662).
+  //   `orisoInvite` is the start. The link itself is handed out by the
+  //   host's share button only (#233; `org.oriso.call.invite_link` is no
+  //   longer sent); the call only keeps that button's place free (#1662).
   InviteAvailable = "org.oriso.call.invite_available",
   // toWidget: who in this call is a counsellor, from the host's own records
   //   rather than the self-published identity: { userIds: string[] },

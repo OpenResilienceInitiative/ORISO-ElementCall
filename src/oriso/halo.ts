@@ -54,6 +54,18 @@ export const HALO_LIFT_PX = 4;
  */
 export const SPEAKING_EASING = "0.32s cubic-bezier(0.2, 0, 0, 1)";
 
+/**
+ * How a form grows when somebody takes the floor: the handoff's one easing,
+ * decelerating into place, over `EmphasisParams.growMs` (B15).
+ */
+export const EMPHASIS_GROW_EASING = "cubic-bezier(0.2, 0, 0, 1)";
+
+/**
+ * How it settles back: in and out, over the decay, so that a recent speaker
+ * drifts back to size rather than dropping.
+ */
+export const EMPHASIS_SETTLE_EASING = "cubic-bezier(0.4, 0, 0.2, 1)";
+
 /** Alpha of the tight ring, then of the wide glow. */
 const RING_ALPHA = 0.18;
 const GLOW_ALPHA = 0.5;
