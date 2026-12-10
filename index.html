@@ -16,6 +16,35 @@
     <script>
       window.global = window;
     </script>
+    <script>
+      // The call's own canvas from the first frame (#237). Until React mounts
+      // the body is hidden (`no-theme`) and the root names no colour scheme;
+      // Chrome paints an embedded page whose scheme differs from its host's
+      // as an opaque WHITE page, so a dark call flashed white while loading.
+      // `theme` is read as useTheme reads it: "light…" is light, anything
+      // else dark. The colours are `--cpd-color-bg-canvas-default` from
+      // oriso-theme.css (src/indexHtmlCanvas.test.ts keeps them equal).
+      // Like the script above, it is inline: a strict Content Security
+      // Policy would need a hash or nonce for it.
+      (function () {
+        try {
+          var hash = window.location.hash;
+          var start = hash.indexOf("?");
+          var theme =
+            new URLSearchParams(start === -1 ? "" : hash.slice(start)).get(
+              "theme",
+            ) ||
+            new URLSearchParams(window.location.search).get("theme") ||
+            "";
+          var light = theme.indexOf("light") !== -1;
+          var root = document.documentElement;
+          root.style.colorScheme = light ? "light" : "dark";
+          root.style.backgroundColor = light ? "#fcf9f9" : "#131314";
+        } catch (e) {
+          /* the stylesheet still themes the call once it loads */
+        }
+      })();
+    </script>
 
     <% if (packageType === "full") { %>
     <!-- Open graph meta tags -->

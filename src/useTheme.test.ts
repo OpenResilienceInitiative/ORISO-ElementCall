@@ -44,6 +44,10 @@ describe("useTheme", () => {
 
   afterEach(() => {
     vi.clearAllMocks();
+    // The scheme and loading colour on the root (#237) must not leak into
+    // the next test.
+    document.documentElement.style.removeProperty("color-scheme");
+    document.documentElement.style.removeProperty("background-color");
   });
 
   describe.each([
@@ -120,6 +124,25 @@ describe("useTheme", () => {
       );
     },
   );
+
+  test("keeps the root's colour scheme with the call and drops the loading colour (#237)", () => {
+    document.documentElement.style.colorScheme = "dark";
+    document.documentElement.style.backgroundColor = "#131314";
+    (getUrlParams as Mock).mockReturnValue({ theme: "light" });
+    renderHook(() => useTheme());
+    expect(document.documentElement.style.colorScheme).toBe("light");
+    expect(document.documentElement.style.backgroundColor).toBe("");
+
+    act(() => {
+      widget!.lazyActions.emit(
+        WidgetApiToWidgetAction.ThemeChange,
+        new CustomEvent(WidgetApiToWidgetAction.ThemeChange, {
+          detail: { data: { name: "dark" } },
+        }),
+      );
+    });
+    expect(document.documentElement.style.colorScheme).toBe("dark");
+  });
 
   test("changes a live widget's appearance and keeps the last valid scale", () => {
     const previous =
