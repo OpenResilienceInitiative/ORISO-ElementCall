@@ -28,3 +28,27 @@ test("RoomHeaderInfo is accessible", async () => {
   // Check that the room name acts as a heading
   screen.getByRole("heading", { name: "Mission Control" });
 });
+
+test("RoomHeaderInfo shows the full room name as a tooltip only when there is a name", () => {
+  const renderWithName = (name: string): HTMLElement => {
+    render(
+      <TooltipProvider>
+        <RoomHeaderInfo
+          id="!a:example.org"
+          name={name}
+          avatarUrl=""
+          encrypted
+          participantCount={0}
+        />
+      </TooltipProvider>,
+    );
+    const heading = screen.getAllByTestId("roomHeader_roomName").at(-1)!;
+    return heading;
+  };
+
+  expect(renderWithName("Mission Control")).toHaveAttribute(
+    "title",
+    "Mission Control",
+  );
+  expect(renderWithName("")).not.toHaveAttribute("title");
+});
