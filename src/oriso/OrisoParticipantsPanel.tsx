@@ -10,20 +10,14 @@ import {
   type KeyboardEvent,
   type Ref,
   type TouchEvent,
-  useEffect,
   useId,
 } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  CloseIcon,
-  LinkIcon,
-} from "@vector-im/compound-design-tokens/assets/web/icons";
+import { CloseIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 import classNames from "classnames";
 
 import styles from "./OrisoParticipantsPanel.module.css";
 import menuStyles from "./OrisoToolbar.module.css";
-import { InviteLinkBody, useInviteLink } from "./InviteLinkBody";
-import { type InviteLinkReply } from "./inviteLink";
 import { lettersFor } from "./OrisoFace";
 import { useArtwork } from "./artwork";
 import { type OrisoIdentity } from "./identity";
@@ -42,10 +36,6 @@ export interface CallParticipant {
 interface Props {
   ref?: Ref<HTMLDivElement>;
   participants: readonly CallParticipant[];
-  /** Asks the host for the call's link; null hides inviting (no host). */
-  inviteRequest: (() => Promise<InviteLinkReply>) | null;
-  /** Opened from "Einladelink senden": asks for the link at once. */
-  inviting?: boolean;
   /** Up from the bar (desktop), or down from the header's ⋮ (phone, S9). */
   placement?: "bar" | "header";
   onClose: (refocus: boolean) => void;
@@ -53,31 +43,21 @@ interface Props {
 }
 
 /**
- * "Teilnehmende" (Frank, 12 Nov, ORISO-Frontend#2233): who is in the call,
- * and inviting somebody else — the link to this call, asked from the host,
- * copied and shown — without leaving the list. Whoever opens the link
- * knocks and is let in, so inviting a person and sending the link again are
- * the same act; the button says the first, the hint the second.
+ * "Teilnehmende" (Frank, 12 Nov, ORISO-Frontend#2233): who is in the call.
  *
- * Takes the call menu's place and look: it opens from the same `⋮`.
+ * It no longer invites: the call's link has one place, the host's share
+ * button over the call (Frank, 8 Dec 2026, #233). Takes the call menu's
+ * place and look: it opens from the same `⋮`.
  */
 export const OrisoParticipantsPanel: FC<Props> = ({
   ref,
   participants,
-  inviteRequest,
-  inviting = false,
   placement = "bar",
   onClose,
   onTouchEnd,
 }) => {
   const { t } = useTranslation();
   const id = useId();
-  const invite = useInviteLink(inviteRequest ?? noRequest);
-  const { start } = invite;
-
-  useEffect(() => {
-    if (inviting && inviteRequest !== null) start();
-  }, [inviting, inviteRequest, start]);
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== "Escape") return;
@@ -116,29 +96,9 @@ export const OrisoParticipantsPanel: FC<Props> = ({
           <ParticipantRow key={p.userId} {...p} />
         ))}
       </ul>
-      {inviteRequest !== null && (
-        <div className={styles.invite}>
-          {invite.state.kind === "closed" ? (
-            <button
-              type="button"
-              className={styles.inviteButton}
-              onClick={start}
-              data-testid="oriso-participants-invite"
-            >
-              <LinkIcon aria-hidden width={20} height={20} />
-              {t("oriso.participants_invite")}
-            </button>
-          ) : (
-            <InviteLinkBody state={invite.state} onCopy={invite.copyAgain} />
-          )}
-        </div>
-      )}
     </div>
   );
 };
-
-const noRequest = async (): Promise<InviteLinkReply> =>
-  Promise.resolve({ error: "no host" });
 
 // Retain the existing catalogue entries for legacy participant pin controls.
 // t("oriso.participant_pin_hint")
