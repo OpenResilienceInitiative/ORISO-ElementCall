@@ -109,7 +109,8 @@ interface Props {
 }
 
 /**
- * One person's form on the call stage.
+ * One person's form on the call stage. Renderer 1 of a person's icon;
+ * `OrisoPersonIcon` is renderer 2, for small flat circles (ADR 0001).
  *
  * The same shape in all three arrangements — only its radius, its lean and
  * its size change, which is why there is one of these rather than three. It

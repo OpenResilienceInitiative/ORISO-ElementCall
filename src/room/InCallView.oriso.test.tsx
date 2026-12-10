@@ -23,6 +23,7 @@ Please see LICENSE in the repository root for full details.
  */
 
 import {
+  afterEach,
   beforeEach,
   describe,
   expect,
@@ -52,7 +53,8 @@ import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@vector-im/compound-web";
 import { RoomContext, useLocalParticipant } from "@livekit/components-react";
 
-import { forgetGuestsInPlay } from "../oriso/useOrisoGuestsInPlay";
+import type * as ClientContextModule from "../ClientContext";
+import type * as InviteAvailableModule from "../oriso/useOrisoInviteAvailable";
 import { CallAppearanceContext } from "../useTheme";
 import { InCallView } from "./InCallView";
 import {
@@ -78,6 +80,7 @@ import {
   localRtcMember as localMember,
 } from "../utils/test-fixtures";
 import { ReactionsSenderProvider } from "../reactions/useReactionsSender";
+import { ReactionSet } from "../reactions";
 import { useRoomEncryptionSystem } from "../e2ee/sharedKeyManagement";
 import { LivekitRoomAudioRenderer } from "../livekit/MatrixAudioRenderer";
 import { MediaDevicesContext } from "../MediaDevicesContext";
@@ -116,31 +119,50 @@ vi.mock("../oriso/useOrisoWindow", async (importOriginal) => ({
   useOrisoWindow: (): typeof hostWindow => hostWindow,
 }));
 /*
- * The host's side of guests (#170): who knocks and "Anklopfen" (#108), and
- * the call's link. No widget in this file, so both are stood in for.
+ * The host's side of guests: who knocks (#108). No widget in this file, so
+ * it is stood in for. The link and "Anklopfen" are the host's share
+ * button's (#233); the call asks for neither.
  */
 const hostGuests = vi.hoisted(() => ({
   waiting: 0,
-  knock: null as boolean | null,
-  linkRequested: 0,
 }));
+/*
+ * Whether this client supports reactions (it decides whether the hand is
+ * there at all). Off unless a test turns it on, as without a client.
+ */
+const clientFeatures = vi.hoisted(() => ({ reactions: false }));
+vi.mock("../ClientContext", async (importOriginal) => {
+  const actual = await importOriginal<typeof ClientContextModule>();
+  return {
+    ...actual,
+    useClientState: (): ReturnType<typeof actual.useClientState> =>
+      clientFeatures.reactions
+        ? ({
+            state: "valid",
+            disconnected: false,
+            supportedFeatures: { reactions: true, thumbnails: true },
+          } as unknown as ReturnType<typeof actual.useClientState>)
+        : actual.useClientState(),
+  };
+});
+/*
+ * Whose the link's place is (#233): the host's share button's, or upstream's
+ * own invite. Decided by `useHostOwnsLink` (widget + `invite_available`,
+ * tested in useOrisoInviteAvailable.test.ts); null leaves the real hook.
+ */
+const hostLink = vi.hoisted(() => ({ owns: null as boolean | null }));
+vi.mock("../oriso/useOrisoInviteAvailable", async (importOriginal) => {
+  const actual = await importOriginal<typeof InviteAvailableModule>();
+  return {
+    ...actual,
+    useHostOwnsLink: (enabled: boolean, invite: boolean): boolean =>
+      hostLink.owns ?? actual.useHostOwnsLink(enabled, invite),
+  };
+});
 vi.mock("../oriso/useOrisoKnock", () => ({
-  useOrisoKnock: (): {
-    waiting: number;
-    knock: boolean | null;
-    setKnock: ((knock: boolean) => void) | null;
-  } => ({
+  useOrisoKnock: (): { waiting: number } => ({
     waiting: hostGuests.waiting,
-    knock: hostGuests.knock,
-    setKnock: hostGuests.knock === null ? null : (): void => {},
   }),
-}));
-vi.mock("../oriso/inviteLink", async (importOriginal) => ({
-  ...(await importOriginal<Record<string, unknown>>()),
-  inviteLinkRequester: () => async (): Promise<{ url: string }> => {
-    hostGuests.linkRequested++;
-    return Promise.resolve({ url: "https://oriso.test/call/j/abc" });
-  },
 }));
 /*
  * The grid asks how big it is and lays nothing out if the answer is nothing.
@@ -250,9 +272,6 @@ beforeEach(() => {
   hostWindow.send = null;
   hostWindow.fullscreen = true;
   hostGuests.waiting = 0;
-  hostGuests.knock = null;
-  hostGuests.linkRequested = 0;
-  forgetGuestsInPlay();
   // Views, atmosphere and name style are remembered per person (S5, S6);
   // one test's choice must not become the next test's start.
   localStorage.clear();
@@ -295,6 +314,8 @@ function createInCallView({
   roomName = "Schuldnerberatung",
   topic,
   invite = false,
+  ownReaction = false,
+  onShareClick = null,
 }: {
   mediaError?: ElementCallError | null;
   published?: Record<string, Record<string, string>>;
@@ -325,6 +346,10 @@ function createInCallView({
   topic?: string;
   /** `orisoInvite=1`: the counsellor may hand out the call's link. */
   invite?: boolean;
+  /** My last reaction is still on screen: one at a time (#234). */
+  ownReaction?: boolean;
+  /** Upstream's own invite: shown only where the host has no link. */
+  onShareClick?: (() => void) | null;
 } = {}): RenderResult & {
   rtcSession: MockRTCSession;
   retryMedia: ReturnType<typeof vi.fn>;
@@ -391,19 +416,27 @@ function createInCallView({
       remoteParticipants$: of([remoteParticipant]),
     },
   );
-  const { vm, rtcSession } = getBasicCallViewModelEnvironment(
-    solo ? [local] : crowd ? [local, alice, bob] : [local, alice],
-    solo
-      ? [localMember]
-      : crowd
-        ? [localMember, aliceRtcMember, bobRtcMember]
-        : [localMember, aliceRtcMember],
-    {
-      orisoDesign,
-      orisoCallType: callType ?? null,
-      orisoCallIntent: callIntent ?? null,
-    },
-  );
+  const { vm, rtcSession, reactionsSubject$ } =
+    getBasicCallViewModelEnvironment(
+      solo ? [local] : crowd ? [local, alice, bob] : [local, alice],
+      solo
+        ? [localMember]
+        : crowd
+          ? [localMember, aliceRtcMember, bobRtcMember]
+          : [localMember, aliceRtcMember],
+      {
+        orisoDesign,
+        orisoCallType: callType ?? null,
+        orisoCallIntent: callIntent ?? null,
+      },
+    );
+  if (ownReaction)
+    reactionsSubject$.next({
+      [`${localRtcMember.userId}:${localRtcMember.deviceId}`]: {
+        reactionOption: ReactionSet[0],
+        expireAfter: new Date(Date.now() + 60_000),
+      },
+    });
   const retryMedia = vi.fn();
   Object.assign(vm, {
     mediaError$: new BehaviorSubject(mediaError),
@@ -464,7 +497,7 @@ function createInCallView({
                   },
                 }}
                 matrixRoom={room}
-                onShareClick={null}
+                onShareClick={onShareClick}
               />
             </RoomContext>
           </TooltipProvider>
@@ -1554,67 +1587,57 @@ async function openViewRail(): Promise<HTMLElement> {
   return within(header).getByTestId("view-switcher");
 }
 
-describe("guest settings only when guests are part of the call (#170)", () => {
-  it("shows no share link in the header and no guest button with only logged-in people", () => {
-    hostGuests.knock = true;
-    createInCallView({ callIntent: "audio", invite: true });
-    const header = screen.getByTestId("oriso-header");
-    expect(within(header).queryByTestId("oriso-invite-button")).toBeNull();
-    expect(within(header).queryByText("Share link")).toBeNull();
-    expect(screen.queryByTestId("oriso-guest-fab")).toBeNull();
-    // Inviting stays one entry away, and Anklopfen is not in the menu.
-    fireEvent.click(screen.getByTestId("incall_menu"));
-    const menu = screen.getByTestId("oriso-call-menu");
-    expect(within(menu).getByText("Send invite link")).toBeInTheDocument();
-    expect(
-      within(menu).queryByRole("switch", { name: "Knock first" }),
-    ).toBeNull();
+/*
+ * #233 (Frank, 8 Dec 2026): the call's link has one place, the host's share
+ * button over the call. The call offers no "Gäste" button, no invite entry
+ * in ⋮ or in "Teilnehmende", and no link in the waiting line; it shows who
+ * knocks as a count on ⋮ and keeps the host's button's place free.
+ */
+describe("one place for the call's link: the host's share button (#233)", () => {
+  afterEach(() => {
+    hostLink.owns = null;
   });
 
-  it("brings the guest button with Anklopfen once somebody knocks", () => {
-    hostGuests.knock = true;
-    hostGuests.waiting = 1;
+  it("counts who knocks on ⋮", () => {
+    hostGuests.waiting = 2;
     createInCallView({ callIntent: "audio", invite: true });
-    const fab = screen.getByRole("button", { name: "Guests, 1 waiting" });
-    expect(screen.queryByTestId("oriso-waiting-badge")).not.toBeInTheDocument();
-    // It follows the person's scheme like the rest of the call (#1134): no
-    // light island of its own in a dark call.
-    expect(fab.closest(".cpd-theme-light")).toBeNull();
-    fireEvent.click(fab);
-    expect(
-      within(screen.getByTestId("oriso-guest-panel")).getByRole("switch", {
-        name: "Knock first",
-      }),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId("oriso-waiting-badge")).toHaveTextContent("2");
   });
 
-  it("inherits the call appearance only in 1:1 video calls", () => {
-    hostGuests.knock = true;
-    hostGuests.waiting = 1;
-    createInCallView({
-      callIntent: "video",
-      callType: "single",
-      cameraOn: true,
-      published: {},
+  it("keeps the corner for the host's button, without its own invite", () => {
+    hostLink.owns = true;
+    const onShareClick = vi.fn();
+    const { container } = createInCallView({
+      callIntent: "audio",
       invite: true,
+      onShareClick,
     });
-    const fab = screen.getByRole("button", { name: "Guests, 1 waiting" });
-    expect(Boolean(fab.closest(".cpd-theme-light"))).toBe(false);
+    expect(container.querySelector("[data-host-share]")).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   });
 
-  it("brings the guest button once the counsellor sends the invite link", async () => {
-    createInCallView({ callIntent: "audio", invite: true });
-    expect(screen.queryByTestId("oriso-guest-fab")).toBeNull();
-    fireEvent.click(screen.getByTestId("incall_menu"));
-    fireEvent.click(screen.getByText("Send invite link"));
-    await waitFor(() => expect(hostGuests.linkRequested).toBe(1));
-    expect(await screen.findByTestId("oriso-guest-fab")).toBeInTheDocument();
+  it("shows upstream's invite when the host has no link", () => {
+    hostLink.owns = false;
+    const onShareClick = vi.fn();
+    const { container } = createInCallView({
+      callIntent: "audio",
+      invite: false,
+      onShareClick,
+    });
+    expect(container.querySelector("[data-host-share]")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+    expect(onShareClick).toHaveBeenCalled();
   });
 
-  it("offers nothing to somebody who can neither share nor admit", () => {
-    hostGuests.waiting = 1;
-    createInCallView({ callIntent: "audio" });
-    expect(screen.queryByTestId("oriso-guest-fab")).toBeNull();
+  it("standalone, keeps upstream's invite even with orisoInvite", () => {
+    const onShareClick = vi.fn();
+    const { container } = createInCallView({
+      callIntent: "audio",
+      invite: true,
+      onShareClick,
+    });
+    expect(container.querySelector("[data-host-share]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Invite" })).toBeTruthy();
   });
 });
 
@@ -1652,5 +1675,32 @@ describe("one appearance for every call (ORISO-Frontend#1134)", () => {
     expect(container.querySelector("oriso-pond")?.getAttribute("palette")).toBe(
       "nacht",
     );
+  });
+});
+
+/*
+ * #240 review: "Interagieren im Call" is wired to the call's own reaction
+ * state — one reaction at a time, as upstream's menu.
+ */
+describe("Interagieren im Call in the call (#234)", () => {
+  beforeEach(() => {
+    clientFeatures.reactions = true;
+  });
+  afterEach(() => {
+    clientFeatures.reactions = false;
+  });
+
+  it("lets me react while I have no reaction on screen", () => {
+    createInCallView({ callIntent: "audio" });
+    fireEvent.contextMenu(screen.getByTestId("incall_raise_hand"));
+    const first = screen.getByTestId(`oriso-reaction-${ReactionSet[0].name}`);
+    expect((first as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("waits while my last reaction is still on screen", () => {
+    createInCallView({ callIntent: "audio", ownReaction: true });
+    fireEvent.contextMenu(screen.getByTestId("incall_raise_hand"));
+    const first = screen.getByTestId(`oriso-reaction-${ReactionSet[0].name}`);
+    expect((first as HTMLButtonElement).disabled).toBe(true);
   });
 });

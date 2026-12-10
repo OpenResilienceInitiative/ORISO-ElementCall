@@ -11,6 +11,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EventEmitter } from "events";
 import {
   forgetInviteAvailable,
+  hostOwnsLink,
+  useHostOwnsLink,
   useOrisoInviteAvailable,
 } from "./useOrisoInviteAvailable";
 
@@ -79,5 +81,25 @@ describe("whether the call may offer its link, live from the host (#1662)", () =
     expect(renderHook(() => useOrisoInviteAvailable(true)).result.current).toBe(
       false,
     );
+  });
+});
+
+describe("whose the link's place is (#233, #239 review)", () => {
+  beforeEach(() => forgetInviteAvailable());
+
+  it("is the host's only in an ORISO call inside a host that has a link", () => {
+    expect(hostOwnsLink(true, true, true)).toBe(true);
+    // Standalone: nobody draws the host's button; upstream's invite stays.
+    expect(hostOwnsLink(true, false, true)).toBe(false);
+    // The host has no link (or gave up fetching it): upstream's invite.
+    expect(hostOwnsLink(true, true, false)).toBe(false);
+    expect(hostOwnsLink(false, true, true)).toBe(false);
+  });
+
+  it("follows the host when it says the link is gone", () => {
+    const { result } = renderHook(() => useHostOwnsLink(true, true));
+    expect(result.current).toBe(true);
+    fromHost({ available: false });
+    expect(result.current).toBe(false);
   });
 });
