@@ -24,6 +24,7 @@ export default {
     "harness/videoSpike.ts",
     "harness/spotlight.tsx",
     "harness/selectionRing.tsx",
+    "harness/shareRaster.tsx",
     "harness/pointer.tsx",
     "harness/pointer.shots.mjs",
     "harness/pointerLive.ts",
