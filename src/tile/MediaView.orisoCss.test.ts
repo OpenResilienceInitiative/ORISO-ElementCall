@@ -360,6 +360,50 @@ describe("the name size", () => {
   });
 });
 
+/** Every selector (one per comma, any body) that matches a predicate. */
+const selectorsWhere = (match: (selector: string) => boolean): string[] =>
+  rulesWhere(match, /[\s\S]*/).map((r) => r.selector);
+
+describe("a name beside a shared screen (B11)", () => {
+  const beside = (sel: string): boolean =>
+    sel.includes('[data-oriso-name-place="beside"]') &&
+    sel.includes('[data-oriso-speaking="true"]');
+
+  it("keeps a speaker's fitted name, so it stays in its own place", () => {
+    const shown = bodiesWhere((s) => beside(s) && s.includes(".nameShown"));
+    expect(shown.join("")).toMatch(/display:\s*inline/);
+    const full = bodiesWhere((s) => beside(s) && s.includes(".nameFull"));
+    expect(full.join("")).toMatch(/clip-path:\s*inset\(50%\)/);
+  });
+
+  it("wins over the rule that shows a speaker's full name", () => {
+    // The general rule: speaking (or hover, focus) shows `.nameFull` and
+    // hides `.nameShown`. Beside a shared screen the speaker's rule must be
+    // the more specific one, or the full name reaches into the neighbour.
+    for (const part of [".nameShown", ".nameFull"]) {
+      const general = selectorsWhere(
+        (sel) =>
+          sel.includes('[data-oriso-speaking="true"]') &&
+          sel.includes(":is(") &&
+          sel.endsWith(part),
+      );
+      const mine = selectorsWhere((sel) => beside(sel) && sel.endsWith(part));
+      expect(general.length).toBeGreaterThan(0);
+      expect(mine.length).toBeGreaterThan(0);
+      for (const g of general)
+        for (const m of mine)
+          expect(compare(specificity(m), specificity(g))).toBeGreaterThan(0);
+    }
+  });
+
+  it("still shows the full name on hover and focus", () => {
+    const selectors = selectorsWhere(beside);
+    expect(selectors.length).toBeGreaterThan(0);
+    for (const sel of selectors)
+      expect(sel).toMatch(/:not\(\s*:hover,\s*:focus-within\s*\)/);
+  });
+});
+
 /*
  * A compact capsule (#245) keeps its muted microphone and its hand's time
  * for screen readers only, and shows them again on hover and on focus.

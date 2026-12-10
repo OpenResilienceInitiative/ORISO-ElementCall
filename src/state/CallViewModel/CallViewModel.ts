@@ -82,7 +82,7 @@ import {
 } from "../../reactions";
 import { shallowEquals } from "../../utils/array";
 import { type MediaDevices } from "../MediaDevices";
-import { type Behavior } from "../Behavior";
+import { type Behavior, constant } from "../Behavior";
 import { E2eeType } from "../../e2ee/e2eeType";
 import {
   MatrixKeyProvider,
@@ -1157,10 +1157,45 @@ export function createCallViewModel$(
     spotlightExpandedToggle$.pipe(accumulate(false, (expanded) => !expanded)),
   );
 
+  const orisoPeople$ = mediaItems$.pipe(
+    map((mediaItems) =>
+      // People as the 1:1 counts them: my own second device is still me.
+      peopleCount(
+        mediaItems
+          .filter((m): m is UserMedia => m instanceof UserMedia)
+          .map((m) => m.vm),
+      ),
+    ),
+    distinctUntilChanged(),
+  );
+  const orisoPlan$ = scope.behavior(
+    orisoPeople$.pipe(
+      map((people) =>
+        stagePlan({
+          people,
+          callType: options.orisoCallType ?? null,
+          intent: options.orisoCallIntent ?? null,
+        }),
+      ),
+      // One to two people, or three to four, is the same plan.
+      distinctUntilChanged(
+        (a, b) => a.offer === b.offer && a.fallback === b.fallback,
+      ),
+    ),
+  );
+  /*
+   * ORISO (B11): a remote share never sends the call to the spotlight. A
+   * group's own stage shows it beside the people (`sharePlan`); up to two
+   * people the 1:1's grid mode shows it beside the two of them
+   * (`orisoOneOnOneStage$`), which InCallView kept forcing back to anyway,
+   * so a spotlight frame only flashed in between (reviews on #252).
+   */
+  const screenShareInGrid$ = constant(options.orisoDesign === true);
   const { setGridMode, gridMode$ } = createLayoutModeSwitch(
     scope,
     windowMode$,
     hasRemoteScreenShares$,
+    screenShareInGrid$,
   );
 
   const gridLayoutMedia$: Observable<GridLayoutMedia> = combineLatest(
@@ -1355,17 +1390,6 @@ export function createCallViewModel$(
    * the plan: below three the 1:1's rules apply, the person waiting alone for
    * the other one included (Frank, 1 Dec 2026).
    */
-  const orisoPeople$ = mediaItems$.pipe(
-    map((mediaItems) =>
-      // People as the 1:1 counts them: my own second device is still me.
-      peopleCount(
-        mediaItems
-          .filter((m): m is UserMedia => m instanceof UserMedia)
-          .map((m) => m.vm),
-      ),
-    ),
-    distinctUntilChanged(),
-  );
   const orisoPictureShown$ = scope.behavior(
     mediaItems$.pipe(
       switchMap((mediaItems) => {
@@ -1877,21 +1901,7 @@ export function createCallViewModel$(
     ),
     orisoCameraOn$: orisoCameraOn$,
     orisoPictureShown$: orisoPictureShown$,
-    orisoPlan$: scope.behavior(
-      orisoPeople$.pipe(
-        map((people) =>
-          stagePlan({
-            people,
-            callType: options.orisoCallType ?? null,
-            intent: options.orisoCallIntent ?? null,
-          }),
-        ),
-        // One to two people, or three to four, is the same plan.
-        distinctUntilChanged(
-          (a, b) => a.offer === b.offer && a.fallback === b.fallback,
-        ),
-      ),
-    ),
+    orisoPlan$: orisoPlan$,
     orisoSpeaker$,
     tileStoreGeneration$: tileStoreGeneration$,
     showSpotlightIndicators$: showSpotlightIndicators$,
