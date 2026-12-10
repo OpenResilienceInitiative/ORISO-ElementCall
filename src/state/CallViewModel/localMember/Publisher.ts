@@ -41,7 +41,7 @@ import {
   type LocalMediaKey,
 } from "../../../e2ee/matrixKeyProvider.ts";
 import { LocalMediaEncryptionError } from "../../../utils/errors.ts";
-import { markCpuConstrained } from "../../../oriso/scenes/cpuPressure.ts";
+import { clearCpuConstrained, markCpuConstrained } from "../../cpuPressure";
 
 /**
  * A wrapper for a Connection object.
@@ -104,12 +104,13 @@ export class Publisher {
       ParticipantEvent.LocalTrackCpuConstrained,
       markCpuConstrained,
     );
-    scope.onEnd(() =>
+    scope.onEnd(() => {
       room.localParticipant.off(
         ParticipantEvent.LocalTrackCpuConstrained,
         markCpuConstrained,
-      ),
-    );
+      );
+      clearCpuConstrained();
+    });
     // Observe media device changes and update LiveKit active devices accordingly
     this.observeMediaDevices(scope, devices, controlledAudioDevices);
 

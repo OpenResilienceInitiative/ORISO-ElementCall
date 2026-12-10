@@ -81,7 +81,7 @@ import {
   OrisoShapesContext,
   useOrisoShape,
 } from "../src/oriso/useOrisoShape";
-import { Atmosphere } from "../src/oriso/Atmosphere";
+import { Atmosphere, DEFAULT_ATMOSPHERE } from "../src/oriso/Atmosphere";
 import { NAME_SIZE_KEY, readNameSize } from "../src/oriso/nameSize";
 import { AtmospherePicker } from "../src/oriso/AtmospherePicker";
 import {
@@ -497,7 +497,7 @@ function Stage(): React.ReactNode {
   );
   const atmosphere = resolveAtmosphere(
     choice,
-    "fluss",
+    DEFAULT_ATMOSPHERE,
     followsHost ? (hostScheme ?? undefined) : undefined,
   );
   const tone = orisoHeaderTone(followsHost, hostScheme ?? "light", false);
