@@ -46,10 +46,19 @@ index 7acfaffedb35d4208577427665452f9a925db9b9..77c0eb89ab8ff62894c3e9bcdc1a6c89
    }
  }
 diff --git a/lib/matrixrtc/RTCEncryptionManager.js b/lib/matrixrtc/RTCEncryptionManager.js
-index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..4ae657ef89c67a43c051c5c8d8b6f89c43aa2ca3 100644
+index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..9109306f7e29547b940a4e0f4a6dab33746357ff 100644
 --- a/lib/matrixrtc/RTCEncryptionManager.js
 +++ b/lib/matrixrtc/RTCEncryptionManager.js
-@@ -86,6 +86,15 @@ export class RTCEncryptionManager {
+@@ -69,6 +69,8 @@ export class RTCEncryptionManager {
+      *
+      * This must be higher than `useKeyDelay` to have an effect.
+      * If it is lower, the current key will always be older than the grace period.
++     * ORISO patch: ignored. A join never rotates
++     * (docs/adr/0002-share-current-media-key-on-join.md).
+      * @private
+      */
+     _defineProperty(this, "keyRotationGracePeriodMs", 10000);
+@@ -86,6 +88,15 @@ export class RTCEncryptionManager {
       * @private
       */
      _defineProperty(this, "keyBuffer", new OutdatedKeyFilter());
@@ -65,7 +74,7 @@ index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..4ae657ef89c67a43c051c5c8d8b6f89c
      _defineProperty(this, "logger", undefined);
      _defineProperty(this, "onNewKeyReceived", (userId, deviceId, keyBase64Encoded, index, timestamp) => {
        var _this$logger2;
-@@ -143,6 +152,9 @@ export class RTCEncryptionManager {
+@@ -143,6 +154,9 @@ export class RTCEncryptionManager {
      this.transport.start();
    }
    leave() {
@@ -75,43 +84,88 @@ index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..4ae657ef89c67a43c051c5c8d8b6f89c
      this.transport.off(KeyTransportEvents.ReceivedKeys, this.onNewKeyReceived);
      this.transport.stop();
      this.participantKeyRings.clear();
-@@ -244,7 +256,15 @@ export class RTCEncryptionManager {
-         var now = Date.now();
-         var keyAge = now - _this.outboundSession.creationTS;
-         // If the current key is recently created (less than `keyRotationGracePeriodMs`), we can keep it and just distribute it to the new joiners.
+@@ -234,6 +248,8 @@ export class RTCEncryptionManager {
+       var toDistributeTo = [];
+       var outboundKey;
+       var hasKeyChanged = false;
++      var previousSession = _this.outboundSession;
++      var keyApplied = false;
+       if (anyLeft.length > 0) {
+         // We need to rotate the key
+         var newOutboundKey = _this.createNewOutboundSession();
+@@ -241,25 +257,16 @@ export class RTCEncryptionManager {
+         toDistributeTo = toShareWith;
+         outboundKey = newOutboundKey;
+       } else if (anyJoined.length > 0) {
+-        var now = Date.now();
+-        var keyAge = now - _this.outboundSession.creationTS;
+-        // If the current key is recently created (less than `keyRotationGracePeriodMs`), we can keep it and just distribute it to the new joiners.
 -        if (keyAge < _this.keyRotationGracePeriodMs) {
-+        // ORISO patch: in a call of two, our current key has carried only our own
-+        // media since the last leave (a leave always rotates), so the joiner learns
-+        // nothing new from it. Share it instead of rotating: no freeze, no wait.
-+        // Count the others explicitly and require our own membership: while ours
-+        // is briefly missing, [B, C] must not count as a call of two.
-+        var selfPresent = toShareWith.some(m => m.userId === _this.userId && m.deviceId === _this.deviceId);
-+        var othersCount = toShareWith.filter(m => !(m.userId === _this.userId && m.deviceId === _this.deviceId)).length;
-+        var callOfTwo = selfPresent && othersCount <= 1;
-+        if (keyAge < _this.keyRotationGracePeriodMs || callOfTwo) {
-           var _this$logger0;
-           // keep the same key
-           // XXX In the future we want to distribute a ratcheted key, not the current one
-@@ -270,6 +290,7 @@ export class RTCEncryptionManager {
+-          var _this$logger0;
+-          // keep the same key
+-          // XXX In the future we want to distribute a ratcheted key, not the current one
+-          (_this$logger0 = _this.logger) === null || _this$logger0 === void 0 || _this$logger0.debug("New joiners detected, but the key is recent enough (age:".concat(keyAge, "), keeping it"));
+-          toDistributeTo = anyJoined;
+-          outboundKey = _this.outboundSession;
+-        } else {
+-          var _this$logger1;
+-          // We need to rotate the key
+-          (_this$logger1 = _this.logger) === null || _this$logger1 === void 0 || _this$logger1.debug("New joiners detected, rotating the key");
+-          var _newOutboundKey = _this.createNewOutboundSession();
+-          hasKeyChanged = true;
+-          toDistributeTo = toShareWith;
+-          outboundKey = _newOutboundKey;
+-        }
++        var _this$logger0;
++        // ORISO patch (docs/adr/0002-share-current-media-key-on-join.md): a join
++        // never rotates. The newcomer gets our current key. That key has carried
++        // media only since the last leave (every leave rotates), so the newcomer
++        // can read at most what was sent since then, if it had recorded it. In
++        // exchange nobody waits for a new key and nobody's video freezes when
++        // someone joins. Upstream rotates after `keyRotationGracePeriodMs`.
++        (_this$logger0 = _this.logger) === null || _this$logger0 === void 0 || _this$logger0.debug("New joiners detected, sharing the current key index:".concat(_this.outboundSession.keyId));
++        toDistributeTo = anyJoined;
++        outboundKey = _this.outboundSession;
+       } else {
+         // no changes
+         return;
+@@ -270,6 +277,10 @@ export class RTCEncryptionManager {
          yield _this.transport.sendKey(encodeBase64(outboundKey.key), outboundKey.keyId, toDistributeTo);
          _this.statistics.counters.roomEventEncryptionKeysSent += 1;
          outboundKey.sharedWith.push(...toDistributeTo);
-+        _this.scheduleReshare(anyJoined);
++        // ORISO patch: re-share to everybody this key was just sent to. After a
++        // rotation that includes the members who stay: a join no longer rotates,
++        // so a lost rotated key would otherwise stay lost until the next leave.
++        _this.scheduleReshare(toDistributeTo);
          (_this$logger11 = _this.logger) === null || _this$logger11 === void 0 || _this$logger11.trace("key index:".concat(outboundKey.keyId, " sent to ").concat(outboundKey.sharedWith.map(m => "".concat(m.userId, ":").concat(m.deviceId)).join(",")));
          if (hasKeyChanged) {
            var _this$logger12, _this$logger13;
-@@ -286,6 +307,34 @@ export class RTCEncryptionManager {
+@@ -279,13 +290,48 @@ export class RTCEncryptionManager {
+           yield sleep(_this.useKeyDelay);
+           (_this$logger13 = _this.logger) === null || _this$logger13 === void 0 || _this$logger13.trace("...Delayed rollout of index:".concat(outboundKey.keyId, " "));
+           _this.addKeyToParticipant(outboundKey.key, outboundKey.keyId, getParticipantId(_this.userId, _this.deviceId));
++          keyApplied = true;
+         }
+       } catch (err) {
+         var _this$logger14;
+         (_this$logger14 = _this.logger) === null || _this$logger14 === void 0 || _this$logger14.error("Failed to rollout key", err);
++        // ORISO patch: a rotation that failed before its key was applied must not
++        // leave that unused key as the current one, or later joins would share it.
++        // Restore the previous key, so the next membership update rotates again.
++        if (hasKeyChanged && !keyApplied && _this.outboundSession === outboundKey) {
++          _this.outboundSession = previousSession;
++        }
        }
      })();
    }
 +  /**
-+   * ORISO patch: send our current key again to `devices` (devices that just
-+   * joined) after each of `reshareDelaysMs`, while they are still in the call.
-+   * The current key, not `key`: a rotation in between (somebody leaves) may
-+   * have skipped the same unknown device again, and it re-shares only to its
-+   * own joiners.
++   * ORISO patch: send our current key again to `devices` (the devices a key
++   * was just sent to: newcomers, or everybody after a rotation) after each of
++   * `reshareDelaysMs`, while they are still in the call. The current key, not
++   * the one first sent: a later rotation may have been lost for them too.
 +   */
-+  scheduleReshare(devices) {
++  scheduleReshare(allDevices) {
++    var devices = allDevices.filter(d => !(d.userId === this.userId && d.deviceId === this.deviceId));
 +    if (!this.manageMediaKeys || devices.length === 0) return;
 +    var _loop = delay => {
 +      var timer = setTimeout(() => {
@@ -182,10 +236,19 @@ index 4e7b2b30067c76182c6d845ef215d6b61ca39d70..b9390e243c5501bd57ec91d1d1e6e81e
  
      /**
 diff --git a/src/matrixrtc/RTCEncryptionManager.ts b/src/matrixrtc/RTCEncryptionManager.ts
-index fc8820c384934afec2ae95ea605dfd6188625796..f4f927fc8342d3fcb13f5f15b87619d0f8d3a874 100644
+index fc8820c384934afec2ae95ea605dfd6188625796..e6638aec3344e26e4e202b4c9e57db3a8a5be465 100644
 --- a/src/matrixrtc/RTCEncryptionManager.ts
 +++ b/src/matrixrtc/RTCEncryptionManager.ts
-@@ -94,6 +94,16 @@ export class RTCEncryptionManager implements IEncryptionManager {
+@@ -74,6 +74,8 @@ export class RTCEncryptionManager implements IEncryptionManager {
+      *
+      * This must be higher than `useKeyDelay` to have an effect.
+      * If it is lower, the current key will always be older than the grace period.
++     * ORISO patch: ignored. A join never rotates
++     * (docs/adr/0002-share-current-media-key-on-join.md).
+      * @private
+      */
+     private keyRotationGracePeriodMs = 10_000;
+@@ -94,6 +96,16 @@ export class RTCEncryptionManager implements IEncryptionManager {
       */
      private keyBuffer = new OutdatedKeyFilter();
  
@@ -202,7 +265,7 @@ index fc8820c384934afec2ae95ea605dfd6188625796..f4f927fc8342d3fcb13f5f15b87619d0
      private logger: Logger | undefined = undefined;
  
      public constructor(
-@@ -137,6 +147,9 @@ export class RTCEncryptionManager implements IEncryptionManager {
+@@ -137,6 +149,9 @@ export class RTCEncryptionManager implements IEncryptionManager {
      }
  
      public leave(): void {
@@ -212,43 +275,84 @@ index fc8820c384934afec2ae95ea605dfd6188625796..f4f927fc8342d3fcb13f5f15b87619d0
          this.transport.off(KeyTransportEvents.ReceivedKeys, this.onNewKeyReceived);
          this.transport.stop();
          this.participantKeyRings.clear();
-@@ -289,7 +302,15 @@ export class RTCEncryptionManager implements IEncryptionManager {
-             const now = Date.now();
-             const keyAge = now - this.outboundSession!.creationTS;
-             // If the current key is recently created (less than `keyRotationGracePeriodMs`), we can keep it and just distribute it to the new joiners.
+@@ -279,6 +294,8 @@ export class RTCEncryptionManager implements IEncryptionManager {
+         let toDistributeTo: ParticipantDeviceInfo[] = [];
+         let outboundKey: OutboundEncryptionSession;
+         let hasKeyChanged = false;
++        const previousSession = this.outboundSession;
++        let keyApplied = false;
+         if (anyLeft.length > 0) {
+             // We need to rotate the key
+             const newOutboundKey = this.createNewOutboundSession();
+@@ -286,23 +303,15 @@ export class RTCEncryptionManager implements IEncryptionManager {
+             toDistributeTo = toShareWith;
+             outboundKey = newOutboundKey;
+         } else if (anyJoined.length > 0) {
+-            const now = Date.now();
+-            const keyAge = now - this.outboundSession!.creationTS;
+-            // If the current key is recently created (less than `keyRotationGracePeriodMs`), we can keep it and just distribute it to the new joiners.
 -            if (keyAge < this.keyRotationGracePeriodMs) {
-+            // ORISO patch: in a call of two, our current key has carried only our own
-+            // media since the last leave (a leave always rotates), so the joiner learns
-+            // nothing new from it. Share it instead of rotating: no freeze, no wait.
-+            // Count the others explicitly and require our own membership: while ours
-+            // is briefly missing, [B, C] must not count as a call of two.
-+            const isMe = (m: ParticipantDeviceInfo): boolean =>
-+                m.userId === this.userId && m.deviceId === this.deviceId;
-+            const callOfTwo = toShareWith.some(isMe) && toShareWith.filter((m) => !isMe(m)).length <= 1;
-+            if (keyAge < this.keyRotationGracePeriodMs || callOfTwo) {
-                 // keep the same key
-                 // XXX In the future we want to distribute a ratcheted key, not the current one
-                 this.logger?.debug(`New joiners detected, but the key is recent enough (age:${keyAge}), keeping it`);
-@@ -313,6 +334,7 @@ export class RTCEncryptionManager implements IEncryptionManager {
+-                // keep the same key
+-                // XXX In the future we want to distribute a ratcheted key, not the current one
+-                this.logger?.debug(`New joiners detected, but the key is recent enough (age:${keyAge}), keeping it`);
+-                toDistributeTo = anyJoined;
+-                outboundKey = this.outboundSession!;
+-            } else {
+-                // We need to rotate the key
+-                this.logger?.debug(`New joiners detected, rotating the key`);
+-                const newOutboundKey = this.createNewOutboundSession();
+-                hasKeyChanged = true;
+-                toDistributeTo = toShareWith;
+-                outboundKey = newOutboundKey;
+-            }
++            // ORISO patch (docs/adr/0002-share-current-media-key-on-join.md): a join
++            // never rotates. The newcomer gets our current key. That key has carried
++            // media only since the last leave (every leave rotates), so the newcomer
++            // can read at most what was sent since then, if it had recorded it. In
++            // exchange nobody waits for a new key and nobody's video freezes when
++            // someone joins. Upstream rotates after `keyRotationGracePeriodMs`.
++            this.logger?.debug(`New joiners detected, sharing the current key index:${this.outboundSession!.keyId}`);
++            toDistributeTo = anyJoined;
++            outboundKey = this.outboundSession!;
+         } else {
+             // no changes
+             return;
+@@ -313,6 +322,10 @@ export class RTCEncryptionManager implements IEncryptionManager {
              await this.transport.sendKey(encodeBase64(outboundKey.key), outboundKey.keyId, toDistributeTo);
              this.statistics.counters.roomEventEncryptionKeysSent += 1;
              outboundKey.sharedWith.push(...toDistributeTo);
-+            this.scheduleReshare(anyJoined);
++            // ORISO patch: re-share to everybody this key was just sent to. After a
++            // rotation that includes the members who stay: a join no longer rotates,
++            // so a lost rotated key would otherwise stay lost until the next leave.
++            this.scheduleReshare(toDistributeTo);
              this.logger?.trace(
                  `key index:${outboundKey.keyId} sent to ${outboundKey.sharedWith.map((m) => `${m.userId}:${m.deviceId}`).join(",")}`,
              );
-@@ -333,6 +355,37 @@ export class RTCEncryptionManager implements IEncryptionManager {
-         }
-     }
- 
+@@ -327,9 +340,47 @@ export class RTCEncryptionManager implements IEncryptionManager {
+                     outboundKey.keyId,
+                     getParticipantId(this.userId, this.deviceId),
+                 );
++                keyApplied = true;
+             }
+         } catch (err) {
+             this.logger?.error(`Failed to rollout key`, err);
++            // ORISO patch: a rotation that failed before its key was applied must not
++            // leave that unused key as the current one, or later joins would share it.
++            // Restore the previous key, so the next membership update rotates again.
++            if (hasKeyChanged && !keyApplied && this.outboundSession === outboundKey) {
++                this.outboundSession = previousSession;
++            }
++        }
++    }
++
 +    /**
-+     * ORISO patch: send our current key again to `devices` (devices that just
-+     * joined) after each of `reshareDelaysMs`, while they are still in the call.
-+     * The current key, not the one first sent: a rotation in between (somebody
-+     * leaves) may have skipped the same unknown device again, and it re-shares
-+     * only to its own joiners.
++     * ORISO patch: send our current key again to `devices` (the devices a key
++     * was just sent to: newcomers, or everybody after a rotation) after each of
++     * `reshareDelaysMs`, while they are still in the call. The current key, not
++     * the one first sent: a later rotation may have been lost for them too.
 +     */
-+    private scheduleReshare(devices: ParticipantDeviceInfo[]): void {
++    private scheduleReshare(allDevices: ParticipantDeviceInfo[]): void {
++        const devices = allDevices.filter((d) => !(d.userId === this.userId && d.deviceId === this.deviceId));
 +        if (!this.manageMediaKeys || devices.length === 0) return;
 +        for (const delay of this.reshareDelaysMs) {
 +            const timer = setTimeout(() => {
@@ -269,9 +373,6 @@ index fc8820c384934afec2ae95ea605dfd6188625796..f4f927fc8342d3fcb13f5f15b87619d0
 +                    .catch((err) => this.logger?.warn(`Failed to re-share key index:${current.keyId}`, err));
 +            }, delay);
 +            this.reshareTimers.add(timer);
-+        }
-+    }
-+
-     private createNewOutboundSession(): OutboundEncryptionSession {
-         const newOutboundKey: OutboundEncryptionSession = {
-             key: this.generateRandomKey(),
+         }
+     }
+ 
