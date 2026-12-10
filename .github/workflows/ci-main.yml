@@ -48,6 +48,11 @@ jobs:
           src/e2ee/sharedKeyManagement.test.ts
           src/matryoshkaBoundary.test.ts
 
+      # ORISO-ElementCall#73: the image published below must stay the only way
+      # Element Call reaches a cluster.
+      - name: Verify no deploy path bypasses the attested image
+        run: node --test scripts/ci/deploy-provenance.test.cjs
+
       - name: Run dependency boundary check
         run: yarn lint:knip
 
