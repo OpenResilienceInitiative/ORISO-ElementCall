@@ -60,6 +60,51 @@ export const DEFAULT_ATMOSPHERE: AtmosphereName = "fluss";
 export const isAtmosphereName = (value: string): value is AtmosphereName =>
   (ATMOSPHERE_NAMES as readonly string[]).includes(value);
 
+/** What the device tells us about itself, for {@link pondRate}. */
+export interface DeviceHints {
+  /** A touch screen is the main pointer (`pointer: coarse`). */
+  coarsePointer: boolean;
+  /** Viewport width in CSS pixels. */
+  width: number;
+  /** `navigator.hardwareConcurrency`, if the browser says. */
+  cores?: number;
+  /** `navigator.deviceMemory` in GB, if the browser says. */
+  memoryGb?: number;
+}
+
+/**
+ * How often a second the backdrop may wake to move its colour.
+ *
+ * The masses drift so slowly that five wakes a second look the same as
+ * thirty, and each wake is work on the call's main thread. On a phone or a
+ * slow machine the call needs that thread more, so the backdrop wakes less
+ * often there: it drifts at the same speed, in coarser steps. Two is the
+ * floor; below it the fire's breathing judders.
+ *
+ * A phone is a touch screen that is also small; a narrow desktop window or
+ * an embedding panel is not one. "Slow" needs `deviceMemory`, which only
+ * Chromium reports: a core count alone is not trusted, because Firefox with
+ * resistFingerprinting reports two cores on any machine.
+ */
+export function pondRate(d: DeviceHints): number {
+  if (d.coarsePointer && d.width < 1024) return 2;
+  if (d.memoryGb !== undefined && (d.memoryGb <= 4 || (d.cores ?? 8) <= 4))
+    return 3;
+  return 5;
+}
+
+function currentDeviceHints(): DeviceHints {
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  return {
+    coarsePointer:
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches,
+    width: window.innerWidth,
+    cores: nav.hardwareConcurrency,
+    memoryGb: nav.deviceMemory,
+  };
+}
+
 export interface AtmosphereProps {
   palette: AtmosphereName;
   className?: string;
@@ -97,6 +142,21 @@ export const Atmosphere: React.FC<AtmosphereProps> = ({
   React.useEffect(() => {
     ref.current?.setAttribute("palette", palette);
   }, [palette]);
+
+  // The element reads `rate` on every wake, so updating the attribute is
+  // enough; it is recomputed when the window is resized or rotated. The
+  // first value is rendered with the element, so its very first wake after
+  // a remount already uses it.
+  const [initialRate] = React.useState(() =>
+    String(pondRate(currentDeviceHints())),
+  );
+  React.useEffect(() => {
+    const apply = (): void =>
+      ref.current?.setAttribute("rate", String(pondRate(currentDeviceHints())));
+    apply();
+    window.addEventListener("resize", apply);
+    return (): void => window.removeEventListener("resize", apply);
+  }, []);
 
   /*
    * Stop drifting if the preference changes WHILE the call is open.
@@ -154,6 +214,7 @@ export const Atmosphere: React.FC<AtmosphereProps> = ({
   return (
     <oriso-pond
       ref={ref}
+      rate={initialRate}
       class={className}
       aria-hidden="true"
       style={{ position: "absolute", inset: 0 }}
@@ -174,6 +235,7 @@ declare module "react" {
         HTMLElement
       > & {
         palette?: string;
+        rate?: string;
         class?: string;
         ref?: React.Ref<HTMLElement>;
       };
