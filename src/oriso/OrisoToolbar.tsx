@@ -28,7 +28,6 @@ import {
   EndCallIcon,
   GroupIcon,
   CollapseIcon,
-  LinkIcon,
   FullScreenIcon,
   ImageIcon,
   ListBulletedIcon,
@@ -45,7 +44,6 @@ import {
 
 import { focusOnOpen, trackInputModality } from "./inputModality";
 import styles from "./OrisoToolbar.module.css";
-import { type InviteLinkReply } from "./inviteLink";
 import {
   type CallParticipant,
   OrisoParticipantsPanel,
@@ -70,11 +68,6 @@ export interface CallMenuProps {
    * plain count, as before.
    */
   participants?: readonly CallParticipant[];
-  /**
-   * Asks the host for the call's link: "Einladelink senden" in the menu and
-   * "Person einladen" in the participants panel. Null hides both.
-   */
-  inviteRequest?: (() => Promise<InviteLinkReply>) | null;
   /**
    * "Hintergrund": opens the atmosphere popover in the header. The label is
    * the motif that is on; null hides the entry (no atmosphere on this stage).
@@ -161,7 +154,6 @@ export const OrisoToolbar: FC<Props> = ({
   onHangup,
   participantCount,
   participants,
-  inviteRequest = null,
   backgroundLabel = null,
   onOpenBackground = null,
   onToggleScreenShare,
@@ -333,8 +325,7 @@ export const OrisoToolbar: FC<Props> = ({
           roomTitle={roomTitle}
           participantCount={participantCount}
           participants={participants}
-          inviteRequest={inviteRequest}
-          onOpenParticipants={participants ? people.open : null}
+          onOpenParticipants={participants ? people.show : null}
           backgroundLabel={backgroundLabel}
           onOpenBackground={onOpenBackground}
           onToggleScreenShare={onToggleScreenShare}
@@ -347,12 +338,10 @@ export const OrisoToolbar: FC<Props> = ({
           onTouchEnd={onTouchEnd}
         />
       )}
-      {people.inviting !== null && participants && !compact && (
+      {people.open && participants && !compact && (
         <OrisoParticipantsPanel
           ref={people.panelRef}
           participants={participants}
-          inviteRequest={inviteRequest}
-          inviting={people.inviting}
           onClose={people.close}
           onTouchEnd={onTouchEnd}
         />
@@ -361,30 +350,25 @@ export const OrisoToolbar: FC<Props> = ({
   );
 };
 
-/**
- * The participants panel's state, beside the menu that opens it: null while
- * closed, else whether it was opened to invite somebody (#2233).
- */
+/** The participants panel's state, beside the menu that opens it (#2233). */
 function usePeoplePanel(triggerRef: RefObject<HTMLElement | null>): {
-  inviting: boolean | null;
-  open: (inviting: boolean) => void;
+  open: boolean;
+  show: () => void;
   close: (refocus: boolean) => void;
   panelRef: RefObject<HTMLDivElement | null>;
 } {
-  const [inviting, setInviting] = useState<boolean | null>(null);
+  const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const close = useCallback(
     (refocus: boolean) => {
-      setInviting(null);
+      setOpen(false);
       if (refocus) triggerRef.current?.focus();
     },
     [triggerRef],
   );
-  const setOpen = useCallback((open: boolean) => {
-    if (!open) setInviting(null);
-  }, []);
-  useMenuPopover(inviting !== null, setOpen, triggerRef, panelRef);
-  return { inviting, open: setInviting, close, panelRef };
+  const show = useCallback(() => setOpen(true), []);
+  useMenuPopover(open, setOpen, triggerRef, panelRef);
+  return { open, show, close, panelRef };
 }
 
 /**
@@ -480,11 +464,8 @@ interface CallMenuPanelProps extends CallMenuProps {
   onClose: (refocus: boolean) => void;
   /** Sections above the usual ones: on a phone the view rail and the window. */
   extra?: ReactNode;
-  /**
-   * Opens the participants panel, to invite somebody or just to look. Null
-   * keeps "Teilnehmende" a plain count.
-   */
-  onOpenParticipants?: ((inviting: boolean) => void) | null;
+  /** Opens the participants panel. Null keeps "Teilnehmende" a plain count. */
+  onOpenParticipants?: (() => void) | null;
   className?: string;
 }
 
@@ -503,7 +484,6 @@ export const CallMenuPanel: FC<CallMenuPanelProps> = ({
   roomTitle,
   participantCount,
   participants,
-  inviteRequest = null,
   onOpenParticipants = null,
   backgroundLabel = null,
   onOpenBackground = null,
@@ -582,25 +562,16 @@ export const CallMenuPanel: FC<CallMenuPanelProps> = ({
             {participantsRow}
           </div>
         ) : (
-          // Opens who is in the call, with inviting somebody (#2233).
+          // Opens who is in the call (#2233).
           <button
             type="button"
             className={classNames(styles.row, styles.entry)}
             data-entry="participants"
             aria-haspopup="dialog"
-            onClick={pick(() => onOpenParticipants(false))}
+            onClick={pick(onOpenParticipants)}
           >
             {participantsRow}
           </button>
-        )}
-        {inviteRequest !== null && onOpenParticipants !== null && (
-          <MenuEntry
-            entry="invite"
-            label={t("oriso.menu_invite")}
-            onClick={pick(() => onOpenParticipants(true))}
-          >
-            <LinkIcon aria-hidden width={21} height={21} />
-          </MenuEntry>
         )}
       </div>
       <div className={styles.section}>
@@ -1126,7 +1097,7 @@ export const OrisoMobileMenu: FC<MobileMenuProps> = ({
   useMenuPopover(open, setOpen, triggerRef, panelRef);
   const people = usePeoplePanel(triggerRef);
   useFitHeaderPanel(open, triggerRef, panelRef);
-  useFitHeaderPanel(people.inviting !== null, triggerRef, people.panelRef);
+  useFitHeaderPanel(people.open, triggerRef, people.panelRef);
 
   const waitingCount = menu.waitingCount ?? 0;
   const waiting =
@@ -1205,16 +1176,14 @@ export const OrisoMobileMenu: FC<MobileMenuProps> = ({
           placement="header"
           onClose={close}
           extra={extra}
-          onOpenParticipants={menu.participants ? people.open : null}
+          onOpenParticipants={menu.participants ? people.show : null}
           onTouchEnd={onTouchEnd}
         />
       )}
-      {people.inviting !== null && menu.participants && (
+      {people.open && menu.participants && (
         <OrisoParticipantsPanel
           ref={people.panelRef}
           participants={menu.participants}
-          inviteRequest={menu.inviteRequest ?? null}
-          inviting={people.inviting}
           placement="header"
           onClose={people.close}
           onTouchEnd={onTouchEnd}
