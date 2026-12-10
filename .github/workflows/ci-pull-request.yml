@@ -46,6 +46,9 @@ jobs:
       - name: Verify the call app's cache headers
         run: node --test scripts/ci/nginx-cache.test.cjs
 
+      - name: Verify the perf rig's /proc parsing and keep/discard verdict
+        run: yarn run test:perf-rig
+
       - name: Build and scan the standard Docker image
         uses: ./.github/actions/scanned-image
 
