@@ -15,14 +15,20 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { OrisoNameStyleSetting } from "./OrisoNameStyleSetting";
 import { NAME_STYLE_KEY } from "./nameStyle";
+import { NAME_SIZE_KEY, readNameSize } from "./nameSize";
 import { PreferencesSettingsTab } from "../settings/PreferencesSettingsTab";
 
-afterEach(() => localStorage.removeItem(NAME_STYLE_KEY));
+afterEach(() => {
+  localStorage.removeItem(NAME_STYLE_KEY);
+  localStorage.removeItem(NAME_SIZE_KEY);
+});
 
 describe("Namen & Symbole in the settings", () => {
   it("starts on the capsule, listed first as the default", () => {
     render(<OrisoNameStyleSetting />);
-    const radios = screen.getAllByRole("radio");
+    const radios = screen
+      .getAllByRole("radio")
+      .filter((r) => r.dataset.nameStyle);
     expect(radios.map((r) => r.dataset.nameStyle)).toEqual([
       "popout",
       "dezent",
@@ -55,5 +61,38 @@ describe("Namen & Symbole in the settings", () => {
       </MemoryRouter>,
     );
     expect(screen.queryByTestId("oriso-name-style-setting")).toBeNull();
+  });
+});
+
+/*
+ * The names' size (Frank, 8 Dec 2026, #245): "teilweise auch sehr klein",
+ * so people choose it, like the capsule, in the preferences.
+ */
+describe("Namensgröße in the settings", () => {
+  const sizes = (): HTMLElement[] =>
+    screen.getAllByRole("radio").filter((r) => r.dataset.nameSize);
+
+  it("offers normal, large and very large, starting on normal", () => {
+    render(<OrisoNameStyleSetting />);
+    expect(sizes().map((r) => r.dataset.nameSize)).toEqual([
+      "normal",
+      "gross",
+      "sehrGross",
+    ]);
+    expect(sizes()[0]).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("saves the size for the next call", () => {
+    render(<OrisoNameStyleSetting />);
+    fireEvent.click(sizes()[2]);
+    expect(localStorage.getItem(NAME_SIZE_KEY)).toBe("sehrGross");
+    expect(sizes()[2]).toHaveAttribute("aria-checked", "true");
+    expect(sizes()[0]).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("reads anything it does not know as normal", () => {
+    expect(readNameSize(null)).toBe("normal");
+    expect(readNameSize("riesig")).toBe("normal");
+    expect(readNameSize("gross")).toBe("gross");
   });
 });

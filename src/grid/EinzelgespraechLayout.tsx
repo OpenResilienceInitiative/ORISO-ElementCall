@@ -38,6 +38,7 @@ import {
   seamFor,
   shareFor,
 } from "../oriso/einzelgespraech";
+import { NAME_SCALE, useNameSize } from "../oriso/nameSize";
 import { liftFor } from "../oriso/lift";
 import { usePublishOrisoShapes } from "../oriso/useOrisoShape";
 import { WaitingLine } from "../oriso/WaitingLine";
@@ -95,6 +96,29 @@ const ALONE_ROOM = 104;
  * or two between them.
  */
 const SPLIT_WINDOW_MS = 1000;
+
+/**
+ * The circle's side on a stage this big, with room under it for the names
+ * at the chosen name size (`scale`, #245): the names' room grows with them,
+ * the waiting line's does not.
+ */
+export function einzelCircleSize(
+  width: number,
+  height: number,
+  alone: boolean,
+  scale = 1,
+): number {
+  const names = Math.round(NAME_ROOM * scale);
+  const below = alone ? ALONE_ROOM - NAME_ROOM + names : names;
+  // Clamped, because the stage can be reported smaller than the header
+  // and footer that are subtracted from it — during a resize, or before
+  // either has measured itself. A negative circle renders as nothing at
+  // all, which looks like the call failing rather than like a frame.
+  return Math.max(
+    0,
+    Math.round(Math.min(width, height - names - below) * CIRCLE_SHARE),
+  );
+}
 
 /** Nobody in the first half: the person waiting alone has the circle. */
 const NOBODY$ = constant<UserMediaViewModel | null>(null);
@@ -225,17 +249,8 @@ function EinzelgespraechStage({
     `M0,0 L${at},0 Q${at + seamFor(at)},0.5 ${at},1 L0,1 Z`;
   const restPath = (at: number): string =>
     `M0,0 L1,0 L1,1 L0,1 Z ${seamPath(at)}`;
-  // Clamped, because the stage can be reported smaller than the header
-  // and footer that are subtracted from it — during a resize, or before
-  // either has measured itself. A negative circle renders as nothing at
-  // all, which looks like the call failing rather than like a frame.
-  const circle = Math.max(
-    0,
-    Math.round(
-      Math.min(width, height - NAME_ROOM - (alone ? ALONE_ROOM : NAME_ROOM)) *
-        CIRCLE_SHARE,
-    ),
-  );
+  const [nameSize] = useNameSize();
+  const circle = einzelCircleSize(width, height, alone, NAME_SCALE[nameSize]);
 
   const shapes = useMemo(() => {
     const common = {
@@ -347,7 +362,6 @@ function EinzelgespraechStage({
               speaking={speaking !== "none"}
               muted={!secondAudio}
               since={waiting.since}
-              inviteRequest={waiting.inviteRequest}
               placement="under"
             />
           </div>
@@ -457,7 +471,6 @@ function AloneVideo({
           speaking={speaking}
           muted={!audio}
           since={waiting.since}
-          inviteRequest={waiting.inviteRequest}
           placement="over"
         />
       </div>

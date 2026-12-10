@@ -27,6 +27,10 @@ export default defineConfig((env) =>
             data: {
               matrix_rtc_session: {
                 wait_for_key_rotation_ms: 5000,
+                // Set explicitly: without it the key wait would follow the 5 s
+                // above. 3 s matches Dev and covers slow key delivery; a
+                // leaver's last key stays in use that long after the leave.
+                use_key_delay_ms: 3000,
                 delayed_leave_event_restart_ms: 4000,
                 delayed_leave_event_delay_ms: 18000,
               },
