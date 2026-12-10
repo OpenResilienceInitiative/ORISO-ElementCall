@@ -427,6 +427,10 @@ export function useOrisoStage(): OrisoStage {
  * is unreachable — the form has a colour and nothing in it. Those records
  * carry no `initials` of their own and should not have to; the tile knows the
  * display name, so it supplies them here.
+ *
+ * The one source for what a person looks like: every place that draws a
+ * person takes it from here and hands it to `OrisoFace` or
+ * `OrisoPersonIcon` (docs/adr/0001-person-icons-one-source.md lists them).
  */
 export function useOrisoIdentity(
   userId: string,

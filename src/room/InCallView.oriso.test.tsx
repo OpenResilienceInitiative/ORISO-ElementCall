@@ -53,6 +53,7 @@ import { MemoryRouter } from "react-router-dom";
 import { TooltipProvider } from "@vector-im/compound-web";
 import { RoomContext, useLocalParticipant } from "@livekit/components-react";
 
+import type * as ClientContextModule from "../ClientContext";
 import type * as InviteAvailableModule from "../oriso/useOrisoInviteAvailable";
 import { CallAppearanceContext } from "../useTheme";
 import { InCallView } from "./InCallView";
@@ -79,6 +80,7 @@ import {
   localRtcMember as localMember,
 } from "../utils/test-fixtures";
 import { ReactionsSenderProvider } from "../reactions/useReactionsSender";
+import { ReactionSet } from "../reactions";
 import { useRoomEncryptionSystem } from "../e2ee/sharedKeyManagement";
 import { LivekitRoomAudioRenderer } from "../livekit/MatrixAudioRenderer";
 import { MediaDevicesContext } from "../MediaDevicesContext";
@@ -124,6 +126,25 @@ vi.mock("../oriso/useOrisoWindow", async (importOriginal) => ({
 const hostGuests = vi.hoisted(() => ({
   waiting: 0,
 }));
+/*
+ * Whether this client supports reactions (it decides whether the hand is
+ * there at all). Off unless a test turns it on, as without a client.
+ */
+const clientFeatures = vi.hoisted(() => ({ reactions: false }));
+vi.mock("../ClientContext", async (importOriginal) => {
+  const actual = await importOriginal<typeof ClientContextModule>();
+  return {
+    ...actual,
+    useClientState: (): ReturnType<typeof actual.useClientState> =>
+      clientFeatures.reactions
+        ? ({
+            state: "valid",
+            disconnected: false,
+            supportedFeatures: { reactions: true, thumbnails: true },
+          } as unknown as ReturnType<typeof actual.useClientState>)
+        : actual.useClientState(),
+  };
+});
 /*
  * Whose the link's place is (#233): the host's share button's, or upstream's
  * own invite. Decided by `useHostOwnsLink` (widget + `invite_available`,
@@ -293,6 +314,7 @@ function createInCallView({
   roomName = "Schuldnerberatung",
   topic,
   invite = false,
+  ownReaction = false,
   onShareClick = null,
 }: {
   mediaError?: ElementCallError | null;
@@ -324,6 +346,8 @@ function createInCallView({
   topic?: string;
   /** `orisoInvite=1`: the counsellor may hand out the call's link. */
   invite?: boolean;
+  /** My last reaction is still on screen: one at a time (#234). */
+  ownReaction?: boolean;
   /** Upstream's own invite: shown only where the host has no link. */
   onShareClick?: (() => void) | null;
 } = {}): RenderResult & {
@@ -392,19 +416,27 @@ function createInCallView({
       remoteParticipants$: of([remoteParticipant]),
     },
   );
-  const { vm, rtcSession } = getBasicCallViewModelEnvironment(
-    solo ? [local] : crowd ? [local, alice, bob] : [local, alice],
-    solo
-      ? [localMember]
-      : crowd
-        ? [localMember, aliceRtcMember, bobRtcMember]
-        : [localMember, aliceRtcMember],
-    {
-      orisoDesign,
-      orisoCallType: callType ?? null,
-      orisoCallIntent: callIntent ?? null,
-    },
-  );
+  const { vm, rtcSession, reactionsSubject$ } =
+    getBasicCallViewModelEnvironment(
+      solo ? [local] : crowd ? [local, alice, bob] : [local, alice],
+      solo
+        ? [localMember]
+        : crowd
+          ? [localMember, aliceRtcMember, bobRtcMember]
+          : [localMember, aliceRtcMember],
+      {
+        orisoDesign,
+        orisoCallType: callType ?? null,
+        orisoCallIntent: callIntent ?? null,
+      },
+    );
+  if (ownReaction)
+    reactionsSubject$.next({
+      [`${localRtcMember.userId}:${localRtcMember.deviceId}`]: {
+        reactionOption: ReactionSet[0],
+        expireAfter: new Date(Date.now() + 60_000),
+      },
+    });
   const retryMedia = vi.fn();
   Object.assign(vm, {
     mediaError$: new BehaviorSubject(mediaError),
@@ -1643,5 +1675,32 @@ describe("one appearance for every call (ORISO-Frontend#1134)", () => {
     expect(container.querySelector("oriso-pond")?.getAttribute("palette")).toBe(
       "nacht",
     );
+  });
+});
+
+/*
+ * #240 review: "Interagieren im Call" is wired to the call's own reaction
+ * state — one reaction at a time, as upstream's menu.
+ */
+describe("Interagieren im Call in the call (#234)", () => {
+  beforeEach(() => {
+    clientFeatures.reactions = true;
+  });
+  afterEach(() => {
+    clientFeatures.reactions = false;
+  });
+
+  it("lets me react while I have no reaction on screen", () => {
+    createInCallView({ callIntent: "audio" });
+    fireEvent.contextMenu(screen.getByTestId("incall_raise_hand"));
+    const first = screen.getByTestId(`oriso-reaction-${ReactionSet[0].name}`);
+    expect((first as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("waits while my last reaction is still on screen", () => {
+    createInCallView({ callIntent: "audio", ownReaction: true });
+    fireEvent.contextMenu(screen.getByTestId("incall_raise_hand"));
+    const first = screen.getByTestId(`oriso-reaction-${ReactionSet[0].name}`);
+    expect((first as HTMLButtonElement).disabled).toBe(true);
   });
 });

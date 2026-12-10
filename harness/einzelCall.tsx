@@ -457,6 +457,8 @@ function Footer({
       onToggleVideo={() => setVideoMuted((m) => !m)}
       handRaised={hand}
       onToggleHand={() => setHand((h) => !h)}
+      // "Interagieren im Call" behind the hand (#234): hold or right-click.
+      onReact={async () => Promise.resolve()}
       onToggleNotes={onToggleNotes}
       notesOpen={notesOpen}
       onHangup={() => {}}

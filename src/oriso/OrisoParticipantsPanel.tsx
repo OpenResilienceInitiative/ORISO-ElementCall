@@ -18,9 +18,7 @@ import classNames from "classnames";
 
 import styles from "./OrisoParticipantsPanel.module.css";
 import menuStyles from "./OrisoToolbar.module.css";
-import { lettersFor } from "./OrisoFace";
-import { useArtwork } from "./artwork";
-import { type OrisoIdentity } from "./identity";
+import { OrisoPersonIcon } from "./OrisoPersonIcon";
 import {
   useOrisoIdentity,
   useOrisoStage,
@@ -110,7 +108,10 @@ const ParticipantRow: FC<CallParticipant> = ({ userId, displayName }) => {
   const name = useShownName(displayName, identity, userId);
   return (
     <li className={styles.person} data-testid="oriso-participant">
-      {identity && <Avatar identity={identity} parentUrl={parentUrl} />}
+      {/* A person's icon: one source, one renderer (ADR 0001). */}
+      {identity && (
+        <OrisoPersonIcon identity={identity} size={36} parentUrl={parentUrl} />
+      )}
       <span className={styles.who}>
         <span className={styles.name}>{name}</span>
         {identity?.role && (
@@ -122,29 +123,5 @@ const ParticipantRow: FC<CallParticipant> = ({ userId, displayName }) => {
         )}
       </span>
     </li>
-  );
-};
-
-/**
- * The person's animal (or letters) as a small flat circle. Not `OrisoFace`:
- * that one is a stage form, lifted and sized by the tile around it.
- */
-const Avatar: FC<{ identity: OrisoIdentity; parentUrl: string | null }> = ({
-  identity,
-  parentUrl,
-}) => {
-  const artwork = useArtwork(identity, parentUrl);
-  return (
-    <span
-      className={styles.face}
-      style={{ background: identity.bg, color: identity.ink }}
-      aria-hidden="true"
-    >
-      {artwork === null ? (
-        lettersFor(identity)
-      ) : (
-        <img className={styles.artwork} src={artwork} alt="" />
-      )}
-    </span>
   );
 };

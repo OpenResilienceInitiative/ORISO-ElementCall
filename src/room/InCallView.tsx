@@ -390,6 +390,10 @@ export const InCallView: FC<InCallViewProps> = ({
   const localHandRaised = !!useBehavior(vm.handsRaised$)[
     `${client.getUserId()}:${client.getDeviceId()}`
   ];
+  // One reaction at a time, as upstream's reaction menu (#234).
+  const canReact = !useBehavior(vm.reactions$)[
+    `${client.getUserId()}:${client.getDeviceId()}`
+  ];
 
   const ringOverlay = useBehavior(vm.ringOverlay$);
   const fatalCallError = useBehavior(vm.fatalError$);
@@ -1072,8 +1076,6 @@ export const InCallView: FC<InCallViewProps> = ({
     onToggleNotes: toggleNotes,
     // Who knocks, as a badge on ⋮; they are let in from the host's notice.
     waitingCount: orisoKnock.waiting,
-    pointing: sharePointer.pointing,
-    onPointingChange: sharePointer.onPointingChange,
     onHangup: (): void => vm.hangup(),
     participantCount,
     // "Teilnehmende" lists them (#2233); the link is the host's (#233).
@@ -1627,6 +1629,13 @@ export const InCallView: FC<InCallViewProps> = ({
                 ? (): void => void toggleRaisedHand()
                 : null
             }
+            // "Interagieren im Call", behind the hand (#234): the reactions
+            // and the laser pointer, which left the ⋮.
+            onReact={supportsReactions && !isPopupMode ? sendReaction : null}
+            canReact={canReact}
+            pointing={sharePointer.pointing}
+            onPointingChange={sharePointer.onPointingChange}
+            pointerFull={sharePointer.full}
             notesOpen={notesOpen}
             /*
              * Every call on a desktop, audio included (#2233, R8): an audio
