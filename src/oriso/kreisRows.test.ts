@@ -290,12 +290,63 @@ describe("room for somebody speaking to grow", () => {
       reserve: true,
     });
     expect(plan.rows).toBeGreaterThan(1);
-    expect(plan.grow).toBeGreaterThan(1.15);
+    // With room for two grown neighbours at once (#231 review) the rows'
+    // 15 % gap leaves about 1.1–1.15: less than a ring, for larger forms.
+    expect(plan.grow).toBeGreaterThan(1.09);
   });
 
   it("never grows more than asked", () => {
     expect(
       kreisSeats(12, LAPTOP, new Set(), { emphasis: 1.1, reserve: true }).grow,
     ).toBeLessThanOrEqual(1.1);
+  });
+});
+
+/*
+ * Two people talking over each other, or a pinned form beside the speaker
+ * (#231 review): both grown at once, in a row or across rows, and neither
+ * may cover the other.
+ */
+describe("room for two grown neighbours", () => {
+  const STAGES = [
+    { width: 1440, height: 700 },
+    { width: 1024, height: 700 },
+    { width: 390, height: 500 },
+  ];
+
+  it("keeps every pair apart with both grown, in rows and in the ring", () => {
+    for (const stage of STAGES)
+      for (const count of [3, 4, 5, 6, 7, 8, 10, 12, 16, 20, 24, 32, 40]) {
+        const plan = kreisSeats(count, stage, new Set(), {
+          emphasis: 1.46,
+          reserve: true,
+        });
+        let touching = 0;
+        for (let i = 0; i < count; i++)
+          for (let j = i + 1; j < count; j++) {
+            const a = plan.seats[i];
+            const b = plan.seats[j];
+            const d = Math.hypot(
+              a.x + a.size / 2 - (b.x + b.size / 2),
+              a.y + a.size / 2 - (b.y + b.size / 2),
+            );
+            if (d < ((a.size + b.size) * plan.grow) / 2) touching++;
+          }
+        expect({
+          stage: stage.width,
+          count,
+          rows: plan.rows,
+          touching,
+        }).toEqual({ stage: stage.width, count, rows: plan.rows, touching: 0 });
+      }
+  });
+
+  it("is B15's reserved ring where the ring is kept", () => {
+    const stage = { width: 1440, height: 700 };
+    const how = { emphasis: 1.46, reserve: true };
+    const plan = kreisSeats(5, stage, new Set(), how);
+    expect(plan.rows).toBe(1);
+    const { rows: _, ...ring } = plan;
+    expect(ring).toEqual(kreisPlan(5, stage, new Set(), how));
   });
 });

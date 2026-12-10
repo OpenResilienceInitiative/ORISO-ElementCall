@@ -29,6 +29,7 @@ Please see LICENSE in the repository root for full details.
  */
 import {
   KREIS_EMPHASIS,
+  PAIR_SPARE_PX,
   type KreisPlan,
   type KreisSpot,
   kreisPlan,
@@ -116,6 +117,9 @@ function growLimit(seats: readonly KreisSpot[], stage: Stage): number {
         (d - (b.size * (1 - AFTERGLOW)) / 2) /
           (a.size / 2 + (b.size * AFTERGLOW) / 2),
       );
+      // Both grown at once — two talking over each other, or a pinned form
+      // beside the speaker (#231 review) — with B15's spare between them.
+      limit = Math.min(limit, (d - PAIR_SPARE_PX) / ((a.size + b.size) / 2));
     }
   }
   return limit;
@@ -126,13 +130,22 @@ function growFrom(limit: number, emphasis: number): number {
   return Math.max(1, Math.floor(Math.min(limit, emphasis) * 1000) / 1000);
 }
 
-/** The single ring as a `KreisRows`, with how far its forms may grow. */
+/**
+ * The single ring as a `KreisRows`, with how far its forms may grow. With
+ * the room reserved it is B15's reserved ring (#231), its `grow` included.
+ */
 function ringOf(
   count: number,
   stage: Stage,
   grown: ReadonlySet<number>,
   emphasis: number,
+  reserve = false,
 ): KreisRows {
+  if (reserve)
+    return {
+      ...kreisPlan(count, stage, new Set(), { emphasis, reserve: true }),
+      rows: 1,
+    };
   const ring = kreisPlan(count, stage, grown);
   const listening = grown.size === 0 ? ring : kreisPlan(count, stage);
   return {
@@ -155,7 +168,7 @@ export function kreisRows(
 ): KreisRows {
   const grown = reserve ? new Set<number>() : emphasised;
   // Three or fewer are no rows; the ring's own small-group rules hold.
-  if (count <= 3) return ringOf(count, stage, grown, emphasis);
+  if (count <= 3) return ringOf(count, stage, grown, emphasis, reserve);
   /*
    * Where everybody sits depends on how many there are and on the stage,
    * not on who speaks: worked out once and kept (it takes a few
@@ -164,7 +177,7 @@ export function kreisRows(
   const key = `${count}:${stage.width}x${stage.height}+${stage.offsetY ?? 0}`;
   if (cache?.key !== key) cache = { key, plan: arrange(count, stage) };
   const { centre, indicator, rows, places, size, limit } = cache.plan;
-  if (places === null) return ringOf(count, stage, grown, emphasis);
+  if (places === null) return ringOf(count, stage, grown, emphasis, reserve);
   const big = Math.min(size * emphasis, size * (1 + SPACE));
   return {
     centre,
@@ -512,6 +525,7 @@ export function kreisSeats(
     stage,
     how.reserve ? new Set() : emphasised,
     emphasis,
+    how.reserve,
   );
   if (count <= 3) return ring;
   const rows = kreisRows(count, stage, emphasised, how);

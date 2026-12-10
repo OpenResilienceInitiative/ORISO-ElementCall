@@ -5,10 +5,17 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-import { type ReactNode, useMemo, useState } from "react";
+import { type FC, type ReactNode, useMemo, useState } from "react";
 import { useObservableEagerState } from "observable-hooks";
 import { useTranslation } from "react-i18next";
-import { combineLatest, map, of, switchMap } from "rxjs";
+import {
+  type Observable,
+  combineLatest,
+  distinctUntilChanged,
+  map,
+  of,
+  switchMap,
+} from "rxjs";
 
 import { type GridLayout as GridLayoutModel } from "../state/layout-types.ts";
 import { type GridTileViewModel } from "../state/TileViewModel.ts";
@@ -21,12 +28,14 @@ import {
   packGrove,
   ownShape,
   pairShapes,
-  splitCells,
 } from "../oriso/layout";
 import { orderForFelder, splitsInto } from "../oriso/felder";
 import { usePublishOrisoShapes } from "../oriso/useOrisoShape";
 import { useOrisoPins, useOrisoView } from "../oriso/useOrisoView";
-import { kreisSeats } from "../oriso/kreisRows";
+import { type KreisPlan } from "../oriso/kreis";
+import { type KreisRows, kreisSeats } from "../oriso/kreisRows";
+import { EMPHASIS_DEFAULTS } from "../oriso/speakerEmphasis";
+import { GROUP_DEFAULTS, groupFields } from "../oriso/conversationGroup";
 import {
   besideLabel,
   fieldLabels,
@@ -40,6 +49,7 @@ import { shownNameOnStage, useOrisoStage } from "../oriso/useOrisoIdentities";
 import { trioShapes } from "../oriso/trio";
 import { kachelSize, orderForKacheln } from "../oriso/kacheln";
 import { KreisCentre } from "../oriso/KreisCentre";
+import { useStageEmphasis } from "./useStageEmphasis";
 import { FIELD_RADIUS, type TileShape } from "../oriso/shape";
 import { type ShareName, sharePlan } from "../oriso/shareLayout";
 import { EMPTY_SHARE_ORDER, nextShareOrder } from "../oriso/shareOrder";
@@ -121,7 +131,17 @@ interface Seat {
    * shape, and the packer would stack them.
    */
   seed: string;
-  speaking: boolean;
+  /**
+   * Has the floor (`EmphasisFrame.turn`): speaking for longer than the
+   * delay, or the last one who did while nobody does. Not the microphone's
+   * own flag, which changes on every "mhm" (B15).
+   */
+  floor: boolean;
+  /**
+   * Drawn bigger than a listener right now: the floor, the remembered
+   * speakers, the pinned. Such a form paints past its own tile.
+   */
+  raised: boolean;
   /** For the Kreis's centre, which names whoever is speaking. */
   userId: string;
   displayName: string;
@@ -136,6 +156,39 @@ interface Seat {
 }
 
 /**
+ * The Kreis's centre, naming whoever the microphones say is speaking.
+ *
+ * It listens for itself, so that a sound re-renders the disc and nothing
+ * else: the layer around it renders on the floor passing (`Stress`). What it
+ * listens to is the layer's own `speaking$`, shared, so every microphone is
+ * subscribed once (#231 review).
+ */
+const KreisCentreLive: FC<{
+  plan: KreisPlan["centre"];
+  /** Everybody on the stage, in seat order: the first one speaking wins. */
+  seats: readonly Pick<Seat, "mediaId" | "userId" | "displayName">[];
+  speaking$: Observable<ReadonlyMap<string, boolean>>;
+}> = ({ plan, seats, speaking$ }) => {
+  const order = seats.map((seat) => seat.mediaId).join("\n");
+  const speakerId$ = useMemo(
+    () =>
+      speaking$.pipe(
+        map((speaking) => order.split("\n").find((id) => speaking.get(id))),
+        distinctUntilChanged(),
+      ),
+    [speaking$, order],
+  );
+  const speakerId = useObservableEagerState(speakerId$);
+  const seat = seats.find((s) => s.mediaId === speakerId);
+  return (
+    <KreisCentre
+      plan={plan}
+      speaker={seat && { userId: seat.userId, displayName: seat.displayName }}
+    />
+  );
+};
+
+/**
  * The grove, and the fields.
  *
  * One layout rather than two, because they differ only in where the slots go:
@@ -144,8 +197,10 @@ interface Seat {
  * Splitting them would mean two registry entries, two media types and two
  * cases in `layoutMedia$` for one decision the user makes with one button.
  *
- * Placement comes from the prototype's own functions, unchanged —
- * `packShapes` for the grove, `splitCells` for the fields. The slots this
+ * Placement comes from the prototype's own functions — `packShapes` for
+ * the grove, unchanged — and, for the fields, from the conversation group's
+ * rows (`groupFields`, B15), which replaced the prototype's `splitCells`
+ * there; the harness still draws with it. The slots this
  * renders are invisible: `Grid` measures them and springs the real tiles into
  * place, so the motion, the dragging and the spotlight all keep working.
  */
@@ -208,7 +263,6 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
                   switchMap((media) =>
                     combineLatest([
                       media.displayName$,
-                      media.speaking$,
                       media.handRaised$,
                       media.audioEnabled$,
                       "locallyMuted$" in media
@@ -218,15 +272,13 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
                       map(
                         ([
                           displayName,
-                          speaking,
                           handRaised,
                           audioEnabled,
                           locallyMuted,
-                        ]): Omit<Seat, "pinned"> => ({
+                        ]): Omit<Seat, "pinned" | "floor" | "raised"> => ({
                           model: tile,
                           mediaId: media.id,
                           seed: displayName || media.userId,
-                          speaking,
                           userId: media.userId,
                           displayName,
                           handRaised: handRaised !== null,
@@ -242,14 +294,55 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       [tiles],
     );
     const unpinned = useObservableEagerState(seats$);
+
+    /*
+     * S6, design 2a: the room's sound in the middle, everybody around it.
+     *
+     * Planned once per stage and head count, with the room kept for the
+     * grown forms. The growth itself is the form's own `scale`
+     * (`OrisoFace`), animated by the compositor; nothing here runs again
+     * when somebody speaks (B15). Not while a screen is shared: then the
+     * people sit beside it (`sharePlan`). Planned before the emphasis,
+     * because its room for growth caps the forms.
+     */
+    const kreis: KreisRows | null = useMemo(
+      () =>
+        view === "kreis" && !sharing
+          ? // One ring, or for a larger group rows around the centre (#245).
+            kreisSeats(tiles.length, stage, new Set(), {
+              emphasis: EMPHASIS_DEFAULTS.growFactor,
+              reserve: true,
+            })
+          : null,
+      [view, sharing, tiles.length, stage],
+    );
+    /*
+     * Who is drawn bigger, from the conversation rather than the microphone
+     * (`useStageEmphasis`): the forms' sizes go straight to the tiles, and
+     * this layer re-renders only when the floor passes, somebody joins or
+     * leaves the remembered speakers, or the Felder's group changes.
+     */
+    const { speaking$, stress, fieldGroup } = useStageEmphasis(tiles, {
+      view,
+      sharing,
+      pinned,
+      // Forms grow only where the arrangement kept room for it, and never
+      // while a screen is shared: there the people sit beside the screen
+      // and the product owner wants the outline alone (B11/B15, 8 Dec 2026).
+      growCap: sharing ? 1 : (kreis?.grow ?? 1),
+    });
+
     const seats: Seat[] = useMemo(
       () =>
         unpinned.map((seat) => ({
           ...seat,
           pinned: pinned.has(seat.mediaId),
+          floor: stress.floor.has(seat.mediaId),
+          raised: stress.raised.has(seat.mediaId),
         })),
-      [unpinned, pinned],
+      [unpinned, pinned, stress],
     );
+
     /*
      * B11: who gets the places beside a shared screen. Everybody keeps the
      * place they have; only somebody speaking or with a raised hand who is in
@@ -271,7 +364,9 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
           shareOrder,
           seats.map((s) => ({
             id: s.mediaId,
-            speaking: s.speaking,
+            // The floor, not the microphone: an "mhm" from "+N" does not
+            // move anybody beside the screen (B15).
+            speaking: s.floor,
             hand: s.handRaised,
           })),
           shownCount,
@@ -284,9 +379,9 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       const byId = new Map(seats.map((s) => [s.mediaId, s]));
       return nextOrder.order.flatMap((id) => byId.get(id) ?? []);
     }, [sharing, seats, nextOrder]);
-    // Somebody speaking or pinned stays big.
+    // Somebody with the floor or pinned stays big.
     const weightOf = (seat: Seat): number =>
-      seat.speaking || seat.pinned ? SPEAKING_WEIGHT : 1;
+      seat.floor || seat.pinned ? SPEAKING_WEIGHT : 1;
 
     const scrolls =
       !sharing &&
@@ -295,14 +390,22 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
     // What the arrangement actually depends on, as one value. `seats` is
     // rebuilt on every render, so it cannot be a dependency itself; this is
     // the alternative to re-running a 240-pass relaxation every frame.
+    //
+    // What each view reads of a seat (B15): the Kreis only who is there
+    // (`reserve` below), the shared screen only the order, the subdivided
+    // Felder the conversation group and the pinned, the scrolling sheet and
+    // the Hain the floor and the pinned.
+    const seatKey = (s: Seat): string =>
+      sharing || view === "kreis"
+        ? `${s.mediaId}|${s.seed}`
+        : view === "felder" && !scrolls
+          ? `${s.mediaId}|${s.seed}|${s.pinned ? 1 : 0}`
+          : `${s.mediaId}|${s.seed}|${s.floor ? 1 : 0}|${s.pinned ? 1 : 0}`;
     const signature = `${view}:${sharing ? "screen" : ""}:${stage.width}x${
       stage.height
-    }+${stage.offsetY}:${(sharing ? ordered : seats)
-      .map(
-        (s) =>
-          `${s.mediaId}|${s.seed}|${s.speaking ? 1 : 0}|${s.pinned ? 1 : 0}`,
-      )
-      .join(",")}`;
+    }+${stage.offsetY}:${(sharing ? ordered : seats).map(seatKey).join(",")}${
+      view === "felder" && !scrolls && !sharing ? `:${fieldGroup.key}` : ""
+    }`;
 
     const placed: Placed[] = useMemo(() => {
       if (seats.length === 0) return [];
@@ -334,26 +437,15 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
                   body: false,
                   contentShare: FIELD_FACE_SHARE,
                 },
-            speaking: seat.speaking,
+            speaking: seat.floor || seat.pinned,
             shareName: spot.name,
             nameRoom: spot.nameRoom,
           };
         });
       }
 
-      if (view === "kreis") {
-        // S6, design 2a: the room's sound in the middle, everybody around it
-        // — in one ring, or for a larger group in rows around it (#245).
-        const plan = kreisSeats(
-          seats.length,
-          stage,
-          new Set(
-            seats.flatMap((seat, i) =>
-              seat.speaking || seat.pinned ? [i] : [],
-            ),
-          ),
-        );
-        return plan.seats.map((spot, i) => {
+      if (kreis !== null) {
+        return kreis.seats.map((spot, i) => {
           const shape = ownShape(seats[i].seed);
           return {
             id: seats[i].model.id,
@@ -364,7 +456,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
             width: spot.size,
             height: spot.size,
             shape: { radius: shape.blob, tilt: Number(shape.tilt) },
-            speaking: seats[i].speaking,
+            speaking: seats[i].raised,
           };
         });
       }
@@ -404,7 +496,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
             width: spot.size,
             height: spot.size,
             shape: { radius: spot.blob, tilt: Number(spot.tilt) },
-            speaking: seats[i].speaking,
+            speaking: seats[i].floor || seats[i].pinned,
           }));
         }
 
@@ -426,7 +518,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
             width: spot.size,
             height: spot.size,
             shape: { radius: spot.blob, tilt: Number(spot.tilt) },
-            speaking: seats[i].speaking,
+            speaking: seats[i].floor || seats[i].pinned,
           }));
         }
         /*
@@ -453,23 +545,10 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
           width: spot.size,
           height: spot.size,
           shape: { radius: spot.blob, tilt: Number(spot.tilt) },
-          speaking: seats[i].speaking,
+          speaking: seats[i].floor || seats[i].pinned,
         }));
       }
 
-      /*
-       * Everybody who is speaking, not whoever is first in the grid.
-       *
-       * `speaking$` is per participant and two people talk over each other
-       * all the time; the grove already weights all of them. `findIndex`
-       * gave the emphasis to whichever speaker `model.grid` happened to list
-       * first and left the others at a listener's size.
-       */
-      const speakers = new Set(
-        seats.flatMap((seat, index) =>
-          seat.speaking || seat.pinned ? [index] : [],
-        ),
-      );
       /*
        * The fields divide an INSET rectangle, for the grove's reason.
        *
@@ -477,37 +556,61 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
        * pixels — while a speaking form's halo paints `HALO_ROOM_PX` past its
        * tile and the rise moves it further. `.inRoom` clips horizontally, so
        * anybody along an outer edge lost most of their speaking signal. The
-       * inset goes into the rectangle `splitCells` divides, so every cell
-       * comes back already inside it.
+       * inset goes into the rectangle the fields divide, so every cell comes
+       * back already inside it.
+       *
+       * Divided around the conversation group (B15): its members, and
+       * whoever is pinned ("bleibt groß"), stand in the speaking wall sized
+       * by their share; everybody else keeps an equal field beside it, in
+       * their order. A fixed 2.6x for the floor was "I speak, you keep
+       * quiet" and zoomed in and out hard. Returned in seat order, so the
+       * page's reading and tab order stay put when the wall changes.
        */
       const room = Math.round(haloRoomFor(stage.width, stage.height));
-      return splitCells(
-        seats.map((_, i) => i),
-        {
-          x: room,
-          y: stage.offsetY + room,
-          w: Math.max(0, stage.width - 2 * room),
-          h: Math.max(0, stage.height - 2 * room),
-        },
-        speakers,
-      ).map((cell) => ({
-        id: seats[cell.i].model.id,
-        mediaId: seats[cell.i].mediaId,
-        model: seats[cell.i].model,
-        x: cell.x + FIELD_GUTTER / 2,
-        y: cell.y + FIELD_GUTTER / 2,
-        width: Math.max(1, cell.w - FIELD_GUTTER),
-        height: Math.max(1, cell.h - FIELD_GUTTER),
-        shape: {
-          radius: FIELD_RADIUS,
-          tilt: 0,
-          body: false,
-          contentShare: FIELD_FACE_SHARE,
-        },
-        speaking: seats[cell.i].speaking,
-      }));
+      const pinnedIds = seats.filter((s) => s.pinned).map((s) => s.mediaId);
+      const members = [
+        ...pinnedIds,
+        ...fieldGroup.members.filter((id) => !pinnedIds.includes(id)),
+      ].filter((id) => seats.some((s) => s.mediaId === id));
+      const weights = new Map([
+        ...pinnedIds.map((id) => [id, 1] as const),
+        ...fieldGroup.weights,
+      ]);
+      const cellOf = new Map(
+        groupFields(
+          seats.map((s) => s.mediaId),
+          members,
+          weights,
+          {
+            x: room,
+            y: stage.offsetY + room,
+            w: Math.max(0, stage.width - 2 * room),
+            h: Math.max(0, stage.height - 2 * room),
+          },
+          GROUP_DEFAULTS,
+        ).map((cell) => [cell.id, cell]),
+      );
+      return seats.map((seat) => {
+        const cell = cellOf.get(seat.mediaId)!;
+        return {
+          id: seat.model.id,
+          mediaId: seat.mediaId,
+          model: seat.model,
+          x: cell.x + FIELD_GUTTER / 2,
+          y: cell.y + FIELD_GUTTER / 2,
+          width: Math.max(1, cell.w - FIELD_GUTTER),
+          height: Math.max(1, cell.h - FIELD_GUTTER),
+          shape: {
+            radius: FIELD_RADIUS,
+            tilt: 0,
+            body: false,
+            contentShare: FIELD_FACE_SHARE,
+          },
+          speaking: members.includes(seat.mediaId),
+        };
+      });
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [signature]);
+    }, [signature, kreis]);
 
     // Beyond eight people the fields stop subdividing. Speakers move to the
     // top and everybody else keeps their order — a comparator that reshuffled
@@ -521,7 +624,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
             ? orderForKacheln(seats, (s) => s.pinned)
             : orderForFelder(
                 seats,
-                seats.filter((s) => s.speaking || s.pinned),
+                seats.filter((s) => s.floor || s.pinned),
               ),
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [scrolls, signature],
@@ -646,13 +749,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         const status = placed.map((p) => statusOf(p.mediaId));
         // In rows the names stand on the forms' lower edge, as in the Hain:
         // beside a form there is the next row.
-        const inRows =
-          view === "kreis" &&
-          kreisSeats(placed.length, {
-            width: stage.width,
-            height: stage.height,
-            offsetY: stage.offsetY,
-          }).rows > 1;
+        const inRows = view === "kreis" && (kreis?.rows ?? 1) > 1;
         const labels =
           view === "kreis" && !inRows
             ? kreisLabels(
@@ -682,6 +779,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       }
       return map;
     }, [
+      kreis,
       sharing,
       scrolls,
       sheet,
@@ -722,7 +820,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
               className={styles.slot}
               id={seat.model.id}
               model={seat.model}
-              layer={seat.speaking ? SPEAKING_LAYER : undefined}
+              layer={seat.floor || seat.pinned ? SPEAKING_LAYER : undefined}
               style={{
                 inlineSize: sheetTile.width,
                 blockSize: sheetTile.height,
@@ -732,21 +830,8 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         </div>
       );
 
-    // Left out where the stage is too small for it (`KREIS_CENTRE_MIN`).
-    // With the same emphasis as the seats: a small group is centred as a
-    // whole, so where the disc sits depends on how big the speaker is.
-    const kreis =
-      view === "kreis" && !sharing
-        ? kreisSeats(
-            seats.length,
-            stage,
-            new Set(
-              seats.flatMap((seat, i) =>
-                seat.speaking || seat.pinned ? [i] : [],
-              ),
-            ),
-          )
-        : null;
+    // The centre is left out where the stage is too small for it
+    // (`KREIS_CENTRE_MIN`); it comes from the same plan as the seats.
     return (
       <div
         ref={ref}
@@ -788,9 +873,10 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
           </div>
         )}
         {kreis?.indicator && (
-          <KreisCentre
+          <KreisCentreLive
             plan={kreis.centre}
-            speaker={seats.find((s) => s.speaking)}
+            seats={unpinned}
+            speaking$={speaking$}
           />
         )}
         {/*

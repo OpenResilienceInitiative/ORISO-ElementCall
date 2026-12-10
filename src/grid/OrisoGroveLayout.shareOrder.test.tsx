@@ -14,7 +14,7 @@ Please see LICENSE in the repository root for full details.
  */
 import { act, render } from "@testing-library/react";
 import { BehaviorSubject } from "rxjs";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ReactNode } from "react";
 
 vi.mock("./Grid", () => ({
@@ -24,6 +24,32 @@ vi.mock("./Grid", () => ({
 }));
 
 const { makeOrisoGroveLayout } = await import("./OrisoGroveLayout");
+const { EMPHASIS_DEFAULTS } = await import("../oriso/speakerEmphasis");
+
+/*
+ * Who comes in from "+N" follows the floor, not the microphone (B15): a
+ * speaker is brought in once they have spoken for the emphasis's delay, so
+ * the clock is in the test's hand.
+ */
+beforeEach(() => {
+  vi.useFakeTimers({
+    toFake: [
+      "setTimeout",
+      "clearTimeout",
+      "setInterval",
+      "clearInterval",
+      "Date",
+    ],
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+const holdTheFloor = (): void => {
+  act(() => {
+    vi.advanceTimersByTime(EMPHASIS_DEFAULTS.growDelayMs + 100);
+  });
+};
 const { OrisoViewContext } = await import("../oriso/useOrisoView");
 
 interface Person {
@@ -102,6 +128,7 @@ describe("places beside a shared screen, in the real layout (B11)", () => {
     const before = view.drawn();
     expect(before.has("p30")).toBe(false);
     act(() => people[30].speaking$.next(true));
+    holdTheFloor();
     const after = view.drawn();
     expect(after.has("p30")).toBe(true);
     // Exactly one person made room.
@@ -119,9 +146,26 @@ describe("places beside a shared screen, in the real layout (B11)", () => {
       people[35].handRaised$.next(new Date());
       people[36].speaking$.next(true);
     });
+    holdTheFloor();
     const shown = view.drawn();
     expect(shown.has("p35")).toBe(true);
     expect(shown.has("p36")).toBe(true);
+  });
+
+  it("does not bring anybody in for an interjection from +N (B15)", () => {
+    const people = crowd();
+    const bounds$ = new BehaviorSubject({ width: 900, height: 620 });
+    const view = renderShare(people, bounds$);
+    const before = view.drawn();
+    act(() => people[30].speaking$.next(true));
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    act(() => people[30].speaking$.next(false));
+    act(() => {
+      vi.advanceTimersByTime(3000);
+    });
+    expect(view.drawn()).toEqual(before);
   });
 
   it("keeps a raised hand shown when the stage shrinks to fewer places", () => {

@@ -31,7 +31,14 @@ import { useOrisoStage } from "../oriso/useOrisoIdentities";
 import { type OrisoIdentity } from "../oriso/identity";
 import { splitName, type TileShape } from "../oriso/shape";
 import { numberName, shortName } from "../oriso/nameFit";
-import { HALO_ROOM_MAX_SHARE, shapelessFaceSide } from "../oriso/halo";
+import {
+  EMPHASIS_GROW_EASING,
+  EMPHASIS_SETTLE_EASING,
+  HALO_ROOM_MAX_SHARE,
+  shapelessFaceSide,
+} from "../oriso/halo";
+import { type FormEmphasis } from "../oriso/emphasisStore";
+import { type NameLabel } from "../oriso/nameLabels";
 import { useReadableVideoFit } from "../oriso/useReadableVideoFit";
 
 interface Props extends ComponentProps<typeof animated.div> {
@@ -74,6 +81,8 @@ interface Props extends ComponentProps<typeof animated.div> {
   orisoShape?: TileShape;
   /** Whether this person currently holds the floor. */
   orisoSpeaking?: boolean;
+  /** How much bigger the form is drawn, from the conversation (B15). */
+  orisoEmphasis?: FormEmphasis;
   /** The host's origin, so the artwork can be inherited rather than drawn. */
   orisoParentUrl?: string | null;
   /** My own tile: a circle on the video stage (#2233, D1). */
@@ -123,6 +132,52 @@ const OWN_CIRCLE_SHAPE: TileShape = {
 /** The chrome's inset inside a round form (`--cpd-space-3x`). */
 const ROUND_CHROME_INSET = 12;
 
+/**
+ * How far a grown form's name moves (B15): half the growth, away from the
+ * face on the side the layout put the name. On the ring, along the line from
+ * the form's centre to the name's anchor; at the bottom (or inside, at the
+ * lower edge), straight down — the anchor's `dx` there is a sideways push
+ * into the stage, not a direction; beside, to the right; with no label, up
+ * to the top edge. With the same timing as the form's `scale`.
+ */
+function emphasisNameShift(
+  emphasis: FormEmphasis,
+  side: number,
+  label: Pick<NameLabel, "place" | "anchor"> | undefined,
+): Record<string, string> {
+  const grow = ((emphasis.scale - 1) * side) / 2;
+  const [ux, uy] = outward(label);
+  return {
+    "--oriso-emphasis-shift-x": `${(ux * grow).toFixed(1)}px`,
+    "--oriso-emphasis-shift-y": `${(uy * grow).toFixed(1)}px`,
+    "--oriso-emphasis-ms": `${emphasis.durationMs}ms`,
+    "--oriso-emphasis-ease": emphasis.growing
+      ? EMPHASIS_GROW_EASING
+      : EMPHASIS_SETTLE_EASING,
+  };
+}
+
+/** The unit direction a name moves in as its form grows. */
+function outward(
+  label: Pick<NameLabel, "place" | "anchor"> | undefined,
+): [number, number] {
+  switch (label?.place) {
+    case "bottom":
+    case "inside":
+      return [0, 1];
+    case "beside":
+      return [1, 0];
+    case "ring": {
+      const a = label.anchor;
+      const length = a === undefined ? 0 : Math.hypot(a.dx, a.dy);
+      if (a !== undefined && length > 1) return [a.dx / length, a.dy / length];
+      return [0, -1];
+    }
+    default:
+      return [0, -1];
+  }
+}
+
 export const MediaView: FC<Props> = ({
   ref,
   className,
@@ -151,6 +206,7 @@ export const MediaView: FC<Props> = ({
   orisoIdentity,
   orisoShape: layoutShape,
   orisoSpeaking = false,
+  orisoEmphasis,
   orisoParentUrl = null,
   orisoOwn = false,
   orisoShare = false,
@@ -365,13 +421,23 @@ export const MediaView: FC<Props> = ({
         orisoFocusShift === undefined &&
         orisoCircle === undefined &&
         nameAnchor === undefined &&
-        nameLabel?.max === undefined
+        nameLabel?.max === undefined &&
+        orisoEmphasis === undefined
           ? style
           : {
               ...style,
               ...(nameLabel?.max === undefined
                 ? {}
                 : { "--oriso-name-max": `${nameLabel.max}px` }),
+              /*
+               * The name sits at the form's edge, and a grown form's edge
+               * is further out by half the growth: the capsule moves with
+               * it, at the same pace, as a `translate` (B15), away from the
+               * face on whichever side the layout put it.
+               */
+              ...(orisoEmphasis === undefined
+                ? {}
+                : emphasisNameShift(orisoEmphasis, orisoSide, nameLabel)),
               ...(nameAnchor === undefined
                 ? {}
                 : {
@@ -453,6 +519,7 @@ export const MediaView: FC<Props> = ({
           }
           shape={orisoShape}
           speaking={orisoSpeaking}
+          emphasis={orisoEmphasis}
           // The shapeless form sits in a tile that clips (the spotlight):
           // its halo is drawn to the room around it rather than cut by it.
           haloRoom={

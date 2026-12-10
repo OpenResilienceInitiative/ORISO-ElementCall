@@ -7,17 +7,10 @@ Please see LICENSE in the repository root for full details.
 
 import { type FC, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  CheckIcon,
-  LinkIcon,
-  MicOffSolidIcon,
-} from "@vector-im/compound-design-tokens/assets/web/icons";
-import classNames from "classnames";
+import { MicOffSolidIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import { SEAM_BARS } from "./einzelgespraech";
 import { formatCallDuration } from "./useCallDuration";
-import { type InviteLinkReply } from "./inviteLink";
-import { InviteLinkBody, useInviteLink } from "./InviteLinkBody";
 import styles from "./WaitingLine.module.css";
 
 interface Props {
@@ -31,17 +24,12 @@ interface Props {
   muted: boolean;
   /** Since when they are waiting, ms since the epoch; null: not said. */
   since: number | null;
-  /** "Link teilen", for whoever may hand out the call's link. */
-  inviteRequest: (() => Promise<InviteLinkReply>) | null;
   /**
    * Where the line stands: under the 1:1's circle, or over the bottom of
    * my own picture on the video stage.
    */
   placement: "under" | "over";
 }
-
-const noRequest = async (): Promise<InviteLinkReply> =>
-  Promise.resolve({ error: "unavailable" });
 
 /** How long somebody has been waiting, ticking once a second. */
 function useWaitingFor(since: number | null): string | null {
@@ -57,20 +45,17 @@ function useWaitingFor(since: number | null): string | null {
 
 /**
  * The line of the person waiting alone (#210): the seam's microphone with
- * what they are waiting for, how long, and — for whoever may hand out the
- * call's link — a way to bring the other person in.
+ * what they are waiting for and how long. The call's link is not offered
+ * here: it has one place, the host's share button over the call (#233).
  */
 export const WaitingLine: FC<Props> = ({
   speaking,
   muted,
   since,
-  inviteRequest,
   placement,
 }) => {
   const { t } = useTranslation();
   const waitingFor = useWaitingFor(since);
-  const invite = useInviteLink(inviteRequest ?? noRequest);
-  const copied = invite.state.kind === "link" && invite.state.copied;
 
   return (
     <div
@@ -121,38 +106,7 @@ export const WaitingLine: FC<Props> = ({
             </span>
           )}
         </span>
-        {inviteRequest !== null && (
-          <button
-            type="button"
-            className={styles.invite}
-            // A second tap closes the card again.
-            onClick={
-              invite.state.kind === "closed" || copied
-                ? invite.start
-                : invite.close
-            }
-            aria-expanded={invite.state.kind !== "closed" && !copied}
-            data-testid="oriso-waiting-invite"
-          >
-            {copied ? (
-              <CheckIcon aria-hidden width={18} height={18} />
-            ) : (
-              <LinkIcon aria-hidden width={18} height={18} />
-            )}
-            <span role={copied ? "status" : undefined}>
-              {copied ? t("oriso.invite_copied") : t("oriso.invite_button")}
-            </span>
-          </button>
-        )}
       </div>
-      {/* Copied: the button says so, and that is all. Otherwise — still
-          loading, an error, or the browser would not copy — the card, above
-          the line: under it the bar and the guest button would cover it. */}
-      {invite.state.kind !== "closed" && !copied && (
-        <div className={classNames(styles.inviteBody, "cpd-theme-light")}>
-          <InviteLinkBody state={invite.state} onCopy={invite.copyAgain} />
-        </div>
-      )}
     </div>
   );
 };

@@ -35,6 +35,13 @@ export default {
     "scripts/measureHainOverlap.mjs",
     "scripts/measureScrollport.mjs",
     "scripts/verifyLiveCall.mjs",
+    // The perf rig: run by hand or by a keep/discard loop. probe.js is not
+    // imported but injected into the measured browser by its path.
+    "scripts/perf/run.mjs",
+    "scripts/perf/compare.mjs",
+    "scripts/perf/page-bench.mjs",
+    "scripts/perf/lib/probe.js",
+    "scripts/perf/test/*.test.mjs",
   ],
   ignoreBinaries: [
     // This is deprecated, so Knip doesn't actually recognize it as a globally

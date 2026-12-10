@@ -28,7 +28,9 @@ Please see LICENSE in the repository root for full details.
   inline-size: max-content;
   max-inline-size: 100%;
   min-block-size: 36px;
-  padding: 6px 6px 6px 14px;
+  /* The pill's end is as round as its start. */
+  padding-block: 6px;
+  padding-inline: 14px 18px;
   border-radius: 22px;
   background: rgb(252 249 249 / 94%);
   box-shadow: 0 0 0 1px rgb(0 0 0 / 6%);
@@ -36,11 +38,6 @@ Please see LICENSE in the repository root for full details.
   font:
     400 14px / 18px Inter,
     sans-serif;
-}
-
-/* Without a button the pill's end is as round as its start. */
-.line:not(:has(.invite)) {
-  padding-inline-end: 18px;
 }
 
 .bars {
@@ -105,40 +102,6 @@ Please see LICENSE in the repository root for full details.
   font-size: 12px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
-}
-
-.invite {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  min-block-size: 32px;
-  padding: 0 12px;
-  border: none;
-  border-radius: 16px;
-  background: var(--oriso-primary, #a5000a);
-  color: var(--oriso-on-primary, #fff);
-  font: inherit;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.invite:focus-visible {
-  outline: 2px solid var(--oriso-primary-text, #a5000a);
-  outline-offset: 2px;
-}
-
-/* "Link zum Gespräch" once asked for: the same card as the guest panel's. */
-.inviteBody {
-  position: absolute;
-  inset-block-end: calc(100% + 8px);
-  box-sizing: border-box;
-  inline-size: min(360px, 100%);
-  padding: 12px 14px;
-  border-radius: 16px;
-  background: rgb(252 249 249);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 6%);
-  color: rgb(45 44 40);
 }
 
 .visuallyHidden {
