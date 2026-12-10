@@ -50,6 +50,7 @@ import { constant } from "../../Behavior";
 import { ConnectionManagerData } from "../remoteMembers/ConnectionManager";
 import { ConnectionState, type Connection } from "../remoteMembers/Connection";
 import { type Publisher } from "./Publisher";
+import { type MuteStates } from "../../MuteStates";
 
 const MATRIX_RTC_MODE = MatrixRTCMode.Legacy;
 const getUrlParams = vi.hoisted(() => vi.fn(() => ({})));
@@ -303,6 +304,89 @@ describe("LocalMembership", () => {
     scope.end();
     await flushPromises();
     expect(updateCallIntent).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends one call intent update for a burst of camera toggles (#225)", async () => {
+    vi.useFakeTimers();
+    try {
+      const scope = new ObservableScope();
+      const videoEnabled$ = new BehaviorSubject(true);
+      const updateCallIntent = vi.fn().mockResolvedValue(undefined);
+      createLocalMembership$({
+        ...defaultCreateLocalMemberValues,
+        scope,
+        muteStates: {
+          video: { enabled$: videoEnabled$ },
+        } as unknown as MuteStates,
+        matrixRTCSession: {
+          updateCallIntent,
+          leaveRoomSession: vi.fn(),
+        },
+        connectionManager: {
+          connectionManagerData$: constant(
+            new Epoch(new ConnectionManagerData()),
+          ),
+        },
+        localTransport$: constant(null),
+      });
+      // The first intent goes out at once.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(updateCallIntent).toHaveBeenCalledOnce();
+      expect(updateCallIntent).toHaveBeenLastCalledWith("video");
+
+      // Five clicks on the camera within half a second, ending with it off.
+      for (const on of [false, true, false, true, false]) {
+        videoEnabled$.next(on);
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      expect(updateCallIntent).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(updateCallIntent).toHaveBeenCalledTimes(2);
+      expect(updateCallIntent).toHaveBeenLastCalledWith("audio");
+      scope.end();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sends the camera state of the moment it joins, not one from the lobby (#225)", async () => {
+    vi.useFakeTimers();
+    try {
+      const scope = new ObservableScope();
+      const videoEnabled$ = new BehaviorSubject(true);
+      const ownMembershipPresent$ = new BehaviorSubject(false);
+      const updateCallIntent = vi.fn().mockResolvedValue(undefined);
+      createLocalMembership$({
+        ...defaultCreateLocalMemberValues,
+        scope,
+        ownMembershipPresent$,
+        muteStates: {
+          video: { enabled$: videoEnabled$ },
+        } as unknown as MuteStates,
+        matrixRTCSession: {
+          updateCallIntent,
+          leaveRoomSession: vi.fn(),
+        },
+        connectionManager: {
+          connectionManagerData$: constant(
+            new Epoch(new ConnectionManagerData()),
+          ),
+        },
+        localTransport$: constant(null),
+      });
+      // In the lobby, the camera goes off; the call is joined right after.
+      videoEnabled$.next(false);
+      await vi.advanceTimersByTimeAsync(200);
+      ownMembershipPresent$.next(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(updateCallIntent).toHaveBeenCalledOnce();
+      expect(updateCallIntent).toHaveBeenLastCalledWith("audio");
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(updateCallIntent).toHaveBeenCalledOnce();
+      scope.end();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("throws error on missing RTC config error", () => {

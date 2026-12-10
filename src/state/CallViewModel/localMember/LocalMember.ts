@@ -37,6 +37,11 @@ import {
   switchMap,
   tap,
   timer,
+  connect,
+  debounceTime,
+  merge,
+  skip,
+  take,
 } from "rxjs";
 import { type Logger } from "matrix-js-sdk/lib/logger";
 import { deepCompare } from "matrix-js-sdk/lib/utils";
@@ -74,6 +79,9 @@ import { type LocalMediaEncryptionState } from "../../../e2ee/matrixKeyProvider.
 import { and$ } from "../../../utils/observable.ts";
 
 const MEDIA_ENCRYPTION_WAIT_MS = 15_000;
+
+/** How long the camera must be left alone before a toggle updates the call intent. */
+const CAMERA_TOGGLE_QUIET_MS = 1000;
 
 export enum TransportState {
   /** Not even a transport is available to the LocalMembership */
@@ -632,19 +640,33 @@ export const createLocalMembership$ = ({
       }
     });
 
+  // The call intent follows the camera while this device is in the call. On
+  // (re)joining, the camera state of that moment goes out at once; after
+  // that, a burst of camera toggles comes out as one change, once the camera
+  // has been left alone for a second, instead of one membership state event
+  // per click (#225). Toggles in the lobby send nothing.
   const callIntent$ = scope.behavior(
-    combineLatest([
-      muteStates.video.enabled$,
-      homeserverConnected.combined$,
-      ownMembershipPresent$,
-    ]).pipe(
-      map(([videoEnabled, connected, ownMembershipPresent]) => {
-        if (!connected || !ownMembershipPresent) return null;
-        return videoEnabled ? ("video" as const) : ("audio" as const);
-      }),
+    combineLatest([homeserverConnected.combined$, ownMembershipPresent$]).pipe(
+      map(([connected, present]) => connected && present),
       distinctUntilChanged(),
-      // A rejoin needs its own update even if the media mode did not change.
-      map((intent) => (intent === null ? null : { intent })),
+      switchMap((inCall) =>
+        !inCall
+          ? of(null)
+          : muteStates.video.enabled$.pipe(
+              distinctUntilChanged(),
+              connect((enabled$) =>
+                merge(
+                  enabled$.pipe(take(1)),
+                  enabled$.pipe(skip(1), debounceTime(CAMERA_TOGGLE_QUIET_MS)),
+                ),
+              ),
+              map((video) => (video ? ("video" as const) : ("audio" as const))),
+              distinctUntilChanged(),
+              // A rejoin needs its own update even if the media mode did not
+              // change: each (re)join yields a fresh object.
+              map((intent) => ({ intent })),
+            ),
+      ),
     ),
   );
 
