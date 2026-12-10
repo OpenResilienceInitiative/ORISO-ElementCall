@@ -16,7 +16,7 @@ Please see LICENSE in the repository root for full details.
  * The patch sends the current key again to every device a key was just sent
  * to: newcomers, and after a rotation everybody who stays.
  *
- * It also never rotates on a join (docs/adr/0001-share-current-media-key-on-join.md):
+ * It also never rotates on a join (docs/adr/0002-share-current-media-key-on-join.md):
  * a newcomer gets the current key, which has carried media only since the
  * last leave, because every leave still rotates. Nobody waits for a new key
  * and nobody's video freezes when somebody joins.
@@ -196,7 +196,7 @@ describe("RTCEncryptionManager key re-share (ORISO patch)", () => {
   });
 });
 
-describe("RTCEncryptionManager share-on-join (ORISO patch, ADR 0001)", () => {
+describe("RTCEncryptionManager share-on-join (ORISO patch, ADR 0002)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });

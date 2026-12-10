@@ -1,4 +1,4 @@
-# ADR 0001: Share the current media key with newcomers instead of rotating
+# ADR 0002: Share the current media key with newcomers instead of rotating
 
 - Status: accepted
 - Date: 8 December 2026
@@ -64,4 +64,4 @@ Measured locally: Synapse 1.158.0, LiveKit SFU 1.13.5, Chromium, ORISO design, `
 
 The newcomer's wait depends mostly on whether the first key sent to a brand-new device is accepted. When it is not, the re-share after 3 or 10 seconds delivers it. That happens with both rules, and 3 runs each are too few to tell the two apart. It is tracked separately.
 
-Tests: `src/e2ee/rtcKeyReshare.test.ts`, "share-on-join (ORISO patch, ADR 0001)".
+Tests: `src/e2ee/rtcKeyReshare.test.ts`, "share-on-join (ORISO patch, ADR 0002)".

@@ -46,7 +46,7 @@ index 7acfaffedb35d4208577427665452f9a925db9b9..77c0eb89ab8ff62894c3e9bcdc1a6c89
    }
  }
 diff --git a/lib/matrixrtc/RTCEncryptionManager.js b/lib/matrixrtc/RTCEncryptionManager.js
-index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..0e6e4f2b29d12007bd7408ecc16342a5bfae2fb9 100644
+index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..9109306f7e29547b940a4e0f4a6dab33746357ff 100644
 --- a/lib/matrixrtc/RTCEncryptionManager.js
 +++ b/lib/matrixrtc/RTCEncryptionManager.js
 @@ -69,6 +69,8 @@ export class RTCEncryptionManager {
@@ -54,7 +54,7 @@ index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..0e6e4f2b29d12007bd7408ecc16342a5
       * This must be higher than `useKeyDelay` to have an effect.
       * If it is lower, the current key will always be older than the grace period.
 +     * ORISO patch: ignored. A join never rotates
-+     * (docs/adr/0001-share-current-media-key-on-join.md).
++     * (docs/adr/0002-share-current-media-key-on-join.md).
       * @private
       */
      _defineProperty(this, "keyRotationGracePeriodMs", 10000);
@@ -117,7 +117,7 @@ index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..0e6e4f2b29d12007bd7408ecc16342a5
 -          outboundKey = _newOutboundKey;
 -        }
 +        var _this$logger0;
-+        // ORISO patch (docs/adr/0001-share-current-media-key-on-join.md): a join
++        // ORISO patch (docs/adr/0002-share-current-media-key-on-join.md): a join
 +        // never rotates. The newcomer gets our current key. That key has carried
 +        // media only since the last leave (every leave rotates), so the newcomer
 +        // can read at most what was sent since then, if it had recorded it. In
@@ -236,7 +236,7 @@ index 4e7b2b30067c76182c6d845ef215d6b61ca39d70..b9390e243c5501bd57ec91d1d1e6e81e
  
      /**
 diff --git a/src/matrixrtc/RTCEncryptionManager.ts b/src/matrixrtc/RTCEncryptionManager.ts
-index fc8820c384934afec2ae95ea605dfd6188625796..460060f1805b01bbe145c217d2dd2ace9f2998b3 100644
+index fc8820c384934afec2ae95ea605dfd6188625796..e6638aec3344e26e4e202b4c9e57db3a8a5be465 100644
 --- a/src/matrixrtc/RTCEncryptionManager.ts
 +++ b/src/matrixrtc/RTCEncryptionManager.ts
 @@ -74,6 +74,8 @@ export class RTCEncryptionManager implements IEncryptionManager {
@@ -244,7 +244,7 @@ index fc8820c384934afec2ae95ea605dfd6188625796..460060f1805b01bbe145c217d2dd2ace
       * This must be higher than `useKeyDelay` to have an effect.
       * If it is lower, the current key will always be older than the grace period.
 +     * ORISO patch: ignored. A join never rotates
-+     * (docs/adr/0001-share-current-media-key-on-join.md).
++     * (docs/adr/0002-share-current-media-key-on-join.md).
       * @private
       */
      private keyRotationGracePeriodMs = 10_000;
@@ -305,7 +305,7 @@ index fc8820c384934afec2ae95ea605dfd6188625796..460060f1805b01bbe145c217d2dd2ace
 -                toDistributeTo = toShareWith;
 -                outboundKey = newOutboundKey;
 -            }
-+            // ORISO patch (docs/adr/0001-share-current-media-key-on-join.md): a join
++            // ORISO patch (docs/adr/0002-share-current-media-key-on-join.md): a join
 +            // never rotates. The newcomer gets our current key. That key has carried
 +            // media only since the last leave (every leave rotates), so the newcomer
 +            // can read at most what was sent since then, if it had recorded it. In
