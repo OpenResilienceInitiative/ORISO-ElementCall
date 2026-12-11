@@ -589,6 +589,22 @@ describe("UrlParams", () => {
     });
   });
   describe("getUrlParams", () => {
+    it("keeps the counselling topic and display name out of the log", () => {
+      const spy = vi.spyOn(logger, "info");
+      getUrlParams(
+        "",
+        "#?orisoTopic=Schuldnerberatung&displayName=Mia%20M%C3%BCller&password=pw" +
+          "&widgetId=w1&parentUrl=https%3A%2F%2Fapp.oriso.example%2Fsessions%2F4711%3Fview%3Dchat",
+      );
+      const logged = JSON.stringify(spy.mock.calls);
+      expect(logged).toContain("https://app.oriso.example");
+      expect(logged).not.toContain("4711");
+      expect(logged).not.toContain("Schuldnerberatung");
+      expect(logged).not.toContain("Mia");
+      expect(logged).not.toContain('"pw"');
+      expect(logged).toContain("<redacted>");
+    });
+
     it("uses cached values", () => {
       const spy = vi.spyOn(logger, "info");
       // call get once

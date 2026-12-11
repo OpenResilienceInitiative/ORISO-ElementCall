@@ -31,6 +31,7 @@ import { type Behavior, constant } from "./Behavior";
 
 interface MuteStateData {
   enabled$: Observable<boolean>;
+  syncing$: Observable<boolean>;
   set: ((enabled: boolean) => void) | null;
   toggle: (() => void) | null;
 }
@@ -108,33 +109,59 @@ export class MuteState<Label, Selected> {
             this.handler$.value(false).catch((err) => {
               logger.error("MuteState-disable: handler error", err);
             });
-            return { enabled$: of(false), set: null, toggle: null };
+            return {
+              enabled$: of(false),
+              syncing$: of(false),
+              set: null,
+              toggle: null,
+            };
           }
 
           // Assume the default value only once devices are actually connected
           let enabled = enabledByDefault;
+          // What the person last asked for. While the handler is still
+          // switching, a toggle flips this rather than the device's current
+          // state, so a second click undoes the first instead of repeating it.
+          // Once idle, a toggle flips the actual state: if the handler refused
+          // the last request (the media gate was closed), the next click must
+          // try again, not cancel a request that never took effect.
+          let latestDesired = enabledByDefault;
           const set$ = new Subject<boolean>();
           const toggle$ = new Subject<void>();
-          const desired$ = merge(set$, toggle$.pipe(map(() => !enabled)));
+          const syncing$ = new BehaviorSubject(false);
+          const desired$ = merge(
+            set$,
+            toggle$.pipe(
+              map(() => !(syncing$.value ? latestDesired : enabled)),
+            ),
+          );
           const enabled$ = new Observable<boolean>((subscriber) => {
             subscriber.next(enabled);
-            let latestDesired = enabledByDefault;
-            let syncing = false;
+            latestDesired = enabled;
 
             const sync = async (): Promise<void> => {
-              if (enabled === latestDesired) syncing = false;
-              else {
+              if (enabled === latestDesired) {
+                syncing$.next(false);
+              } else {
                 const previouslyEnabled = enabled;
-                enabled = await firstValueFrom(
-                  this.handler$.pipe(
-                    switchMap(async (handler) => handler(latestDesired)),
-                  ),
-                );
+                syncing$.next(true);
+                try {
+                  enabled = await firstValueFrom(
+                    this.handler$.pipe(
+                      switchMap(async (handler) => handler(latestDesired)),
+                    ),
+                  );
+                } catch (e) {
+                  // The device stays as it was. Without this the button would
+                  // read busy and ignore every later click for the whole call.
+                  syncing$.next(false);
+                  throw e;
+                }
                 if (enabled === previouslyEnabled) {
-                  syncing = false;
+                  syncing$.next(false);
                 } else {
                   subscriber.next(enabled);
-                  syncing = true;
+                  syncing$.next(true);
                   sync().catch((err) => {
                     // TODO: better error handling
                     logger.error("MuteState: handler error", err);
@@ -145,21 +172,28 @@ export class MuteState<Label, Selected> {
 
             const s = desired$.subscribe((desired) => {
               latestDesired = desired;
-              if (syncing === false) {
-                syncing = true;
+              if (syncing$.value === false) {
+                syncing$.next(true);
                 sync().catch((err) => {
                   // TODO: better error handling
                   logger.error("MuteState: handler error", err);
                 });
               }
             });
-            return (): void => s.unsubscribe();
+            return (): void => {
+              s.unsubscribe();
+              syncing$.complete();
+            };
           });
 
           return {
             set: (enabled: boolean): void => set$.next(enabled),
+            // Never dropped: a toggle while the handler runs flips the desired
+            // state, and the sync loop brings the device there once the
+            // running call returns.
             toggle: (): void => toggle$.next(),
             enabled$,
+            syncing$,
           };
         },
       ),
@@ -175,6 +209,11 @@ export class MuteState<Label, Selected> {
 
   public readonly toggle$: Behavior<(() => void) | null> = this.scope.behavior(
     this.data$.pipe(map(({ toggle }) => toggle)),
+  );
+
+  /** True while the mute handler is bringing the track to the desired state. */
+  public readonly syncing$: Behavior<boolean> = this.scope.behavior(
+    this.data$.pipe(switchMap(({ syncing$ }) => syncing$)),
   );
 
   public constructor(

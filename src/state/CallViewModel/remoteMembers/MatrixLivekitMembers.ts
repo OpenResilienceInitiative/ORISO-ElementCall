@@ -136,6 +136,13 @@ export function createMatrixLivekitMembers$({
             `Generating member for participantId: ${participantId}, userId: ${userId}`,
           );
           const { participant$, ...rest } = scope.splitBehavior(data$);
+          // Log whether the member could be matched to a LiveKit participant,
+          // since a tile shows "waiting for media" for as long as it cannot.
+          participant$.pipe(scope.bind()).subscribe((p) => {
+            logger.info(
+              `${participantId}: LiveKit participant ${p ? `matched (${p.sid})` : "missing"}`,
+            );
+          });
           // will only get called once per `participantId, userId` pair.
           // updates to data$ and as a result to displayName$ and mxcAvatarUrl$ are more frequent.
           return {

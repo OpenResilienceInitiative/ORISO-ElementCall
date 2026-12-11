@@ -750,6 +750,13 @@ export class RemoteUserMediaViewModel extends BaseUserMediaViewModel {
         this.scope.bind(),
       ),
     ]).subscribe(([p, volume]) => p?.setVolume(volume));
+
+    // Log each transition of the waiting state, so that rageshakes can tie a
+    // tile stuck on "waiting for media" to the LiveKit participant and track
+    // events.
+    this.waitingForMedia$.pipe(this.scope.bind()).subscribe((waiting) => {
+      logger.info(`[RemoteUserMedia ${this.id}] waitingForMedia=${waiting}`);
+    });
   }
 
   public toggleLocallyMuted(): void {

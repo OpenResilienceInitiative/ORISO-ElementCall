@@ -12,6 +12,7 @@ import {
   type LocalTrack,
   type LocalTrackPublication,
   ConnectionState as LivekitConnectionState,
+  RoomEvent,
   ParticipantEvent,
 } from "livekit-client";
 import {
@@ -399,6 +400,39 @@ export class Publisher {
     controlledAudioDevices: boolean,
   ): void {
     const lkRoom = this.connection.livekitRoom;
+    const switchDevice = async (
+      kind: MediaDeviceKind,
+      deviceId: string,
+    ): Promise<void> => {
+      // The device the track captures from, as LiveKit read it off the track
+      const previous = lkRoom.getActiveDevice(kind);
+      try {
+        await lkRoom.switchActiveDevice(kind, deviceId);
+      } catch (e) {
+        // LiveKit stops a track before it opens the device asked for, so a
+        // switch that fails leaves the microphone or camera stopped: return to
+        // the device it had. Not for a muted track (stopped already; LiveKit
+        // reopens its device on unmute). A track whose upstream the media gate
+        // paused is returned too: the restart resumes its upstream, and the
+        // gate in LocalMember pauses it again on UpstreamResumed, as it does
+        // for every device switch. Otherwise the gate would later resume a
+        // stopped track.
+        const source =
+          kind === "audioinput"
+            ? Track.Source.Microphone
+            : kind === "videoinput"
+              ? Track.Source.Camera
+              : undefined;
+        const track =
+          source && lkRoom.localParticipant.getTrackPublication(source)?.track;
+        if (previous !== undefined && track && !track.isMuted)
+          // The failed switch is the error to report, not this one
+          await lkRoom
+            .switchActiveDevice(kind, previous)
+            .catch(() => undefined);
+        throw e;
+      }
+    };
     const syncDevice = (
       kind: MediaDeviceKind,
       selected$: Observable<SelectedDevice | undefined>,
@@ -416,20 +450,37 @@ export class Publisher {
           device !== undefined &&
           lkRoom.getActiveDevice(kind) !== device.id
         ) {
-          lkRoom
-            .switchActiveDevice(kind, device.id)
-            .catch((e: Error) =>
-              this.logger.error(
-                `Failed to sync ${kind} device with LiveKit`,
-                e,
-              ),
-            );
+          switchDevice(kind, device.id).catch((e: Error) =>
+            this.logger.error(`Failed to sync ${kind} device with LiveKit`, e),
+          );
         }
       });
 
     syncDevice("audioinput", devices.audioInput.selected$);
-    if (!controlledAudioDevices)
+    if (!controlledAudioDevices) {
       syncDevice("audiooutput", devices.audioOutput.selected$);
+      // On every devicechange LiveKit runs its own default-device selection
+      // and moves an output it cannot find in the device list (our virtual
+      // "" browser default on Firefox) to the first physical device, which
+      // pins that device with setSinkId. Put our selection back when that
+      // happens, instead of relying on which devicechange handler runs last.
+      const reassertOutput = (
+        kind: MediaDeviceKind,
+        deviceId: string,
+      ): void => {
+        if (kind !== "audiooutput") return;
+        if (lkRoom.state !== LivekitConnectionState.Connected) return;
+        const selected = devices.audioOutput.selected$.value;
+        if (selected === undefined || selected.id === deviceId) return;
+        switchDevice("audiooutput", selected.id).catch((e: Error) =>
+          this.logger.error("Failed to restore the selected audio output", e),
+        );
+      };
+      lkRoom.on(RoomEvent.ActiveDeviceChanged, reassertOutput);
+      scope.onEnd(() => {
+        lkRoom.off(RoomEvent.ActiveDeviceChanged, reassertOutput);
+      });
+    }
     syncDevice("videoinput", devices.videoInput.selected$);
   }
 

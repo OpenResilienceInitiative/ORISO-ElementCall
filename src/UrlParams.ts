@@ -20,6 +20,7 @@ import { E2eeType } from "./e2ee/e2eeType";
 import { parseBrandLogo } from "./oriso/brandLogo";
 import { readTopic } from "./oriso/stageTitle";
 import { platform } from "./Platform";
+import { redact } from "./utils/redact";
 import { parseBrandHex } from "./oriso/theme/brandParams";
 
 interface RoomIdentifier {
@@ -491,6 +492,16 @@ export const getUrlParams = (
   return params;
 };
 
+/** The origin of a URL for logging, or a marker if it cannot be parsed. */
+function originOf(url: string | null): string | null {
+  if (url === null) return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "<unparsable>";
+  }
+}
+
 /**
  * Gets the app parameters for the current URL.
  * @param search The URL search string
@@ -745,7 +756,20 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     "intent:",
     intent,
     "\nproperties:",
-    properties,
+    // The counselling topic and a person's display name are personal data
+    // and do not help debugging; rageshakes can leave the device.
+    {
+      ...redact(
+        properties,
+        "password",
+        "posthogUserId",
+        "orisoTopic",
+        "displayName",
+      ),
+      // The host page's path and query can identify the conversation; the
+      // origin is enough to tell which deployment embedded the call.
+      parentUrl: originOf(properties.parentUrl),
+    },
     "configuration:",
     configuration,
     "intentAndPlatformDerivedConfiguration:",

@@ -285,6 +285,7 @@ export function mockLivekitRoom(
   const livekitRoom = {
     options: {},
     setE2EEEnabled: vi.fn(),
+    dispose: vi.fn().mockResolvedValue(undefined),
 
     ...mockEmitter(),
     ...room,

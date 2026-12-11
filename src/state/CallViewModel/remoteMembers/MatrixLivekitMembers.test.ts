@@ -5,7 +5,16 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-import { describe, test, expect, beforeEach, afterEach } from "vitest";
+import {
+  describe,
+  test,
+  expect,
+  beforeEach,
+  afterEach,
+  onTestFinished,
+  vi,
+} from "vitest";
+import { logger as rootLogger } from "matrix-js-sdk/lib/logger";
 import {
   type CallMembership,
   type LivekitTransport,
@@ -78,6 +87,9 @@ function epochMeWith$<T, U>(
 }
 
 test("should signal participant not yet connected to livekit", () => {
+  // loglevel caches loggers by name, so this is the module's own child logger.
+  const info = vi.spyOn(rootLogger.getChild("[MatrixLivekitMembers]"), "info");
+  onTestFinished(() => info.mockRestore());
   withTestScheduler(({ behavior, expectObservable }) => {
     const { memberships$, membershipsWithTransport$ } = fromMemberships$(
       behavior("a", {
@@ -116,6 +128,9 @@ test("should signal participant not yet connected to livekit", () => {
       }),
     });
   });
+  expect(info).toHaveBeenCalledWith(
+    "@bob:example.org:DEV000: LiveKit participant missing",
+  );
 });
 
 // Helper to create epoch'ed memberships$ and membershipsWithTransport$ from memberships observable.

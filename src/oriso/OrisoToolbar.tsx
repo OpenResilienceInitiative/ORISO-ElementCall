@@ -89,9 +89,13 @@ interface Props extends CallMenuProps {
   audioMuted: boolean;
   /** Null while the microphone cannot be toggled. */
   onToggleAudio: (() => void) | null;
+  /** The microphone is being switched on or off; the button waits for it. */
+  audioBusy?: boolean;
   showVideo?: boolean;
   videoMuted: boolean;
   onToggleVideo: (() => void) | null;
+  /** The camera is being switched on or off; the button waits for it. */
+  videoBusy?: boolean;
   /** Null hides the hand: reactions are not available in this call. */
   handRaised: boolean;
   onToggleHand: (() => void) | null;
@@ -143,9 +147,11 @@ interface Props extends CallMenuProps {
 export const OrisoToolbar: FC<Props> = ({
   audioMuted,
   onToggleAudio,
+  audioBusy = false,
   showVideo = true,
   videoMuted,
   onToggleVideo,
+  videoBusy = false,
   handRaised,
   onToggleHand,
   onToggleNotes,
@@ -234,6 +240,7 @@ export const OrisoToolbar: FC<Props> = ({
           label={micLabel}
           state={audioMuted ? "off" : "live"}
           onClick={onToggleAudio}
+          busy={audioBusy}
           onTouchEnd={onTouchEnd}
           testId="incall_mute"
         >
@@ -244,6 +251,7 @@ export const OrisoToolbar: FC<Props> = ({
             label={videoLabel}
             state={videoMuted ? "off" : "live"}
             onClick={onToggleVideo}
+            busy={videoBusy}
             onTouchEnd={onTouchEnd}
             testId="incall_videomute"
           >
@@ -992,6 +1000,12 @@ interface ToolbarButtonProps {
    */
   state: "off" | "live" | "raised" | "open";
   onClick: (() => void) | null;
+  /**
+   * Waiting for the last click to take effect. Announced to assistive
+   * technology only: the button stays enabled (and keeps focus), because a
+   * second click is queued and undoes the first.
+   */
+  busy?: boolean;
   pressed?: boolean;
   expanded?: boolean;
   controls?: string;
@@ -1005,6 +1019,7 @@ const ToolbarButton: FC<ToolbarButtonProps> = ({
   label,
   state,
   onClick,
+  busy = false,
   pressed,
   expanded,
   controls,
@@ -1022,6 +1037,7 @@ const ToolbarButton: FC<ToolbarButtonProps> = ({
     aria-pressed={pressed}
     aria-expanded={expanded}
     aria-controls={expanded ? controls : undefined}
+    aria-busy={busy || undefined}
     disabled={onClick === null}
     onClick={onClick ?? undefined}
     onTouchEnd={onTouchEnd}

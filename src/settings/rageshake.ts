@@ -75,7 +75,14 @@ class ConsoleLogger extends EventEmitter {
       } else if (arg instanceof Error) {
         return arg.message + (arg.stack ? `\n${arg.stack}` : "");
       } else if (typeof arg === "object") {
-        return JSON.stringify(arg, getCircularReplacer());
+        try {
+          return JSON.stringify(arg, getCircularReplacer());
+        } catch {
+          // Stringify can fail if the object has circular references or if
+          // there is a bigInt.
+          // Did happen even with our `getCircularReplacer`. In this case, just log
+          return "<$ failed to serialize object $>";
+        }
       } else {
         return arg;
       }
@@ -113,6 +120,14 @@ class ConsoleLogger extends EventEmitter {
    */
   public peekLogs(): string {
     return this.logs;
+  }
+
+  /**
+   * Puts lines whose write failed back in front of the buffer, so the next
+   * flush or a rageshake still has them.
+   */
+  public restoreLogs(lines: string): void {
+    this.logs = lines + this.logs;
   }
 }
 
@@ -197,10 +212,13 @@ class IndexedDBLogStore {
   // Throttled function to flush logs. We use throttle rather
   // than debounce as we want logs to be written regularly, otherwise
   // if there's a constant stream of logging, we'd never write anything.
-  private throttledFlush = throttle(() => this.flush, MAX_FLUSH_INTERVAL_MS, {
-    leading: false,
-    trailing: true,
-  });
+  private throttledFlush = throttle(
+    () => {
+      this.flush().catch((e) => logger.error("Failed to flush logs", e));
+    },
+    MAX_FLUSH_INTERVAL_MS,
+    { leading: false, trailing: true },
+  );
 
   /**
    * Flush logs to disk.
@@ -229,9 +247,13 @@ class IndexedDBLogStore {
         return this.flushAgainPromise;
       }
       // queue up a flush to occur immediately after the pending one completes.
-      this.flushAgainPromise = this.flushPromise.then(this.flush).then(() => {
-        this.flushAgainPromise = undefined;
-      });
+      // finally, not then: a failed write must not block every later flush.
+      this.flushAgainPromise = this.flushPromise
+        .catch(() => {})
+        .then(this.flush)
+        .finally(() => {
+          this.flushAgainPromise = undefined;
+        });
       return this.flushAgainPromise;
     }
     // there is no flush promise or there was but it has finished, so do
@@ -253,13 +275,16 @@ class IndexedDBLogStore {
         resolve();
       };
       txn.onerror = (event): void => {
+        this.loggerInstance.restoreLogs(lines);
         logger.error("Failed to flush logs : ", event);
         reject(new Error("Failed to write logs: " + txn?.error?.message));
       };
       objStore.add(this.generateLogEntry(lines));
       const lastModStore = txn.objectStore("logslastmod");
       lastModStore.put(this.generateLastModifiedTime());
-    }).then(() => {
+    }).finally(() => {
+      // Cleared on failure too; otherwise one failed write (for example a
+      // full quota) leaves a rejected promise here and no later flush runs.
       this.flushPromise = undefined;
     });
     return this.flushPromise;
@@ -461,6 +486,9 @@ declare global {
   var mx_rage_initStoragePromise: Promise<void> | undefined;
 }
 
+// init() can run more than once; one listener logs each rejection once.
+let unhandledRejectionLogged = false;
+
 /**
  * Configure rage shaking support for sending bug reports.
  * Modifies globals.
@@ -496,6 +524,20 @@ export async function init(): Promise<void> {
       }
     };
   });
+
+  if (!unhandledRejectionLogged) {
+    unhandledRejectionLogged = true;
+    window.addEventListener("unhandledrejection", (event) => {
+      // The logger formats the reason (an Error keeps its stack). A symbol or
+      // other primitive becomes a string so the line cannot throw.
+      const reason: unknown = event.reason;
+      global.mx_rage_logger.log(
+        LogLevel.error,
+        "Unhandled promise rejection:",
+        typeof reason === "object" && reason !== null ? reason : String(reason),
+      );
+    });
+  }
 
   return tryInitStorage();
 }

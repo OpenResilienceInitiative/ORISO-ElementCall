@@ -2540,7 +2540,26 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@floating-ui/dom@npm:1.7.4, @floating-ui/dom@npm:^1.7.4":
+"@floating-ui/core@npm:^1.8.0":
+  version: 1.8.0
+  resolution: "@floating-ui/core@npm:1.8.0"
+  dependencies:
+    "@floating-ui/utils": "npm:^0.2.12"
+  checksum: 10c0/cece958f6fab0f8cd7740cd57988c4f8bc5356dca39dd4c093433d44c91952c3a02c7a54d93d7ed6c078b6544d531a29f66621d2839c8bfbb4467dca6aed7df0
+  languageName: node
+  linkType: hard
+
+"@floating-ui/dom@npm:1.8.0":
+  version: 1.8.0
+  resolution: "@floating-ui/dom@npm:1.8.0"
+  dependencies:
+    "@floating-ui/core": "npm:^1.8.0"
+    "@floating-ui/utils": "npm:^0.2.12"
+  checksum: 10c0/c32b2de7a596b69cfffa909c7028825e14f6319be1b45da529f8943c89fe16b75a49c214e800c87ded3f172353d3b99163d50072f11410488e756961b7b629cc
+  languageName: node
+  linkType: hard
+
+"@floating-ui/dom@npm:^1.7.4":
   version: 1.7.4
   resolution: "@floating-ui/dom@npm:1.7.4"
   dependencies:
@@ -2580,6 +2599,13 @@ __metadata:
   version: 0.2.10
   resolution: "@floating-ui/utils@npm:0.2.10"
   checksum: 10c0/e9bc2a1730ede1ee25843937e911ab6e846a733a4488623cd353f94721b05ec2c9ec6437613a2ac9379a94c2fd40c797a2ba6fa1df2716f5ce4aa6ddb1cf9ea4
+  languageName: node
+  linkType: hard
+
+"@floating-ui/utils@npm:^0.2.12":
+  version: 0.2.12
+  resolution: "@floating-ui/utils@npm:0.2.12"
+  checksum: 10c0/bb910b90d56991a62011afaf5f8e0c4b7fb6dab69403f4dd17fbd6eb25560b28d533dff9791f270b4f459852e9006a1077b5d73cbedb5e34d9424afc6a828314
   languageName: node
   linkType: hard
 
@@ -2767,39 +2793,39 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@livekit/components-core@npm:0.12.12, @livekit/components-core@npm:^0.12.0":
-  version: 0.12.12
-  resolution: "@livekit/components-core@npm:0.12.12"
+"@livekit/components-core@npm:0.12.17, @livekit/components-core@npm:^0.12.17":
+  version: 0.12.17
+  resolution: "@livekit/components-core@npm:0.12.17"
   dependencies:
-    "@floating-ui/dom": "npm:1.7.4"
-    loglevel: "npm:1.9.1"
+    "@floating-ui/dom": "npm:1.8.0"
+    loglevel: "npm:1.9.2"
     rxjs: "npm:7.8.2"
   peerDependencies:
-    livekit-client: ^2.15.14
+    livekit-client: ^2.20.1
     tslib: ^2.6.2
-  checksum: 10c0/788ae01fa6c58a0edbd629f4195f2f3a7bc94660d2fb729af8b27cab2b151abe36cd0a666989811c6187e51d32c847119853010a82be55844750ab3978079c38
+  checksum: 10c0/2b259f9be3266bdc6a6c1ed16a521c77a6ddc389547b7b94cb558175b085c8d4cb4bbb705d6dfc6fcf282b138c10bc89a2b9a4664d3939a33446a5d854e7c3bf
   languageName: node
   linkType: hard
 
-"@livekit/components-react@npm:^2.0.0":
-  version: 2.9.17
-  resolution: "@livekit/components-react@npm:2.9.17"
+"@livekit/components-react@npm:^2.9.26":
+  version: 2.9.26
+  resolution: "@livekit/components-react@npm:2.9.26"
   dependencies:
-    "@livekit/components-core": "npm:0.12.12"
+    "@livekit/components-core": "npm:0.12.17"
     clsx: "npm:2.1.1"
     events: "npm:^3.3.0"
     jose: "npm:^6.0.12"
     usehooks-ts: "npm:3.1.1"
   peerDependencies:
-    "@livekit/krisp-noise-filter": ^0.2.12 || ^0.3.0
-    livekit-client: ^2.15.14
+    "@livekit/krisp-noise-filter": ^0.2.12 || ^0.3.0 || ^0.4.0
+    livekit-client: ^2.20.1
     react: ">=18"
     react-dom: ">=18"
     tslib: ^2.6.2
   peerDependenciesMeta:
     "@livekit/krisp-noise-filter":
       optional: true
-  checksum: 10c0/ba64ada37d4b3ce4d5ee7c5b2a6bddbffc17c2e641e95881aac9f02b4ff7428105e0a372d364e50ff124e988b7426d322d94caabdb55b634aebf0144d7e37f99
+  checksum: 10c0/1a7b39ad9cb5fa04390e85e545fa6a3d1b5802be6be0c8ce23e1d8e495680223b180b3b98b35a4f9c397b983dd65c9cd99538beaa510bc806e0215d310cca47d
   languageName: node
   linkType: hard
 
@@ -2810,21 +2836,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@livekit/protocol@npm:1.42.2":
-  version: 1.42.2
-  resolution: "@livekit/protocol@npm:1.42.2"
+"@livekit/protocol@npm:1.56.0":
+  version: 1.56.0
+  resolution: "@livekit/protocol@npm:1.56.0"
   dependencies:
     "@bufbuild/protobuf": "npm:^1.10.0"
-  checksum: 10c0/73e77e0975d4d8ca0baa23ad03cb9ac3a844e8d89e9cefbd17343131a774c7aeb4d190fd0397152fcf5a396d921af3eb83e83e660a4aa12215d9ac4e52bf037a
-  languageName: node
-  linkType: hard
-
-"@livekit/protocol@npm:^1.42.2":
-  version: 1.43.4
-  resolution: "@livekit/protocol@npm:1.43.4"
-  dependencies:
-    "@bufbuild/protobuf": "npm:^1.10.0"
-  checksum: 10c0/38077ceec44151b7481a95ce25869570b1466359de4992d9367002fc5b0925fc8ca120ed448099ae552064f23664ebe0920669f4fba97164eacbf181664683f2
+  checksum: 10c0/b8cc3c43f9a602744ecd5312d40d5be2bb14b226a781ddee880f6a66d04bc65dde473ac4edba1e482b5adc80e7274d56de356a6bcf002008a0e4b4d036393933
   languageName: node
   linkType: hard
 
@@ -5225,7 +5242,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/sdp-transform@npm:^2.4.5":
+"@types/sdp-transform@npm:^2.15.0, @types/sdp-transform@npm:^2.4.5":
   version: 2.15.0
   resolution: "@types/sdp-transform@npm:2.15.0"
   checksum: 10c0/8740a51ef3478dcc560952d815edb650680f924e00fcb19eea74a8422640e9a1e18a63d9dda750576598cb1c15b8bb6a68bd5076a9e9ac170d828cb97fa1ff26
@@ -7206,9 +7223,9 @@ __metadata:
     "@fontsource/inter": "npm:^5.1.0"
     "@formatjs/intl-durationformat": "npm:^0.7.0"
     "@formatjs/intl-segmenter": "npm:^11.7.3"
-    "@livekit/components-core": "npm:^0.12.0"
-    "@livekit/components-react": "npm:^2.0.0"
-    "@livekit/protocol": "npm:^1.42.2"
+    "@livekit/components-core": "npm:^0.12.17"
+    "@livekit/components-react": "npm:^2.9.26"
+    "@livekit/protocol": "npm:1.56.0"
     "@livekit/track-processors": "npm:^0.5.5"
     "@material/material-color-utilities": "npm:0.4.0"
     "@mediapipe/tasks-vision": "npm:^0.10.18"
@@ -7271,7 +7288,7 @@ __metadata:
     i18next-parser: "npm:^9.1.0"
     jsdom: "npm:^26.0.0"
     knip: "npm:^5.27.2"
-    livekit-client: "patch:livekit-client@npm%3A2.16.1#~/.yarn/patches/livekit-client-npm-2.16.1-7730df99ba.patch"
+    livekit-client: "patch:livekit-client@npm%3A2.26.3#~/.yarn/patches/livekit-client-npm-2.26.3-oriso.patch"
     lodash-es: "npm:^4.17.21"
     loglevel: "npm:^1.9.1"
     matrix-js-sdk: "patch:matrix-js-sdk@npm%3A39.4.0#~/.yarn/patches/matrix-js-sdk-npm-39.4.0-40ff01f5ec.patch"
@@ -9789,43 +9806,45 @@ __metadata:
   languageName: node
   linkType: hard
 
-"livekit-client@npm:2.16.1":
-  version: 2.16.1
-  resolution: "livekit-client@npm:2.16.1"
+"livekit-client@npm:2.26.3":
+  version: 2.26.3
+  resolution: "livekit-client@npm:2.26.3"
   dependencies:
     "@livekit/mutex": "npm:1.1.1"
-    "@livekit/protocol": "npm:1.42.2"
+    "@livekit/protocol": "npm:1.56.0"
+    "@types/sdp-transform": "npm:^2.15.0"
     events: "npm:^3.3.0"
     jose: "npm:^6.1.0"
     loglevel: "npm:^1.9.2"
+    machina: "npm:^7.0.0"
     sdp-transform: "npm:^2.15.0"
-    ts-debounce: "npm:^4.0.0"
     tslib: "npm:2.8.1"
     typed-emitter: "npm:^2.1.0"
-    webrtc-adapter: "npm:^9.0.1"
+    webrtc-adapter: "npm:9.0.6"
   peerDependencies:
     "@types/dom-mediacapture-record": ^1
-  checksum: 10c0/a16f7e603730410b640991cdb1a9d5ad3b0b06b23b8fe2e76674e6a9ba54ed4c8e7e4f6ad15fe67c8de6557da161e1265b40802c4e3701db3fe0d7ea9250b1e2
+  checksum: 10c0/c18bf514f5d53d54e13f717ac1a272091c9ef86120ebbd26c074aa07825070e5577db5f62b1d53e3b17ee59c6b3ac1ac5a6534f2dcefca58c93dfb95c09e194c
   languageName: node
   linkType: hard
 
-"livekit-client@patch:livekit-client@npm%3A2.16.1#~/.yarn/patches/livekit-client-npm-2.16.1-7730df99ba.patch":
-  version: 2.16.1
-  resolution: "livekit-client@patch:livekit-client@npm%3A2.16.1#~/.yarn/patches/livekit-client-npm-2.16.1-7730df99ba.patch::version=2.16.1&hash=56603a"
+"livekit-client@patch:livekit-client@npm%3A2.26.3#~/.yarn/patches/livekit-client-npm-2.26.3-oriso.patch":
+  version: 2.26.3
+  resolution: "livekit-client@patch:livekit-client@npm%3A2.26.3#~/.yarn/patches/livekit-client-npm-2.26.3-oriso.patch::version=2.26.3&hash=2c53ae"
   dependencies:
     "@livekit/mutex": "npm:1.1.1"
-    "@livekit/protocol": "npm:1.42.2"
+    "@livekit/protocol": "npm:1.56.0"
+    "@types/sdp-transform": "npm:^2.15.0"
     events: "npm:^3.3.0"
     jose: "npm:^6.1.0"
     loglevel: "npm:^1.9.2"
+    machina: "npm:^7.0.0"
     sdp-transform: "npm:^2.15.0"
-    ts-debounce: "npm:^4.0.0"
     tslib: "npm:2.8.1"
     typed-emitter: "npm:^2.1.0"
-    webrtc-adapter: "npm:^9.0.1"
+    webrtc-adapter: "npm:9.0.6"
   peerDependencies:
     "@types/dom-mediacapture-record": ^1
-  checksum: 10c0/40b65dc63755234112dffc26a91bd9139c6f9ec4c6fe6e097a62be72bac77f6f7d3c53c8d78c41745916555cc739ee48eec35759008be979df48fda252dd5a9a
+  checksum: 10c0/7a4030c17b39b6d2b6802c56dc4190e01b5f78ab2b45984d3c9f00766298da2ab11d1b8a7ab78be899179f5c13f9335127e2ee3e25986f92d2e14a35f8b8c732
   languageName: node
   linkType: hard
 
@@ -9868,14 +9887,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"loglevel@npm:1.9.1":
-  version: 1.9.1
-  resolution: "loglevel@npm:1.9.1"
-  checksum: 10c0/152f0501cea367cf998c844a38b19f0b5af555756ad7d8650214a1f8c6a5b045e31b8cf5dae27d28339a061624ce3f618aadb333aed386cac041d6ddc5101a39
-  languageName: node
-  linkType: hard
-
-"loglevel@npm:^1.9.1, loglevel@npm:^1.9.2":
+"loglevel@npm:1.9.2, loglevel@npm:^1.9.1, loglevel@npm:^1.9.2":
   version: 1.9.2
   resolution: "loglevel@npm:1.9.2"
   checksum: 10c0/1e317fa4648fe0b4a4cffef6de037340592cee8547b07d4ce97a487abe9153e704b98451100c799b032c72bb89c9366d71c9fb8192ada8703269263ae77acdc7
@@ -9945,6 +9957,13 @@ __metadata:
   bin:
     lz-string: bin/bin.js
   checksum: 10c0/36128e4de34791838abe979b19927c26e67201ca5acf00880377af7d765b38d1c60847e01c5ec61b1a260c48029084ab3893a3925fd6e48a04011364b089991b
+  languageName: node
+  linkType: hard
+
+"machina@npm:^7.0.0":
+  version: 7.0.1
+  resolution: "machina@npm:7.0.1"
+  checksum: 10c0/5f45806cd4dc2c89a760a7664947d381d337fcdbe4f3fde5dac784c3201db77961cebdea192cf14a4ea5a608d3d0e2b786a5dea40cfd4b44713cef02e687555d
   languageName: node
   linkType: hard
 
@@ -10053,7 +10072,7 @@ __metadata:
 
 "matrix-js-sdk@patch:matrix-js-sdk@npm%3A39.4.0#~/.yarn/patches/matrix-js-sdk-npm-39.4.0-40ff01f5ec.patch":
   version: 39.4.0
-  resolution: "matrix-js-sdk@patch:matrix-js-sdk@npm%3A39.4.0#~/.yarn/patches/matrix-js-sdk-npm-39.4.0-40ff01f5ec.patch::version=39.4.0&hash=d58dc3"
+  resolution: "matrix-js-sdk@patch:matrix-js-sdk@npm%3A39.4.0#~/.yarn/patches/matrix-js-sdk-npm-39.4.0-40ff01f5ec.patch::version=39.4.0&hash=4520f0"
   dependencies:
     "@babel/runtime": "npm:^7.12.5"
     "@matrix-org/matrix-sdk-crypto-wasm": "npm:^15.3.0"
@@ -10069,7 +10088,7 @@ __metadata:
     sdp-transform: "npm:^3.0.0"
     unhomoglyph: "npm:^1.0.6"
     uuid: "npm:13"
-  checksum: 10c0/1784a509da44d7d2276a46503086d2260fc91ad43e7dd5f2dbe5a5ebfe45e9b5024359bd5d6a0c4f57725f1977cd91fd73caa94c0ce72feb63051136893621ba
+  checksum: 10c0/2adb8d8e301ad54f3f8ff41175b938a58a6a2f9d19a2163f4b2f563dc7587938c0fd094eeffa3663bfbaab007d102c967604561881a439045331239f50ce9210
   languageName: node
   linkType: hard
 
@@ -12995,13 +13014,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ts-debounce@npm:^4.0.0":
-  version: 4.0.0
-  resolution: "ts-debounce@npm:4.0.0"
-  checksum: 10c0/1dfac630127d6982b4ad5114a12bd3e8febfd7a34615e6bf388eaf3a5c355f9ab2ef688688bb7e789bc9f0cabfd82e0a6b363efc451ee626b5722919f7f567cd
-  languageName: node
-  linkType: hard
-
 "tsconfig-paths@npm:^3.15.0":
   version: 3.15.0
   resolution: "tsconfig-paths@npm:3.15.0"
@@ -13771,12 +13783,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"webrtc-adapter@npm:^9.0.1":
-  version: 9.0.3
-  resolution: "webrtc-adapter@npm:9.0.3"
+"webrtc-adapter@npm:9.0.6":
+  version: 9.0.6
+  resolution: "webrtc-adapter@npm:9.0.6"
   dependencies:
     sdp: "npm:^3.2.0"
-  checksum: 10c0/bb8c1626cc0e18bd34c03074fc6a541666dbe473c8f063c5d0ea2a3a3a4887f498212a131c936777f660382185f44941476609a50df5f1543015240623375725
+  checksum: 10c0/19b44f507d4583df300ce338a24fe343473edf433228978666eacfc7eee27d2603cb8683da8f1bb380031ac5e827e224824d2921395e008fea85d14ad59b1aba
   languageName: node
   linkType: hard
 
