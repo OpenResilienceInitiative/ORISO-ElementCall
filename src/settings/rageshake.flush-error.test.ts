@@ -67,4 +67,6 @@ it("keeps flushing logs after one IndexedDB write failed", async () => {
     .map(([entry]) => (entry as { lines: string }).lines)
     .join("\n");
   expect(written).toContain("second line, write works");
+  // The lines of the failed write are written with the next one, not lost
+  expect(written).toContain("first line, write fails");
 });

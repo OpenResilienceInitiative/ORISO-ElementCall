@@ -43,6 +43,30 @@ it("Logger should record unhandled promise rejections", async () => {
   );
 
   expect(global.mx_rage_logger.peekLogs()).toContain(
-    "Unhandled promise rejection: Error: nobody caught me",
+    "Unhandled promise rejection: nobody caught me",
   );
+});
+
+it("Logger records a rejection whose reason cannot be put in a string, once", async () => {
+  await initRageshake();
+  await initRageshake();
+
+  expect(() =>
+    window.dispatchEvent(
+      Object.assign(new Event("unhandledrejection"), {
+        reason: Symbol("odd reason"),
+      }),
+    ),
+  ).not.toThrow();
+  expect(() =>
+    window.dispatchEvent(
+      Object.assign(new Event("unhandledrejection"), {
+        reason: Object.create(null) as object,
+      }),
+    ),
+  ).not.toThrow();
+
+  const logs = global.mx_rage_logger.peekLogs();
+  expect(logs.match(/Symbol\(odd reason\)/g)).toHaveLength(1);
+  expect(logs.match(/Unhandled promise rejection:/g)).toHaveLength(2);
 });

@@ -121,6 +121,14 @@ class ConsoleLogger extends EventEmitter {
   public peekLogs(): string {
     return this.logs;
   }
+
+  /**
+   * Puts lines whose write failed back in front of the buffer, so the next
+   * flush or a rageshake still has them.
+   */
+  public restoreLogs(lines: string): void {
+    this.logs = lines + this.logs;
+  }
 }
 
 // A class which stores log lines in an IndexedDB instance.
@@ -267,6 +275,7 @@ class IndexedDBLogStore {
         resolve();
       };
       txn.onerror = (event): void => {
+        this.loggerInstance.restoreLogs(lines);
         logger.error("Failed to flush logs : ", event);
         reject(new Error("Failed to write logs: " + txn?.error?.message));
       };
@@ -477,6 +486,9 @@ declare global {
   var mx_rage_initStoragePromise: Promise<void> | undefined;
 }
 
+// init() can run more than once; one listener logs each rejection once.
+let unhandledRejectionLogged = false;
+
 /**
  * Configure rage shaking support for sending bug reports.
  * Modifies globals.
@@ -513,12 +525,19 @@ export async function init(): Promise<void> {
     };
   });
 
-  window.addEventListener("unhandledrejection", (event) => {
-    global.mx_rage_logger.log(
-      LogLevel.error,
-      `Unhandled promise rejection: ${event.reason}`,
-    );
-  });
+  if (!unhandledRejectionLogged) {
+    unhandledRejectionLogged = true;
+    window.addEventListener("unhandledrejection", (event) => {
+      // The logger formats the reason (an Error keeps its stack). A symbol or
+      // other primitive becomes a string so the line cannot throw.
+      const reason: unknown = event.reason;
+      global.mx_rage_logger.log(
+        LogLevel.error,
+        "Unhandled promise rejection:",
+        typeof reason === "object" && reason !== null ? reason : String(reason),
+      );
+    });
+  }
 
   return tryInitStorage();
 }
