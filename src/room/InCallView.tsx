@@ -655,6 +655,13 @@ export const InCallView: FC<InCallViewProps> = ({
    * offers its link.
    */
   const hostShareShown = useOrisoHostShare();
+  /*
+   * The link is the host's only while the host may draw its button: when it
+   * says it draws none (`host_share: false`), the call offers upstream's own
+   * invite again, so a counsellor is never left without a way to share
+   * (#239 review, Frank 11 Dec 2026, option A).
+   */
+  const linkIsHosts = hostOwnsLink && hostShareShown !== false;
   const hostSharePlace: HostSharePlace = orisoMobile ? "header" : "corner";
   useOrisoHostSharePlace(
     orisoEnabled && hostShareShown === true,
@@ -1229,7 +1236,7 @@ export const InCallView: FC<InCallViewProps> = ({
                 fullscreen={orisoWindow.fullscreen}
               />
             )}
-            {!hostOwnsLink &&
+            {!linkIsHosts &&
               !orisoMobile &&
               headerStyle === "standard" &&
               onShareClick !== null && (
