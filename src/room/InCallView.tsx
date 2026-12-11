@@ -843,6 +843,10 @@ export const InCallView: FC<InCallViewProps> = ({
   const openAtmosphere = useCallback(() => setAtmosphereOpen(true), []);
   // Only where the atmosphere is the stage: the video 1:1 is a dark stage.
   const atmosphereShown = orisoGroupChrome && !orisoVideoOneOnOne;
+  // On a desktop the group call grows in from the top left, where the button
+  // that opened it sits, while its backdrop settles. Decided once, when the
+  // call opens: a 1:1 that becomes a group later must not grow again.
+  const [orisoIntro] = useState(atmosphereShown && !orisoMobile);
 
   // "Namen & Symbole" (S5): dezent or as a capsule, chosen in the settings
   // (#2233) and followed here while the call runs.
@@ -1681,6 +1685,7 @@ export const InCallView: FC<InCallViewProps> = ({
             <OrisoWaitingContext value={orisoWaiting}>
               <div
                 className={styles.inRoom}
+                data-oriso-intro={orisoIntro ? "" : undefined}
                 ref={containerRef}
                 onTouchStart={onTouchStart}
                 onTouchEnd={onTouchEnd}
@@ -1728,7 +1733,12 @@ export const InCallView: FC<InCallViewProps> = ({
                 the person's own choice, the carrier's motif by default. */}
                 {atmosphereShown && (
                   <div className={styles.orisoBackdrop} aria-hidden="true">
-                    <Atmosphere palette={atmosphere} />
+                    <Atmosphere
+                      palette={atmosphere}
+                      people={participantCount}
+                      layout={stageView}
+                      device={orisoMobile ? "phone" : "desktop"}
+                    />
                   </div>
                 )}
                 {header}

@@ -6,216 +6,104 @@ Please see LICENSE in the repository root for full details.
 */
 
 import * as React from "react";
+import { useObservableEagerState } from "observable-hooks";
 
-import { usePrefersReducedMotion } from "../usePrefersReducedMotion";
+import { cpuConstrained$ } from "../state/cpuPressure";
 
 /*
- * `pond.js` registers <oriso-pond> at module load, and registering a custom
- * element means `class ... extends HTMLElement` — which throws outright in a
- * DOM-less environment. A static side-effect import therefore broke every
- * node-environment test that transitively imported a stage, with a
- * ReferenceError thrown before a single assertion ran.
- *
- * The port must stay verbatim, so the guard goes here instead: the import is
- * dynamic and happens from an effect, which only runs where there is a
- * document. The element upgrades a tick after mount; until then the tag is an
- * unknown element with the right attributes on it, which is exactly what it
- * is during the upgrade anyway.
+ * `orisoScene.js` registers <oriso-scene> at module load, and registering a
+ * custom element means `class ... extends HTMLElement`, which throws in a
+ * DOM-less environment. So the import is dynamic and happens from an effect,
+ * which only runs where there is a document. The element upgrades a tick
+ * after mount; until then the tag carries the right attributes already.
  */
 let registered = false;
 
-const registerPond = (): void => {
+const registerScene = (): void => {
   if (registered || typeof HTMLElement === "undefined") return;
   registered = true;
-  void import("./pond.js");
+  void import("./scenes/orisoScene.js");
 };
 
 /**
- * The presets the ported `pond.js` actually defines.
- *
- * Ticket 05 says ten — "six animated, two deliberately still ('Ruhe',
- * 'Düne'), two dark ('Nachtrot', 'Lagerfeuer')". The file ships eleven. The
- * list here is read off the file rather than off the ticket, because the file
- * is what renders; the discrepancy is recorded in the test.
+ * The backdrops a person or a carrier can choose: two places, each by day
+ * and by night. The names of the first two are kept from the earlier pond
+ * presets, so a stored or carrier choice of "lichtung" or "lagerfeuer" still
+ * means the same place.
  */
 export const ATMOSPHERE_NAMES = [
-  "teich",
-  "fluss",
-  "nebel",
-  "glut",
   "lichtung",
-  "strom",
-  "nacht",
-  "spirale",
   "lagerfeuer",
-  "ruhe",
-  "duene",
+  "wolken",
+  "sterne",
 ] as const;
 
 export type AtmosphereName = (typeof ATMOSPHERE_NAMES)[number];
 
-/** The handoff's default for a counselling stage. */
-export const DEFAULT_ATMOSPHERE: AtmosphereName = "fluss";
+/** What a group stage shows when nobody chose otherwise. */
+export const DEFAULT_ATMOSPHERE: AtmosphereName = "lichtung";
 
 export const isAtmosphereName = (value: string): value is AtmosphereName =>
   (ATMOSPHERE_NAMES as readonly string[]).includes(value);
 
-/** What the device tells us about itself, for {@link pondRate}. */
-export interface DeviceHints {
-  /** A touch screen is the main pointer (`pointer: coarse`). */
-  coarsePointer: boolean;
-  /** Viewport width in CSS pixels. */
-  width: number;
-  /** `navigator.hardwareConcurrency`, if the browser says. */
-  cores?: number;
-  /** `navigator.deviceMemory` in GB, if the browser says. */
-  memoryGb?: number;
-}
-
-/**
- * How often a second the backdrop may wake to move its colour.
- *
- * The masses drift so slowly that five wakes a second look the same as
- * thirty, and each wake is work on the call's main thread. On a phone or a
- * slow machine the call needs that thread more, so the backdrop wakes less
- * often there: it drifts at the same speed, in coarser steps. Two is the
- * floor; below it the fire's breathing judders.
- *
- * A phone is a touch screen that is also small; a narrow desktop window or
- * an embedding panel is not one. "Slow" needs `deviceMemory`, which only
- * Chromium reports: a core count alone is not trusted, because Firefox with
- * resistFingerprinting reports two cores on any machine.
- */
-export function pondRate(d: DeviceHints): number {
-  if (d.coarsePointer && d.width < 1024) return 2;
-  if (d.memoryGb !== undefined && (d.memoryGb <= 4 || (d.cores ?? 8) <= 4))
-    return 3;
-  return 5;
-}
-
-function currentDeviceHints(): DeviceHints {
-  const nav = navigator as Navigator & { deviceMemory?: number };
-  return {
-    coarsePointer:
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(pointer: coarse)").matches,
-    width: window.innerWidth,
-    cores: nav.hardwareConcurrency,
-    memoryGb: nav.deviceMemory,
-  };
-}
+/** Which place each motif draws, and whether by day or by night. */
+export const ATMOSPHERE_LOOKS: Record<
+  AtmosphereName,
+  { scene: "wald" | "himmel"; tone: "light" | "dark" }
+> = {
+  lichtung: { scene: "wald", tone: "light" },
+  lagerfeuer: { scene: "wald", tone: "dark" },
+  wolken: { scene: "himmel", tone: "light" },
+  sterne: { scene: "himmel", tone: "dark" },
+};
 
 export interface AtmosphereProps {
   palette: AtmosphereName;
+  /** People in the call: the more, the calmer the backdrop. */
+  people?: number;
+  /** The stage view; views whose tiles cover the backdrop get less motion. */
+  layout?: string;
+  device?: "desktop" | "phone";
   className?: string;
 }
 
 /**
- * The living backdrop behind a call stage.
+ * The living backdrop behind a group call stage.
  *
- * A thin wrapper, on purpose. All the drawing is the prototype's and is not
- * ours to second-guess; this only puts the element on the page and keeps the
- * preset on its attribute.
+ * How lively it is, the element decides itself from these attributes, the
+ * person's motion preference, the tab's visibility, whether the browser has
+ * a GPU and how the device copes (see `scenes/orisoScene.js`). This wrapper
+ * adds the one signal only the call knows: LiveKit reporting that the camera
+ * encoder is starved of CPU, which stills the backdrop for good.
  *
- * The preset changes by ATTRIBUTE, never by remounting. Remounting would tear
- * down the canvas and restart the clock, which reads as a jump — the element
- * watches `palette` precisely so it does not have to.
+ * Motif, people and layout change by ATTRIBUTE, never by remounting: a new
+ * motif fades in over the old one, and a remount would restart the scene.
  *
- * Hidden from assistive technology: it carries no information whatsoever, and
+ * Hidden from assistive technology: it carries no information, and
  * announcing it would be noise between a counsellor and what they need.
  */
 export const Atmosphere: React.FC<AtmosphereProps> = ({
   palette,
+  people = 0,
+  layout,
+  device = "desktop",
   className,
 }) => {
-  const ref = React.useRef<HTMLElement>(null);
-
-  // Set as an ATTRIBUTE, deliberately. React assigns properties on custom
-  // elements, and `palette` on OrisoPond is a getter derived from the
-  // attribute — assigning it throws. Going through setAttribute is also
-  // what triggers `attributeChangedCallback`, which is how the element
-  // swaps preset without restarting its clock.
   React.useEffect(() => {
-    registerPond();
+    registerScene();
   }, []);
-
-  React.useEffect(() => {
-    ref.current?.setAttribute("palette", palette);
-  }, [palette]);
-
-  // The element reads `rate` on every wake, so updating the attribute is
-  // enough; it is recomputed when the window is resized or rotated. The
-  // first value is rendered with the element, so its very first wake after
-  // a remount already uses it.
-  const [initialRate] = React.useState(() =>
-    String(pondRate(currentDeviceHints())),
-  );
-  React.useEffect(() => {
-    const apply = (): void =>
-      ref.current?.setAttribute("rate", String(pondRate(currentDeviceHints())));
-    apply();
-    window.addEventListener("resize", apply);
-    return (): void => window.removeEventListener("resize", apply);
-  }, []);
-
-  /*
-   * Stop drifting if the preference changes WHILE the call is open.
-   *
-   * `pond.js` reads `prefers-reduced-motion` once, into a module-level
-   * constant, so switching the preference on mid-call left its
-   * `requestAnimationFrame` loop running — and remounting would not help
-   * either, since that constant is evaluated at import and not per element.
-   *
-   * The fix belongs here rather than there. That file is ported verbatim and
-   * its ticket says so in as many words — "copy `pond.js`, do not rewrite
-   * it" — but it exposes `stop()`, `loop()` and `frame()`, which is enough
-   * for this layer to drive it: one still frame when the preference goes on,
-   * the drift resumed when it goes off. The drawing stays the prototype's
-   * and the policy stays ours.
-   *
-   * A deliberately still preset — `ruhe`, `duene` — must not be resumed, and
-   * the element will NOT protect itself here. I asserted in an earlier
-   * version of this comment that `loop()` guards on `palette.still`; it does
-   * not. It guards only on `running`, and the still check lives at the
-   * element's own call sites (`connectedCallback`,
-   * `attributeChangedCallback`). Calling `loop()` from outside those
-   * therefore starts a permanent rAF chain on a palette the design wants
-   * motionless: `ruhe` visibly drifts, because its masses depend on the
-   * advancing clock, and `duene` burns frames for nothing.
-   *
-   * So the palette is asked, through the element's own getter rather than a
-   * list copied into this file — one fact, one place.
-   */
-  const prefersReducedMotion = usePrefersReducedMotion();
-  React.useEffect(() => {
-    const pond = ref.current as
-      | (HTMLElement & {
-          stop?: () => void;
-          loop?: () => void;
-          frame?: () => void;
-          palette?: { still?: boolean };
-        })
-      | null;
-    if (!pond) return;
-    if (prefersReducedMotion) {
-      pond.stop?.();
-      // One frame, so the backdrop is a picture rather than a blank. Correct
-      // for a still palette too: that is what the element itself draws.
-      pond.frame?.();
-      return;
-    }
-    // Before the custom element upgrades there is no getter to ask, and
-    // nothing to resume either — its own `connectedCallback` decides, and it
-    // does check `palette.still`.
-    if (pond.palette?.still === true) return;
-    pond.loop?.();
-  }, [prefersReducedMotion, palette]);
+  const overloaded = useObservableEagerState(cpuConstrained$);
+  const look = ATMOSPHERE_LOOKS[palette];
 
   return (
-    <oriso-pond
-      ref={ref}
-      rate={initialRate}
+    <oriso-scene
       class={className}
+      scene={look.scene}
+      tone={look.tone}
+      people={String(people)}
+      layout={layout}
+      device={device}
+      overloaded={overloaded ? "" : undefined}
       aria-hidden="true"
       style={{ position: "absolute", inset: 0 }}
     />
@@ -230,14 +118,17 @@ declare module "react" {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace JSX {
     interface IntrinsicElements {
-      "oriso-pond": React.DetailedHTMLProps<
+      "oriso-scene": React.DetailedHTMLProps<
         React.HTMLAttributes<HTMLElement>,
         HTMLElement
       > & {
-        palette?: string;
-        rate?: string;
         class?: string;
-        ref?: React.Ref<HTMLElement>;
+        scene?: string;
+        tone?: string;
+        people?: string;
+        layout?: string;
+        device?: string;
+        overloaded?: string;
       };
     }
   }

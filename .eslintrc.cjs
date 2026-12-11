@@ -8,10 +8,10 @@ Please see LICENSE in the repository root for full details.
 `;
 
 module.exports = {
-  // `pond.js` is a verbatim port of the design handoff's own file. It is not
-  // TypeScript, it is not in the tsconfig, and "do not rewrite it" is the
-  // instruction attached to it — so it is not linted either.
-  ignorePatterns: ["src/oriso/pond.js"],
+  // The call backdrop is dependency-free plain JS, loaded by a dynamic import
+  // and typed through its `.d.ts`. It is not in the tsconfig, so the
+  // TypeScript parser cannot lint it; its behaviour is covered by tests.
+  ignorePatterns: ["src/oriso/scenes/orisoScene.js"],
   plugins: ["matrix-org", "rxjs"],
   extends: [
     "plugin:matrix-org/react",

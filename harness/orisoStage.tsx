@@ -31,7 +31,7 @@ import {
   useOrisoIdentity,
 } from "../src/oriso/useOrisoIdentities";
 import { shownNameFor } from "../src/oriso/identity";
-import { Atmosphere } from "../src/oriso/Atmosphere";
+import { Atmosphere, DEFAULT_ATMOSPHERE } from "../src/oriso/Atmosphere";
 import { ViewSwitcher } from "../src/oriso/ViewSwitcher";
 import { type OrisoIdentity } from "../src/oriso/identity";
 import {
@@ -97,7 +97,7 @@ function Plate({
 }): React.ReactNode {
   return (
     <div className="plate" data-shot={id} style={{ width, height }}>
-      {atmosphere && <Atmosphere palette="fluss" />}
+      {atmosphere && <Atmosphere palette={DEFAULT_ATMOSPHERE} />}
       <span className="caption">{caption}</span>
       {children}
     </div>

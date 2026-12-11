@@ -1060,9 +1060,14 @@ describe("the call, in the ORISO design", () => {
       scheme: "light",
     });
     await screen.findByTestId("oriso-header");
-    const pond = (): string | null =>
-      container.querySelector("oriso-pond")?.getAttribute("palette") ?? null;
-    expect(pond()).toBe("fluss");
+    // Scene and time of day of the backdrop, e.g. "wald/light".
+    const look = (root: HTMLElement): string | null => {
+      const scene = root.querySelector("oriso-scene");
+      return scene
+        ? `${scene.getAttribute("scene")}/${scene.getAttribute("tone")}`
+        : null;
+    };
+    expect(look(container)).toBe("wald/light");
 
     // "Hintergrund" in the menu opens the header's popover.
     fireEvent.click(screen.getByTestId("incall_menu"));
@@ -1072,18 +1077,26 @@ describe("the call, in the ORISO design", () => {
         .querySelector('[data-entry="background"]')!,
     );
     const popover = screen.getByTestId("oriso-atmosphere-popover");
-    fireEvent.click(popover.querySelector('[data-motif="lichtung"]')!);
-    expect(pond()).toBe("lichtung");
-    expect(localStorage.getItem("oriso-call-atmosphere")).toBe("lichtung");
+    fireEvent.click(popover.querySelector('[data-motif="wolken"]')!);
+    expect(look(container)).toBe("himmel/light");
+    expect(localStorage.getItem("oriso-call-atmosphere")).toBe("wolken");
     unmount();
 
     // The next call starts in it.
     const again = createInCallView({ crowd: true, scheme: "light" });
     await screen.findByTestId("oriso-header");
-    expect(
-      again.container.querySelector("oriso-pond")?.getAttribute("palette"),
-    ).toBe("lichtung");
+    expect(look(again.container)).toBe("himmel/light");
     localStorage.removeItem("oriso-call-atmosphere");
+  });
+
+  it("tells the backdrop how many people are in the call and in which view", async () => {
+    const { container } = createInCallView({ crowd: true, scheme: "light" });
+    await screen.findByTestId("oriso-header");
+    const scene = container.querySelector("oriso-scene")!;
+    expect(Number(scene.getAttribute("people"))).toBeGreaterThan(2);
+    expect(scene.getAttribute("layout")).toBeTruthy();
+    expect(scene.getAttribute("device")).toBe("desktop");
+    expect(scene.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("follows the names setting while the call runs", async () => {
@@ -1672,9 +1685,9 @@ describe("one appearance for every call (ORISO-Frontend#1134)", () => {
     localStorage.removeItem("oriso-call-atmosphere");
     const { container } = createInCallView({ crowd: true, scheme: "dark" });
     await screen.findByTestId("oriso-header");
-    expect(container.querySelector("oriso-pond")?.getAttribute("palette")).toBe(
-      "nacht",
-    );
+    const scene = container.querySelector("oriso-scene");
+    expect(scene?.getAttribute("scene")).toBe("wald");
+    expect(scene?.getAttribute("tone")).toBe("dark");
   });
 });
 

@@ -8,7 +8,7 @@ Please see LICENSE in the repository root for full details.
 import { useEffect, useState } from "react";
 
 import { useBehavior } from "../../useBehavior";
-import { cpuConstrained$ } from "../scenes/cpuPressure";
+import { cpuConstrained$ } from "../../state/cpuPressure";
 
 /** The Compute Pressure API (Chromium 125+), as far as it is used here. */
 interface PressureRecordLike {
