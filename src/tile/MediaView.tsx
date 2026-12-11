@@ -386,7 +386,10 @@ export const MediaView: FC<Props> = ({
          */
         <>
           <span className={styles.nameShown} aria-hidden="true">
-            {shownName}
+            {/* Head and tail: a short name held narrower than its text
+                (`nameLabel.max`) loses its middle, never its number. */}
+            <span className={styles.nameHead}>{splitName(shownName).head}</span>
+            <span className={styles.nameTail}>{splitName(shownName).tail}</span>
           </span>
           <span className={styles.nameFull}>{displayName}</span>
         </>
@@ -418,10 +421,14 @@ export const MediaView: FC<Props> = ({
         orisoFocusShift === undefined &&
         orisoCircle === undefined &&
         nameAnchor === undefined &&
+        nameLabel?.max === undefined &&
         orisoEmphasis === undefined
           ? style
           : {
               ...style,
+              ...(nameLabel?.max === undefined
+                ? {}
+                : { "--oriso-name-max": `${nameLabel.max}px` }),
               /*
                * The name sits at the form's edge, and a grown form's edge
                * is further out by half the growth: the capsule moves with
@@ -467,6 +474,7 @@ export const MediaView: FC<Props> = ({
       data-oriso-name-place={nameLabel?.place}
       data-oriso-name-tier={nameLabel?.tier}
       data-oriso-name-compact={nameLabel?.compact ? "true" : undefined}
+      data-oriso-name-on-demand={nameLabel?.onDemand ? "true" : undefined}
       data-oriso-share={orisoShare ? "true" : undefined}
       // A running camera under the name: then the name is always a capsule,
       // whatever "Namen & Symbole" says (S5).

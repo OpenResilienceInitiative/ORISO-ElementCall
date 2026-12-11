@@ -69,6 +69,13 @@ vi.mock("../oriso/layout", async (original) => {
       counts.packs++;
       return real.packShapes(...args);
     },
+    // The Hain over the whole stage (#245) packs here.
+    packGrove: (
+      ...args: Parameters<typeof real.packGrove>
+    ): ReturnType<typeof real.packGrove> => {
+      counts.packs++;
+      return real.packGrove(...args);
+    },
   };
 });
 

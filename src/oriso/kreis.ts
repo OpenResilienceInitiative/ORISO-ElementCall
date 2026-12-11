@@ -62,7 +62,7 @@ export const KREIS_CENTRE_SHARE = 0.3;
  */
 export const KREIS_CENTRE_MIN = 96;
 /** Pixels kept between two grown neighbours in a reserved Kreis. */
-const PAIR_SPARE_PX = 2;
+export const PAIR_SPARE_PX = 2;
 /** Below this the indicator shows its bars only, without name and status. */
 export const KREIS_CENTRE_TEXT_MIN = 136;
 /** How much bigger a speaking or pinned form is than a listening one. */

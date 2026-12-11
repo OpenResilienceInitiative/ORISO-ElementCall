@@ -25,14 +25,15 @@ import { SPEAKING_LAYER, useUpdateLayout, useVisibleTiles } from "./Grid";
 import {
   groveBox,
   haloRoomFor,
+  packGrove,
   ownShape,
-  packShapes,
   pairShapes,
 } from "../oriso/layout";
 import { orderForFelder, splitsInto } from "../oriso/felder";
 import { usePublishOrisoShapes } from "../oriso/useOrisoShape";
 import { useOrisoPins, useOrisoView } from "../oriso/useOrisoView";
-import { type KreisPlan, kreisPlan } from "../oriso/kreis";
+import { type KreisPlan } from "../oriso/kreis";
+import { type KreisRows, kreisSeats } from "../oriso/kreisRows";
 import { EMPHASIS_DEFAULTS } from "../oriso/speakerEmphasis";
 import { GROUP_DEFAULTS, groupFields } from "../oriso/conversationGroup";
 import {
@@ -304,10 +305,11 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
      * people sit beside it (`sharePlan`). Planned before the emphasis,
      * because its room for growth caps the forms.
      */
-    const kreis: KreisPlan | null = useMemo(
+    const kreis: KreisRows | null = useMemo(
       () =>
         view === "kreis" && !sharing
-          ? kreisPlan(tiles.length, stage, new Set(), {
+          ? // One ring, or for a larger group rows around the centre (#245).
+            kreisSeats(tiles.length, stage, new Set(), {
               emphasis: EMPHASIS_DEFAULTS.growFactor,
               reserve: true,
             })
@@ -498,25 +500,48 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
           }));
         }
 
-        // The grove is built around a square, which is what the handoff
-        // draws and what `packShapes` assumes. In a wide window it is
-        // centred rather than stretched: stretching would turn every
-        // organic form into an ellipse. Inset by the room a speaking halo
-        // needs — see `groveBox`.
-        const { box, offsetX, offsetY } = groveBox(stage.width, stage.height);
         // Three, the smallest group, stand together rather than burying one
-        // another in the packing (T4, see `trioShapes`).
-        const arrange = seats.length === 3 ? trioShapes : packShapes;
-        return arrange(
+        // another in the packing (T4, see `trioShapes`), in the centred
+        // square the handoff draws.
+        if (seats.length === 3) {
+          const { box, offsetX, offsetY } = groveBox(stage.width, stage.height);
+          return trioShapes(
+            seats.map((s) => s.seed),
+            box,
+            seats.map(weightOf),
+          ).map((spot, i) => ({
+            id: seats[i].model.id,
+            mediaId: seats[i].mediaId,
+            model: seats[i].model,
+            x: spot.x + offsetX,
+            y: spot.y + offsetY + stage.offsetY,
+            width: spot.size,
+            height: spot.size,
+            shape: { radius: spot.blob, tilt: Number(spot.tilt) },
+            speaking: seats[i].floor || seats[i].pinned,
+          }));
+        }
+        /*
+         * Everybody else on the whole stage (Frank, 9 Dec 2026): packed into
+         * a centred square, the grove sat in the middle third of a laptop
+         * "wie so ein Magnet". The forms stay round; the arrangement takes
+         * the stage's shape (`packGrove`). Inset by the room a speaking
+         * halo needs, as the fields are.
+         */
+        const room = Math.round(haloRoomFor(stage.width, stage.height));
+        return packGrove(
           seats.map((s) => s.seed),
-          box,
+          {
+            width: Math.max(1, stage.width - 2 * room),
+            height: Math.max(1, stage.height - 2 * room),
+          },
           seats.map(weightOf),
         ).map((spot, i) => ({
           id: seats[i].model.id,
           mediaId: seats[i].mediaId,
           model: seats[i].model,
-          x: spot.x + offsetX,
-          y: spot.y + offsetY + stage.offsetY,
+          x: spot.x + room,
+          y: spot.y + room + stage.offsetY,
           width: spot.size,
           height: spot.size,
           shape: { radius: spot.blob, tilt: Number(spot.tilt) },
@@ -722,8 +747,11 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
         }));
         const names = placed.map((p) => nameOf(p.mediaId));
         const status = placed.map((p) => statusOf(p.mediaId));
+        // In rows the names stand on the forms' lower edge, as in the Hain:
+        // beside a form there is the next row.
+        const inRows = view === "kreis" && (kreis?.rows ?? 1) > 1;
         const labels =
-          view === "kreis"
+          view === "kreis" && !inRows
             ? kreisLabels(
                 forms,
                 names,
@@ -751,6 +779,7 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       }
       return map;
     }, [
+      kreis,
       sharing,
       scrolls,
       sheet,

@@ -28,6 +28,8 @@ Please see LICENSE in the repository root for full details.
 import {
   CAPSULE_GAP,
   CAPSULE_HEIGHT,
+  CAPSULE_PAD,
+  CHAR_PX,
   type NameFit,
   type NameTier,
   capsuleWidth,
@@ -62,11 +64,24 @@ export interface NameLabel extends NameFit {
   place: NamePlace;
   anchor?: NameAnchor;
   /**
+   * The most px the name itself may take, where a short name is held
+   * narrower than its text (`groveLabels` in rows): the stylesheet cuts its
+   * middle and keeps the number ("Eich…46"). Absent: the whole text.
+   */
+  max?: number;
+  /**
    * A number so crowded that even it meets its neighbour: the muted
    * microphone and the raised hand's time are kept for screen readers only
    * (the stylesheet hides them visually); the hand itself stays in sight.
    */
   compact?: boolean;
+  /**
+   * The view's names show only on demand — while the person speaks, on
+   * hover and on focus (Frank, 10 Dec 2026): standing all the time, one of
+   * them would cover a face. Set for every name of a view or for none. The
+   * name stays in the page for screen readers.
+   */
+  onDemand?: boolean;
 }
 
 export interface LabelForm {
@@ -103,6 +118,18 @@ export function labelStatusWidth(
   status: LabelStatus | undefined,
 ): number {
   return label.compact ? compactWidth(status) : statusWidth(status);
+}
+
+/** How wide a label's capsule is drawn, a cut short name included. */
+export function labelWidth(
+  label: Pick<NameLabel, "text" | "max" | "compact">,
+  scale: number,
+  status: LabelStatus | undefined,
+): number {
+  const full = capsuleWidth(label.text, scale, labelStatusWidth(label, status));
+  if (label.max === undefined) return full;
+  const text = capsuleWidth(label.text, scale) - CAPSULE_PAD * scale;
+  return full - Math.max(0, text - label.max);
 }
 
 /** A compact capsule's status: the hand without its time, no microphone. */
@@ -281,7 +308,7 @@ function oneStep(
     boxes.every(
       (b, i) =>
         fits(i, b) &&
-        forms.every((g, j) => j === i || !meet(b, g, gap)) &&
+        forms.every((g, j) => j === i || !meetsForm(b, g, gap)) &&
         boxes.every((c, j) => j <= i || !meet(b, c, gap)),
     );
   for (const tier of TIERS) {
@@ -350,12 +377,42 @@ function roomUnder(
   const cx = f.x + f.width / 2;
   let half = Infinity;
   for (const g of forms) {
-    if (g === f || g.y >= band.y + band.height || g.y + g.height <= band.y)
-      continue;
-    const d = g.x + g.width / 2 > cx ? g.x - cx : cx - (g.x + g.width);
-    if (d > 0) half = Math.min(half, d - gap / 2);
+    if (g === f) continue;
+    // The neighbour as the round form it is: how close its outline comes
+    // to the name line, and so how far the name may reach towards it.
+    const gx = g.x + g.width / 2;
+    const gy = g.y + g.height / 2;
+    // The same clearance `meetsForm` asks for, or the step it allows here
+    // fails there.
+    const r = ROUND * Math.min(g.width, g.height) + gap;
+    const dy = Math.max(band.y - gy, 0, gy - (band.y + band.height));
+    if (dy >= r) continue;
+    // Half a pixel short of touching: exactly touching reads as meeting.
+    const reach = Math.abs(gx - cx) - Math.sqrt(r * r - dy * dy) - 0.5;
+    if (gx !== cx) half = Math.min(half, reach);
   }
   return Math.max(0, Math.min(2 * half, stageWidth));
+}
+
+/**
+ * How round a form is taken to be: a circle of this share of its side as
+ * radius. The forms are blobs close to circles; a little under a half keeps
+ * a name clear of a blob's fuller sides.
+ */
+const ROUND = 0.48;
+
+/**
+ * Whether a capsule comes within `gap` of a form, taken as the round shape
+ * it is rather than its square box: on a crowded stage a name may pass a
+ * neighbour's empty corner.
+ */
+function meetsForm(box: LabelForm, form: LabelForm, gap: number): boolean {
+  const gx = form.x + form.width / 2;
+  const gy = form.y + form.height / 2;
+  const r = ROUND * Math.min(form.width, form.height) + gap;
+  const nx = Math.max(box.x, Math.min(gx, box.x + box.width));
+  const ny = Math.max(box.y, Math.min(gy, box.y + box.height));
+  return Math.hypot(gx - nx, gy - ny) < r;
 }
 
 /**
@@ -391,9 +448,57 @@ export function kreisLabels(
    */
   const rank = (labels: readonly NameLabel[]): number =>
     Math.max(0, ...labels.map((l) => TIERS.indexOf(l.tier)));
-  if (rank(ring) === 0) return ring;
+  if (rank(ring) === 0) return onDemandWhere(forms, ring, scale, status);
   const bottom = groveLabels(forms, names, scale, status, stageWidth);
-  return rank(bottom) < rank(ring) ? bottom : ring;
+  return rank(bottom) < rank(ring)
+    ? bottom
+    : onDemandWhere(forms, ring, scale, status);
+}
+
+/**
+ * Whether a capsule reaches into a face: its own form's (the middle of its
+ * upper part, where the picture's face is) or any other person's picture.
+ */
+function coversAFace(
+  forms: readonly LabelForm[],
+  labels: readonly NameLabel[],
+  scale: number,
+  status: readonly (LabelStatus | undefined)[],
+): boolean {
+  return labels.some((label, i) => {
+    const box = labelBox(
+      forms[i],
+      label,
+      labelWidth(label, scale, status[i]),
+      scale,
+    );
+    return forms.some((g, j) =>
+      j === i
+        ? box.x < g.x + g.width * 0.8 &&
+          g.x + g.width * 0.2 < box.x + box.width &&
+          box.y < g.y + g.height * 0.6 &&
+          g.y + g.height * 0.1 < box.y + box.height
+        : meetsPicture(box, g),
+    );
+  });
+}
+
+/**
+ * The view's names on demand where, standing all the time, one would cover
+ * a face (Frank, 10 Dec 2026, "Name nur auf Nachfrage"): on a phone's small
+ * forms a readable name on the lower edge reaches the mouth, and in a
+ * crowded room a number reaches a neighbour's picture. All of them or none,
+ * so the view stays one picture.
+ */
+function onDemandWhere(
+  forms: readonly LabelForm[],
+  labels: NameLabel[],
+  scale: number,
+  status: readonly (LabelStatus | undefined)[],
+): NameLabel[] {
+  return coversAFace(forms, labels, scale, status)
+    ? labels.map((l) => ({ ...l, onDemand: true }))
+    : labels;
 }
 
 function ringLabels(
@@ -476,14 +581,52 @@ export function groveLabels(
     bottom: Infinity,
   };
   const room = forms.map((_, i) => roomUnder(forms, i, scale, stageWidth));
+  /*
+   * How wide a capsule may be beside the others on its line: the distance
+   * to the nearest neighbour whose name stands at the same height. Rows of
+   * equal forms set their names at equal distances, and a short name a few
+   * pixels too long would otherwise drop every name in the room to its
+   * number; it is cut in the middle instead ("Eich…46"), keeping the number.
+   */
+  const height = CAPSULE_HEIGHT * scale;
+  const gap = CAPSULE_GAP * scale;
+  const cap = forms.map((f, i) => {
+    const y = f.y + f.height;
+    const cx = f.x + f.width / 2;
+    let c = room[i];
+    forms.forEach((g, j) => {
+      if (j === i || Math.abs(g.y + g.height - y) >= height) return;
+      c = Math.min(c, Math.abs(g.x + g.width / 2 - cx) - gap);
+    });
+    return c;
+  });
+  // The narrowest a cut short name may get: two letters, "…" and the number.
+  const shortest = (text: string): number =>
+    (Math.min([...text].length, 2 + 1 + 4) * CHAR_PX + CAPSULE_PAD) * scale;
   const shift = forms.map(() => 0);
-  const boxAt = (i: number, fit: NameFit, extra: number): LabelForm => {
-    const box = labelBox(
-      forms[i],
-      { place: "bottom" },
-      capsuleWidth(fit.text, scale, extra),
-      scale,
-    );
+  const maxText: (number | undefined)[] = forms.map(() => undefined);
+  // A short name that does not fit with its status beside it goes compact
+  // first: one raised hand should not drop the whole room to numbers.
+  const squeezed = forms.map(() => false);
+  const boxAt = (i: number, fit: NameFit, given: number): LabelForm => {
+    let extra = given;
+    squeezed[i] = false;
+    if (
+      fit.tier === "short" &&
+      capsuleWidth(fit.text, scale, extra) > cap[i] &&
+      (status[i]?.hand || status[i]?.muted)
+    ) {
+      extra = compactWidth(status[i]);
+      squeezed[i] = true;
+    }
+    let width = capsuleWidth(fit.text, scale, extra);
+    maxText[i] = undefined;
+    if (fit.tier === "short" && width > cap[i]) {
+      const cut = Math.max(cap[i], shortest(fit.text) + extra * scale);
+      maxText[i] = Math.max(0, cut - (CAPSULE_PAD + extra) * scale);
+      width = cut;
+    }
+    const box = labelBox(forms[i], { place: "bottom" }, width, scale);
     shift[i] = shiftInto(box, bounds).sx;
     return { ...box, x: box.x + shift[i] };
   };
@@ -495,14 +638,41 @@ export function groveLabels(
     boxAt,
     (i, box) => box.width <= room[i],
   );
-  return result.fits.map((fit, i) => ({
+  /*
+   * `cap` is cautious: it keeps a name from its neighbour's middle, not
+   * from its neighbour's capsule. A squeezed capsule that at full width,
+   * with its microphone and hand's time, meets no other capsule and no
+   * other picture shows them after all (#248 verification).
+   */
+  result.fits.forEach((fit, i) => {
+    if (fit.tier !== "short" || !squeezed[i]) return;
+    const width = capsuleWidth(fit.text, scale, statusWidth(status[i]));
+    const placed = labelBox(forms[i], { place: "bottom" }, width, scale);
+    const sx = shiftInto(placed, bounds).sx;
+    const full = { ...placed, x: placed.x + sx };
+    if (
+      width <= stageWidth &&
+      result.boxes.every((c, j) => j === i || !meet(full, c, gap)) &&
+      forms.every((g, j) => j === i || !meetsPicture(full, g))
+    ) {
+      squeezed[i] = false;
+      maxText[i] = undefined;
+      shift[i] = sx;
+      result.boxes[i] = full;
+    }
+  });
+  const labels = result.fits.map((fit, i) => ({
     ...fit,
     place: "bottom" as const,
     ...(shift[i] === 0
       ? {}
       : { anchor: { dx: shift[i], dy: 0, bx: 0.5, by: 1 } }),
-    ...(result.compact[i] ? { compact: true } : {}),
+    ...(maxText[i] === undefined ? {} : { max: maxText[i] }),
+    ...(result.compact[i] || (fit.tier === "short" && squeezed[i])
+      ? { compact: true }
+      : {}),
   }));
+  return onDemandWhere(forms, labels, scale, status);
 }
 
 /** A field's or a Kachel's name: inside, at the lower left. */

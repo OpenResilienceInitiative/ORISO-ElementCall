@@ -863,6 +863,8 @@ unconditionally select the container so we can use cqmin units */
 }
 
 .media.oriso[data-oriso-name-place] .nameTag > .name {
+  /* A short name the layout held narrower (`nameLabel.max`). */
+  max-inline-size: var(--oriso-name-max, none);
   display: inline-flex;
   overflow-wrap: normal;
   hyphens: manual;
@@ -986,8 +988,49 @@ unconditionally select the container so we can use cqmin units */
   gap: 0;
 }
 
+/* The shown short name cuts like the full one: the head gives way. */
+.media.oriso .nameShown {
+  display: inline-flex;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 /* Its time back on hover or focus, its gap back with it. */
 .media.oriso[data-oriso-name-compact="true"]:is(:hover, :focus-within)
   .orisoHand {
   gap: var(--oriso-hand-gap);
+}
+
+/*
+ * Names on demand (Frank, 10 Dec 2026, #245): where a name standing all the
+ * time would cover a face — on a phone's small forms, or a crowd's numbers
+ * reaching a neighbour's picture — `nameLabels` marks the whole view. The
+ * capsule then shows while the person speaks, on hover and on keyboard
+ * focus; it stays in the page for screen readers (visually hidden, not
+ * `display: none`). A raised hand stays in sight on its own.
+ */
+.media.oriso[data-oriso-name-on-demand="true"]:not(
+    :hover,
+    :focus-within,
+    [data-oriso-speaking="true"]
+  )
+  .nameTag:not(:has(.orisoHand)),
+.media.oriso[data-oriso-name-on-demand="true"]:not(
+    :hover,
+    :focus-within,
+    [data-oriso-speaking="true"]
+  )
+  .nameTag:has(.orisoHand)
+  > :not(.orisoHand) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+  margin: -1px;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
