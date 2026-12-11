@@ -311,7 +311,15 @@ unconditionally select the container so we can use cqmin units */
   position: relative;
 }
 
-.media.oriso[data-oriso-own-circle="true"] .nameTag > .name {
+.media.oriso[data-oriso-own-circle="true"] .nameTag > .name,
+.media.oriso .nameFull,
+.media.oriso[data-oriso-name-place="beside"][data-oriso-speaking="true"]:not(
+    :hover,
+    :focus-within
+  )
+  .nameFull,
+.media.oriso[data-oriso-name-compact="true"] .nameTag > svg[data-muted="true"],
+.media.oriso[data-oriso-name-compact="true"] .orisoHand > span {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -422,7 +430,7 @@ unconditionally select the container so we can use cqmin units */
  * How big the names are, as the person chose it (#245, Frank 8 Dec 2026:
  * "teilweise auch sehr klein"). One factor on the type and on the capsule
  * around it, so the capsule keeps its proportions; the name layouts
- * (`kreisNames`, `nameSideFor`) measure with the same factor.
+ * (`nameLabels`) measure with the same factor.
  */
 [data-oriso-name-size="gross"] .media.oriso {
   --oriso-name-scale: 1.25;
@@ -460,17 +468,10 @@ unconditionally select the container so we can use cqmin units */
  * stand in the rule above, it cut "Susanne P. ·…erin" in a 222px Kachel
  * that had room for it. The `⋮` sits in the row below, so nothing is lost.
  *
- * On a grove's or a circle's form it may be wider than the form
- * (`nameSide` is only set there, see below).
- *
- * A listener's blob is about 100px across and "Susanne P. · Beraterin" is
- * not; held to the form, the capsule cut the middle out of names that had
- * room on the stage ("Susanne P. ·…erin"), and a raised hand squeezed the
- * name down to "sti… 907". Taken out of the grid, the capsule takes its own
- * width and is centred on the form, or hung from its start or end edge
- * near the stage's edge so it grows inward rather than off it (`nameSide`).
- * The NAME is capped, never the hand beside it: about 24 characters show in
- * full, a longer one loses its middle as before.
+ * On a grove's or a circle's form it may be wider than the form: a
+ * listener's blob is about 100px across and "Susanne P. · Beraterin" is
+ * not. Where it goes and how much of the name shows is the layout's
+ * (`nameLabel`, #245; see the end of this file).
  */
 .media.oriso:not([data-oriso-rectangular="true"], [data-oriso-half="true"])
   .nameTag {
@@ -481,10 +482,6 @@ unconditionally select the container so we can use cqmin units */
   inline-size: max-content;
 }
 
-.media.oriso[data-oriso-name-side] .nameTag {
-  max-inline-size: none;
-}
-
 /* The capsule's row keeps its height without it, or the `⋮` in the row
    below moved up under the capsule. */
 .media.oriso:not([data-oriso-rectangular="true"], [data-oriso-half="true"])
@@ -492,29 +489,21 @@ unconditionally select the container so we can use cqmin units */
   grid-template-rows: calc(26px * var(--oriso-name-scale, 1)) 1fr;
 }
 
-.media.oriso[data-oriso-name-side="centre"] .nameTag {
-  inset-inline-start: 50%;
-  transform: translateX(-50%);
+/* A form grown by the conversation (B15) reaches further out; its name
+   moves out with it, at the form's own pace (`emphasisNameShift`). A
+   `translate`, so it composes with the placing `transform`s and stays on
+   the compositor. */
+.media.oriso .nameTag {
+  translate: var(--oriso-emphasis-shift-x, 0px)
+    var(--oriso-emphasis-shift-y, 0px);
+  transition: translate var(--oriso-emphasis-ms, 0ms)
+    var(--oriso-emphasis-ease, ease);
 }
 
-.media.oriso[data-oriso-name-side="end"] .nameTag {
-  inset-inline: auto 0;
-}
-
-/* A phone's forms are a third of the size; its names are cut sooner. */
-@media (max-width: 550px) {
-  .media.oriso {
-    --oriso-name-cap: 112px;
+@media (prefers-reduced-motion: reduce) {
+  .media.oriso .nameTag {
+    transition: none;
   }
-}
-
-/* The layout's cap is already at the chosen size; the stylesheet's own is
-   scaled here. */
-.media.oriso[data-oriso-name-side] .nameTag > .name {
-  max-inline-size: var(
-    --oriso-name-max,
-    calc(var(--oriso-name-cap, 184px) * var(--oriso-name-scale, 1))
-  );
 }
 
 /* Speaking loses the transparency. That is the only difference, so the
@@ -574,10 +563,12 @@ unconditionally select the container so we can use cqmin units */
 }
 
 .media.oriso .orisoHand {
+  /* One value for the gap, so a compact capsule's hover can give it back. */
+  --oriso-hand-gap: 3px;
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 3px;
+  gap: var(--oriso-hand-gap);
   padding-inline-end: 6px;
   border-inline-end: 1px solid rgb(255 255 255 / 30%);
   color: #ffd27a;
@@ -598,7 +589,7 @@ unconditionally select the container so we can use cqmin units */
   block-size: calc(15px * var(--oriso-name-scale, 1));
 }
 
-/* The raised hand's own 14px (the width `kreisNames` plans for it). */
+/* The raised hand's own 14px (the width `nameLabels` plans for it). */
 .media.oriso .orisoHand > svg {
   inline-size: calc(14px * var(--oriso-name-scale, 1));
   block-size: calc(14px * var(--oriso-name-scale, 1));
@@ -850,4 +841,153 @@ unconditionally select the container so we can use cqmin units */
 
 .media.oriso[data-oriso-half="true"] .orisoLabel {
   overflow: visible;
+}
+
+/*
+ * Variant B (#245, Frank 8 Dec 2026) replaces "Names are read, not cut"
+ * above wherever a layout placed the name (`data-oriso-name-place`: the
+ * Kreis, the Hain, Felder and Kacheln). The wrap broke names into syllables
+ * ("Bera-tung", "ruhi-ger") and stacked capsules over faces and over each
+ * other. A name there is one line, and the layout has already chosen how
+ * much of it fits — full, short ("Fuchs 432") or the number ("432") — so
+ * the number that tells two people apart, FE#2618's reason, stays in every
+ * step. Without a place (the spotlight, the video stage, the 1:1's names
+ * under the circle) the wrap above still holds.
+ */
+.media.oriso[data-oriso-name-place] .nameTag {
+  block-size: calc(26px * var(--oriso-name-scale, 1));
+  min-block-size: 0;
+  padding-block: 0;
+  line-height: calc(26px * var(--oriso-name-scale, 1));
+  white-space: nowrap;
+}
+
+.media.oriso[data-oriso-name-place] .nameTag > .name {
+  display: inline-flex;
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+
+/* `pre`, not `nowrap`: the space between head and tail ("Hase 9621" is
+   cut as "warmer Hase " and "9621") belongs to one of them and is kept. */
+.media.oriso[data-oriso-name-place] .nameHead {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.media.oriso[data-oriso-name-place] .nameTail {
+  white-space: pre;
+}
+
+/*
+ * Outside the Kreis, on the line from the ring's centre through the form.
+ * The layout gives the point (`--oriso-name-dx`, `-dy`, from the form's
+ * centre, which is `.fg`'s centre too) and which point of the capsule sits
+ * on it (`-bx`, `-by`), so the capsule grows away from the form however
+ * long its text gets. Physical `left`/`top`: the ring is drawn on the
+ * stage, not in the reading direction.
+ */
+.media.oriso[data-oriso-name-place="ring"] .nameTag {
+  inset: auto;
+  max-inline-size: none;
+  left: calc(50% + var(--oriso-name-dx, 0px));
+  top: calc(50% + var(--oriso-name-dy, 0px));
+  transform: translate(
+    calc(var(--oriso-name-bx, 0.5) * -100%),
+    calc(var(--oriso-name-by, 0.5) * -100%)
+  );
+}
+
+/* On the Hain's forms, which abut: the lower edge, centred, under the face. */
+.media.oriso[data-oriso-name-place="bottom"] .nameTag {
+  inset: auto;
+  max-inline-size: none;
+  /* Moved in from the stage's side where the layout had to. */
+  left: calc(50% + var(--oriso-name-dx, 0px));
+  bottom: 0;
+  transform: translateX(-50%);
+}
+
+/*
+ * Beside the form, in the shared screen's band (B11): to its right,
+ * centred on it. `.fg` is inset by 8% of the tile on each side, so the
+ * form's right edge is 8/84 of `.fg`'s width past `.fg`'s own.
+ */
+.media.oriso[data-oriso-name-place="beside"] .nameTag {
+  inset: auto;
+  max-inline-size: none;
+  left: calc(100% + 100% * 8 / 84 + 4px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* In a field or a Kachel: its lower left. */
+.media.oriso[data-oriso-name-place="inside"] .nameTag {
+  inset: auto;
+  inset-inline-start: 0;
+  inset-block-end: 0;
+  max-inline-size: 100%;
+}
+
+/*
+ * Less than the whole name: the short form shows, the full name is kept
+ * for screen readers (visually hidden by the rule for my own circle's name,
+ * not `display: none`) and comes back on hover, on keyboard focus (the
+ * tile's `⋮`) and while the person speaks. A compact capsule (#245: two
+ * numbers that would still meet) hides its muted microphone and its raised
+ * hand's time the same way; the hand's symbol and its label stay.
+ */
+.media.oriso:is(:hover, :focus-within, [data-oriso-speaking="true"])
+  .nameShown {
+  display: none;
+}
+
+.media.oriso:is(:hover, :focus-within, [data-oriso-speaking="true"]) .nameFull,
+.media.oriso[data-oriso-name-compact="true"]:is(:hover, :focus-within)
+  .nameTag
+  > svg[data-muted="true"],
+.media.oriso[data-oriso-name-compact="true"]:is(:hover, :focus-within)
+  .orisoHand
+  > span {
+  position: static;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  overflow: visible;
+  clip-path: none;
+}
+
+/*
+ * Beside a shared screen (B11) every name has its own place up to the next
+ * person, and a speaker's full name would reach into the neighbour's: there
+ * the speaker keeps the name that fits (the ring shows who speaks); its
+ * full name stays hidden with the other visually-hidden text above. Hover
+ * and focus still show it in full, on request.
+ */
+.media.oriso[data-oriso-name-place="beside"][data-oriso-speaking="true"]:not(
+    :hover,
+    :focus-within
+  )
+  .nameShown {
+  display: inline;
+}
+
+/*
+ * A full name on hover or focus reaches over the neighbours, so its tile
+ * comes to the front. `!important` because the grid springs each tile's
+ * `z-index` in as an inline style; the speaker already has its own layer.
+ */
+.media.oriso[data-oriso-name-tier]:is(:hover, :focus-within) {
+  z-index: 9 !important;
+}
+
+.media.oriso[data-oriso-name-compact="true"] .orisoHand {
+  gap: 0;
+}
+
+/* Its time back on hover or focus, its gap back with it. */
+.media.oriso[data-oriso-name-compact="true"]:is(:hover, :focus-within)
+  .orisoHand {
+  gap: var(--oriso-hand-gap);
 }

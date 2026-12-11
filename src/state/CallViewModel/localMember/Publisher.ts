@@ -12,6 +12,7 @@ import {
   type LocalTrack,
   type LocalTrackPublication,
   ConnectionState as LivekitConnectionState,
+  ParticipantEvent,
 } from "livekit-client";
 import {
   BehaviorSubject,
@@ -40,6 +41,7 @@ import {
   type LocalMediaKey,
 } from "../../../e2ee/matrixKeyProvider.ts";
 import { LocalMediaEncryptionError } from "../../../utils/errors.ts";
+import { clearCpuConstrained, markCpuConstrained } from "../../cpuPressure";
 
 /**
  * A wrapper for a Connection object.
@@ -97,6 +99,18 @@ export class Publisher {
 
     // Setup track processor syncing (blur)
     this.observeTrackProcessors(scope, room, trackerProcessorState$);
+    // An encoder starved of CPU stills the call's backdrop.
+    room.localParticipant.on(
+      ParticipantEvent.LocalTrackCpuConstrained,
+      markCpuConstrained,
+    );
+    scope.onEnd(() => {
+      room.localParticipant.off(
+        ParticipantEvent.LocalTrackCpuConstrained,
+        markCpuConstrained,
+      );
+      clearCpuConstrained();
+    });
     // Observe media device changes and update LiveKit active devices accordingly
     this.observeMediaDevices(scope, devices, controlledAudioDevices);
 

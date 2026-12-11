@@ -37,8 +37,12 @@ Please see LICENSE in the repository root for full details.
   justify-content: center;
   gap: var(--cpd-space-4x);
   padding: var(--cpd-space-3x) var(--cpd-space-4x);
-  color: var(--cpd-color-text-critical-primary);
-  background: var(--cpd-color-bg-critical-subtle);
+  /* The error colour with its own text colour. The critical text on the
+     "subtle" critical background was magenta on magenta in the ORISO theme
+     (#b1005e on #de0077, contrast 1.4): nobody could read why the camera
+     was blocked (Frank, 4 Dec, on an iPhone). */
+  color: var(--cpd-color-text-on-solid-primary);
+  background: var(--cpd-color-bg-critical-primary);
   text-align: start;
 }
 
@@ -441,4 +445,31 @@ Please see LICENSE in the repository root for full details.
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* The group call grows in from the top left, where the button that opened it
+   sits on a desktop, with a small scale and a fade. It holds nothing once
+   done ("backwards", not "both"): an animation that keeps its end state keeps
+   the whole call on a layer of its own, and without a GPU that layer is
+   composed again on every video frame for as long as the call runs. */
+.inRoom[data-oriso-intro] {
+  transform-origin: 0 0;
+  animation: oriso-call-grow 0.42s cubic-bezier(0.2, 0, 0, 1) backwards;
+}
+
+@keyframes oriso-call-grow {
+  from {
+    opacity: 0;
+    transform: scale(0.965);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inRoom[data-oriso-intro] {
+    animation: none;
+  }
 }

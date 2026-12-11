@@ -6,11 +6,12 @@ Please see LICENSE in the repository root for full details.
 */
 
 import { type ComponentProps } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 
-import { OrisoMobileMenu, OrisoToolbar } from "./OrisoToolbar";
+import { LONG_PRESS_MS, OrisoMobileMenu, OrisoToolbar } from "./OrisoToolbar";
+import { ReactionSet, ReactionsRowSize } from "../reactions";
 
 const props = (
   overrides: Partial<ComponentProps<typeof OrisoToolbar>> = {},
@@ -348,45 +349,243 @@ describe("knocking in the call (#108)", () => {
   });
 });
 
-describe("the laser pointer switch (#2233)", () => {
-  it("is not there while nobody else shares a screen", () => {
-    render(<OrisoToolbar {...props()} />);
-    fireEvent.click(screen.getByTestId("incall_menu"));
-    expect(screen.queryByTestId("oriso-pointer-switch")).toBeNull();
+/** Opens "Interagieren im Call" the way a mouse does: a right click. */
+const openInteractions = (): HTMLElement => {
+  fireEvent.contextMenu(screen.getByTestId("incall_raise_hand"));
+  return screen.getByTestId("oriso-interactions");
+};
+
+/*
+ * #234 (Frank, 8 Dec 2026): the hand is "Interagieren im Call". A tap raises
+ * it as before; press and hold (or a right click) opens upstream's reactions
+ * and the laser pointer, which left the ⋮.
+ */
+describe("Interagieren im Call, behind the hand (#234)", () => {
+  const react = (): ReturnType<typeof vi.fn> =>
+    vi.fn(async () => Promise.resolve());
+
+  it("raises the hand on a tap, as before", () => {
+    const onToggleHand = vi.fn();
+    render(<OrisoToolbar {...props({ onToggleHand, onReact: react() })} />);
+    fireEvent.click(screen.getByTestId("incall_raise_hand"));
+    expect(onToggleHand).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("oriso-interactions")).toBeNull();
   });
 
-  it("turns pointing on, says what it does, and closes the menu", () => {
+  it("opens on press and hold, and the press does not also raise the hand", () => {
+    vi.useFakeTimers();
+    try {
+      const onToggleHand = vi.fn();
+      render(<OrisoToolbar {...props({ onToggleHand, onReact: react() })} />);
+      const hand = screen.getByTestId("incall_raise_hand");
+      // jsdom has no PointerEvent; a MouseEvent of that type carries the button.
+      fireEvent(
+        hand,
+        new MouseEvent("pointerdown", { bubbles: true, button: 0 }),
+      );
+      act(() => {
+        vi.advanceTimersByTime(LONG_PRESS_MS);
+      });
+      fireEvent.pointerUp(hand);
+      fireEvent.click(hand, { detail: 1 });
+      expect(screen.getByTestId("oriso-interactions")).toBeTruthy();
+      expect(onToggleHand).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens from the keyboard with ↑, a dialog as the hand announces", () => {
+    render(<OrisoToolbar {...props({ onReact: react() })} />);
+    const hand = screen.getByTestId("incall_raise_hand");
+    expect(hand.getAttribute("aria-haspopup")).toBe("dialog");
+    // The hand's state is "pressed" (raised); it carries no second state.
+    expect(hand.hasAttribute("aria-expanded")).toBe(false);
+    fireEvent.keyDown(hand, { key: "ArrowUp" });
+    const panel = screen.getByRole("dialog", { name: "Interact in the call" });
+    expect(hand.getAttribute("aria-controls")).toBe(panel.id);
+  });
+
+  it("holds upstream's reactions: a row with shortcuts, the rest behind more", () => {
+    render(<OrisoToolbar {...props({ onReact: react() })} />);
+    const panel = openInteractions();
+    const row = within(panel).getAllByRole("button", {
+      name: (n) => ReactionSet.some((r) => r.name === n),
+    });
+    expect(row).toHaveLength(ReactionsRowSize);
+    expect(row[0].getAttribute("aria-keyshortcuts")).toBe("1");
+    fireEvent.click(within(panel).getByTestId("oriso-reactions-more"));
+    // Upstream's bell (element-hq/element-call#4274) is among them.
+    expect(within(panel).getByTestId("oriso-reaction-bell").textContent).toBe(
+      "🛎️",
+    );
+  });
+
+  it("sends a reaction and closes; keeps an error in view", async () => {
+    const onReact = react();
+    render(<OrisoToolbar {...props({ onReact })} />);
+    fireEvent.click(
+      within(openInteractions()).getByTestId(
+        `oriso-reaction-${ReactionSet[0].name}`,
+      ),
+    );
+    expect(onReact).toHaveBeenCalledWith(ReactionSet[0]);
+    await act(async () => Promise.resolve());
+    expect(screen.queryByTestId("oriso-interactions")).toBeNull();
+
+    onReact.mockRejectedValueOnce(new Error("Not sent"));
+    fireEvent.click(
+      within(openInteractions()).getByTestId(
+        `oriso-reaction-${ReactionSet[1].name}`,
+      ),
+    );
+    await act(async () => Promise.resolve());
+    // Our words, not the error's (#240 review).
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The reaction could not be sent. Please try again.",
+    );
+  });
+
+  it("gives focus back to the hand however it closes (#240 review)", async () => {
+    const onReact = react();
+    render(
+      <OrisoToolbar
+        {...props({ onReact, pointing: false, onPointingChange: vi.fn() })}
+      />,
+    );
+    const hand = screen.getByTestId("incall_raise_hand");
+    // A reaction sent.
+    fireEvent.click(
+      within(openInteractions()).getByTestId(
+        `oriso-reaction-${ReactionSet[0].name}`,
+      ),
+    );
+    await act(async () => Promise.resolve());
+    expect(document.activeElement).toBe(hand);
+    // The hand raised from the strip.
+    fireEvent.click(
+      within(openInteractions()).getByTestId("oriso-interactions-hand"),
+    );
+    expect(document.activeElement).toBe(hand);
+    // The pointer switched on.
+    fireEvent.click(
+      within(openInteractions()).getByTestId("oriso-pointer-toggle"),
+    );
+    expect(document.activeElement).toBe(hand);
+  });
+
+  it("allows one reaction at a time", () => {
+    render(<OrisoToolbar {...props({ onReact: react(), canReact: false })} />);
+    const first = within(openInteractions()).getByTestId(
+      `oriso-reaction-${ReactionSet[0].name}`,
+    );
+    expect((first as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("has no laser pointer while nobody else shares a screen", () => {
+    render(<OrisoToolbar {...props({ onReact: react() })} />);
+    expect(
+      within(openInteractions()).queryByTestId("oriso-pointer-toggle"),
+    ).toBeNull();
+  });
+
+  it("turns pointing on, says what it does, and closes", () => {
     const onPointingChange = vi.fn();
     render(<OrisoToolbar {...props({ pointing: false, onPointingChange })} />);
-    fireEvent.click(screen.getByTestId("incall_menu"));
-    const pointer = screen.getByRole("switch", { name: "Laser pointer" });
-    expect(pointer.getAttribute("aria-checked")).toBe("false");
-    expect(pointer.getAttribute("aria-describedby")).toBeTruthy();
+    // An icon toggle beside the hand, not a switch row (Frank, 9 Dec 2026).
+    const pointer = within(openInteractions()).getByRole("button", {
+      name: "Laser pointer",
+    });
+    expect(pointer.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(pointer);
     expect(onPointingChange).toHaveBeenCalledWith(true);
     // Closed: the next thing the person does is point at the screen.
-    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+    expect(screen.queryByTestId("oriso-interactions")).toBeNull();
   });
 
-  it("says that nothing can be clicked while it is on", () => {
+  it("says that nothing can be clicked, and marks the hand, while it is on", () => {
     render(
       <OrisoToolbar
         {...props({ pointing: true, onPointingChange: vi.fn() })}
       />,
     );
-    fireEvent.click(screen.getByTestId("incall_menu"));
-    expect(screen.getByTestId("oriso-call-menu").textContent).toContain(
-      "Nothing can be clicked.",
-    );
+    expect(screen.getByTestId("oriso-pointer-on")).toBeTruthy();
+    expect(openInteractions().textContent).toContain("Nothing can be clicked.");
   });
 
-  it("has no accessibility violations", async () => {
-    const { container } = render(
+  it("waits, greyed out, while three others point", () => {
+    render(
+      <OrisoToolbar
+        {...props({
+          pointing: false,
+          onPointingChange: vi.fn(),
+          pointerFull: true,
+        })}
+      />,
+    );
+    const panel = openInteractions();
+    const pointer = within(panel).getByRole("button", {
+      name: "Laser pointer",
+    }) as HTMLButtonElement;
+    expect(pointer.disabled).toBe(true);
+    expect(panel.textContent).toContain("3 people are pointing already.");
+  });
+
+  it("no longer puts the laser pointer in the ⋮", () => {
+    render(
       <OrisoToolbar
         {...props({ pointing: false, onPointingChange: vi.fn() })}
       />,
     );
     fireEvent.click(screen.getByTestId("incall_menu"));
+    expect(
+      within(screen.getByTestId("oriso-call-menu")).queryByTestId(
+        "oriso-pointer-toggle",
+      ),
+    ).toBeNull();
+  });
+
+  it("closes on Escape and gives focus back to the hand", () => {
+    render(<OrisoToolbar {...props({ onReact: react() })} />);
+    fireEvent.keyDown(openInteractions(), { key: "Escape" });
+    expect(screen.queryByTestId("oriso-interactions")).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByTestId("incall_raise_hand"),
+    );
+  });
+
+  it("is one strip: the hand and the pointer first, then the reactions", () => {
+    render(
+      <OrisoToolbar
+        {...props({
+          onReact: react(),
+          pointing: false,
+          onPointingChange: vi.fn(),
+        })}
+      />,
+    );
+    const ids = within(openInteractions())
+      .getAllByRole("button")
+      .map((b) => b.dataset.testid);
+    expect(ids.slice(0, 3)).toEqual([
+      "oriso-interactions-hand",
+      "oriso-pointer-toggle",
+      `oriso-reaction-${ReactionSet[0].name}`,
+    ]);
+    expect(ids.at(-1)).toBe("oriso-reactions-more");
+  });
+
+  it("has no accessibility violations, open", async () => {
+    const { container } = render(
+      <OrisoToolbar
+        {...props({
+          onReact: react(),
+          pointing: false,
+          onPointingChange: vi.fn(),
+        })}
+      />,
+    );
+    openInteractions();
     expect(await axe(container)).toHaveNoViolations();
   });
 });

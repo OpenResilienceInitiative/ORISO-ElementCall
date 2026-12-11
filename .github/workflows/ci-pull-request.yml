@@ -2,6 +2,8 @@ name: CI - Pull Request
 
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
 
 env:
   REGISTRY: ghcr.io
@@ -46,6 +48,9 @@ jobs:
 
       - name: Verify no deploy path bypasses the attested image
         run: node --test scripts/ci/deploy-provenance.test.cjs
+
+      - name: Verify the perf rig's /proc parsing and keep/discard verdict
+        run: yarn run test:perf-rig
 
       - name: Build and scan the standard Docker image
         uses: ./.github/actions/scanned-image
