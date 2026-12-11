@@ -42,7 +42,7 @@ import {
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import { focusOnOpen, trackInputModality } from "./inputModality";
-import { SheetGrip, SheetPortal, sheetStyles } from "./Sheet";
+import { isSheetScrim, SheetGrip, SheetPortal, sheetStyles } from "./Sheet";
 import styles from "./OrisoToolbar.module.css";
 import {
   type CallParticipant,
@@ -388,7 +388,9 @@ export function useMenuPopover(
       const target = e.target as Node;
       if (
         panelRef.current?.contains(target) ||
-        triggerRef.current?.contains(target)
+        triggerRef.current?.contains(target) ||
+        // A phone sheet's scrim closes on its own click (`SheetPortal`).
+        isSheetScrim(target)
       )
         return;
       setOpen(false);

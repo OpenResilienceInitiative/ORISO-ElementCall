@@ -84,3 +84,14 @@ describe("ORISO glass tokens (#250)", () => {
     expect(css).not.toContain("#eae7e8");
   });
 });
+
+describe("phone sheets (#250, #253 review)", () => {
+  it("turns the sheet's rise off for reduced motion with the sheet's own selector", () => {
+    // `.sheet { animation: none }` would lose to `.sheet[data-sheet="true"]`.
+    const css = read("Sheet.module.css");
+    const reduced = css.slice(css.indexOf("prefers-reduced-motion"));
+    expect(reduced).toMatch(
+      /\.sheet\[data-sheet="true"\][^{]*\{\s*animation: none/,
+    );
+  });
+});

@@ -58,11 +58,22 @@ were hard to hit.
    The host's glass mixes its canvas with 12% of its text colour: the
    dialog grey in light, a lifted grey in dark — never near white.
 
+   "No `backdrop-filter`" is tested with the unprefixed property
+   (`@supports not (backdrop-filter: blur(1px))`). Safari before 18 only
+   knows `-webkit-backdrop-filter`, so it gets the opaque surface, not the
+   glass. That is deliberate: one recipe, no prefixed copy to keep in step.
+
 4. **Phone: sheets from the bottom; desktop: popovers.** On a phone the ⋮
    menu, "Teilnehmende" and "Interagieren im Call" come up as glass sheets:
    16px from the sides, above the home indicator (`safe-area-inset-bottom`),
    a grip on top (pull it down to close), a light scrim behind (tap it to
    close), Escape closes and gives focus back to the trigger. Rows are 56px.
+   The scrim closes on `click`, not on `pointerdown`, so the tap ends on
+   the scrim and never reaches the call underneath. A sheet is **not
+   modal**, like the desktop popovers: no `aria-modal`, no focus trap, the
+   call keeps running behind it. Focus never stays behind the scrim
+   either: when it moves to anything outside the sheets and the trigger,
+   the sheet closes, as a tap outside does.
    Sheets mount at the call's root (`SheetPortal`), so no header or bar with
    a backdrop filter becomes their containing block. On a desktop the same
    panels stay popovers over the bar. "Hintergrund" has no phone entry today

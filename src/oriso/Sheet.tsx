@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -44,25 +45,73 @@ interface Props {
 }
 
 /**
+ * The element an event targets, if it is one. Duck-typed: an `instanceof`
+ * check fails across realms (an iframe's document, a test's DOM).
+ */
+function asElement(target: EventTarget | null): Element | null {
+  return typeof (target as Element | null)?.closest === "function"
+    ? (target as Element)
+    : null;
+}
+
+/** Whether an event targets a sheet's scrim (see `SheetPortal`). */
+export function isSheetScrim(target: EventTarget | null): boolean {
+  return asElement(target)?.closest("[data-oriso-sheet-scrim]") != null;
+}
+
+/**
  * A phone's call menus come up from the bottom as a glass sheet (Frank,
  * 9 Dec 2026, #250): the panel itself is the sheet (it carries
  * `data-sheet`), this adds the light scrim behind it and mounts both at the
- * call's root. Tapping the scrim is a tap outside, which `useMenuPopover`
- * already turns into closing; Escape stays the panel's.
+ * call's root. Escape stays the panel's.
+ *
+ * The scrim closes the sheet on `click`, not on `pointerdown`: removed on
+ * `pointerdown`, the tap's `click` would be hit-tested again and land on the
+ * call underneath (#253 review). `useMenuPopover` therefore ignores a
+ * pointer that goes down on the scrim.
+ *
+ * Not modal (decided in #253): like the desktop popovers it is a group of
+ * buttons that the call keeps running behind, so it has no `aria-modal` and
+ * no focus trap. Instead focus never sits behind the scrim while it shows:
+ * when focus moves anywhere outside the sheets and the trigger, the sheet
+ * closes, as a tap outside does.
  */
 export const SheetPortal: FC<Props> = ({ anchorRef, onClose, children }) => {
   // Resolved on the first render: the trigger is mounted by then (it was
   // just tapped), and the panel must exist in the same commit, so opening
   // can move focus into it as every call menu does.
   const [host] = useState(() => sheetHost(anchorRef.current));
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent): void => {
+      const target = asElement(e.target);
+      if (!target) return;
+      if (
+        target.closest('[data-sheet="true"]') ||
+        anchorRef.current?.contains(target)
+      )
+        return;
+      closeRef.current();
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return (): void => document.removeEventListener("focusin", onFocusIn);
+  }, [anchorRef]);
   return createPortal(
     <>
       <div
         className={styles.scrim}
         aria-hidden="true"
+        data-oriso-sheet-scrim=""
         data-testid="oriso-sheet-scrim"
-        // A tap on the scrim must not reach the call under it.
-        onClick={onClose}
+        // The tap ends here: it must not reach the call under the scrim.
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }}
       />
       {children}
     </>,

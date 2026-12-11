@@ -745,6 +745,56 @@ describe("the call menu in a phone's header (S9)", () => {
     expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
   });
 
+  /*
+   * #253 review: closed on `pointerdown`, the scrim was gone before the
+   * tap's `click`, which then landed on the call under it. The scrim now
+   * stays through `pointerdown` and takes the `click` itself.
+   */
+  it("keeps the scrim through pointerdown, and its click never reaches the call", () => {
+    const callClick = vi.fn();
+    render(
+      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+      <div data-oriso="true" onClick={callClick}>
+        <OrisoMobileMenu {...menuProps()} />
+      </div>,
+    );
+    fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
+    callClick.mockClear();
+    const scrim = screen.getByTestId("oriso-sheet-scrim");
+    fireEvent.pointerDown(scrim);
+    expect(screen.getByTestId("oriso-call-menu")).toBeInTheDocument();
+    expect(screen.getByTestId("oriso-sheet-scrim")).toBe(scrim);
+    fireEvent.pointerUp(scrim);
+    fireEvent.click(scrim);
+    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+    expect(screen.queryByTestId("oriso-sheet-scrim")).toBeNull();
+    expect(callClick).not.toHaveBeenCalled();
+  });
+
+  /*
+   * #253 review, decided: the sheet is not modal (no aria-modal, no focus
+   * trap), like the desktop popovers; focus never stays behind the scrim,
+   * because the sheet closes when focus leaves it for the call.
+   */
+  it("is not modal, and closes when focus leaves it for the call", () => {
+    render(
+      <div data-oriso="true">
+        <button type="button">behind</button>
+        <OrisoMobileMenu {...menuProps()} />
+      </div>,
+    );
+    const trigger = screen.getByTestId("oriso-mobile-menu");
+    fireEvent.click(trigger);
+    const menu = screen.getByTestId("oriso-call-menu");
+    expect(menu).not.toHaveAttribute("aria-modal");
+    // Focus on the trigger or inside the sheet keeps it open.
+    act(() => trigger.focus());
+    act(() => menu.querySelector<HTMLElement>("button")!.focus());
+    expect(screen.getByTestId("oriso-call-menu")).toBeInTheDocument();
+    act(() => screen.getByRole("button", { name: "behind" }).focus());
+    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+  });
+
   it("opens Teilnehmende as a sheet too", () => {
     render(
       <OrisoMobileMenu

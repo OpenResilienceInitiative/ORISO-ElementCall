@@ -69,9 +69,11 @@ Please see LICENSE in the repository root for full details.
   }
 }
 
+/* The same selector as the sheet's own rule, or that rule's animation
+   wins on specificity (#253 review). */
 @media (prefers-reduced-motion: reduce) {
   .scrim,
-  .sheet {
+  .sheet[data-sheet="true"] {
     animation: none;
   }
 }
