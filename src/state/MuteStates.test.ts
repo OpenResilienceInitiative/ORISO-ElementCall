@@ -161,6 +161,50 @@ describe("MuteState syncing", () => {
     expect(muteState.enabled$.value).toBe(true);
   });
 
+  test("a handler that fails leaves the button usable", async () => {
+    const deviceStub = {
+      available$: constant(
+        new Map<string, DeviceLabel>([
+          ["mic", { type: "name", name: "Microphone" }],
+        ]),
+      ),
+      selected$: constant({ id: "mic" }),
+      select(): void {},
+    } as unknown as MediaDevice<DeviceLabel, SelectedDevice>;
+    const muteState = new MuteState(
+      testScope,
+      deviceStub,
+      constant(true),
+      false,
+      constant(false),
+    );
+    // The first unmute fails (the microphone could not be opened), the next
+    // one works.
+    const handler = vi
+      .fn<(desired: boolean) => Promise<boolean>>()
+      .mockRejectedValueOnce(new Error("NotReadableError"))
+      .mockImplementation(async (desired) => Promise.resolve(desired));
+    muteState.setHandler(handler);
+    const error = vi.spyOn(logger, "error").mockImplementation(() => {});
+    let toggle: (() => void) | null = null;
+    muteState.toggle$.subscribe((toggleFn) => {
+      toggle = toggleFn;
+    });
+    await flushPromises();
+
+    toggle!();
+    await flushPromises();
+    expect(handler).toHaveBeenNthCalledWith(1, true);
+    expect(muteState.enabled$.value).toBe(false);
+    expect(muteState.syncing$.value).toBe(false);
+
+    toggle!();
+    await flushPromises();
+    expect(handler).toHaveBeenNthCalledWith(2, true);
+    expect(muteState.enabled$.value).toBe(true);
+    error.mockRestore();
+  });
+
   test("a second toggle while syncing undoes the first once the handler returns", async () => {
     const deviceStub = {
       available$: constant(

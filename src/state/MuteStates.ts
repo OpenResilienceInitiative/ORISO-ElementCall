@@ -145,11 +145,18 @@ export class MuteState<Label, Selected> {
               } else {
                 const previouslyEnabled = enabled;
                 syncing$.next(true);
-                enabled = await firstValueFrom(
-                  this.handler$.pipe(
-                    switchMap(async (handler) => handler(latestDesired)),
-                  ),
-                );
+                try {
+                  enabled = await firstValueFrom(
+                    this.handler$.pipe(
+                      switchMap(async (handler) => handler(latestDesired)),
+                    ),
+                  );
+                } catch (e) {
+                  // The device stays as it was. Without this the button would
+                  // read busy and ignore every later click for the whole call.
+                  syncing$.next(false);
+                  throw e;
+                }
                 if (enabled === previouslyEnabled) {
                   syncing$.next(false);
                 } else {
