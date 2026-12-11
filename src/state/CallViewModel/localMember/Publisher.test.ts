@@ -648,14 +648,21 @@ describe("Publisher device switch", () => {
     expect(switchActiveDevice).toHaveBeenCalledOnce();
   });
 
-  // ORISO: restarting a track resumes its upstream, which would bypass the
-  // fail-closed media gate in LocalMember
-  it("does not return a camera the media gate paused to its device", async () => {
-    const switchActiveDevice = vi.fn().mockRejectedValue(new Error("gone"));
+  // ORISO: the restart resumes the upstream, and the media gate in
+  // LocalMember pauses it again on UpstreamResumed (#244). Without the return
+  // the gate would later resume a stopped track.
+  it("returns a camera the media gate paused to its device", async () => {
+    const switchActiveDevice = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("gone"))
+      .mockResolvedValue(true);
 
     cameraOnCam1AskedForCam2(switchActiveDevice, { isUpstreamPaused: true });
     await flushPromises();
 
-    expect(switchActiveDevice).toHaveBeenCalledOnce();
+    expect(switchActiveDevice.mock.calls).toEqual([
+      ["videoinput", "cam-2"],
+      ["videoinput", "cam-1"],
+    ]);
   });
 });

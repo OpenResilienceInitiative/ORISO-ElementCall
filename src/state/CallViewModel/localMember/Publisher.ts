@@ -412,8 +412,11 @@ export class Publisher {
         // LiveKit stops a track before it opens the device asked for, so a
         // switch that fails leaves the microphone or camera stopped: return to
         // the device it had. Not for a muted track (stopped already; LiveKit
-        // reopens its device on unmute), and not for one whose upstream the
-        // media gate paused (a restart would resume it).
+        // reopens its device on unmute). A track whose upstream the media gate
+        // paused is returned too: the restart resumes its upstream, and the
+        // gate in LocalMember pauses it again on UpstreamResumed, as it does
+        // for every device switch. Otherwise the gate would later resume a
+        // stopped track.
         const source =
           kind === "audioinput"
             ? Track.Source.Microphone
@@ -422,12 +425,7 @@ export class Publisher {
               : undefined;
         const track =
           source && lkRoom.localParticipant.getTrackPublication(source)?.track;
-        if (
-          previous !== undefined &&
-          track &&
-          !track.isMuted &&
-          !track.isUpstreamPaused
-        )
+        if (previous !== undefined && track && !track.isMuted)
           // The failed switch is the error to report, not this one
           await lkRoom
             .switchActiveDevice(kind, previous)
