@@ -492,12 +492,6 @@ export const getUrlParams = (
   return params;
 };
 
-/**
- * Gets the app parameters for the current URL.
- * @param search The URL search string
- * @param hash The URL hash
- * @returns The app parameters encoded in the URL
- */
 /** The origin of a URL for logging, or a marker if it cannot be parsed. */
 function originOf(url: string | null): string | null {
   if (url === null) return null;
@@ -508,6 +502,12 @@ function originOf(url: string | null): string | null {
   }
 }
 
+/**
+ * Gets the app parameters for the current URL.
+ * @param search The URL search string
+ * @param hash The URL hash
+ * @returns The app parameters encoded in the URL
+ */
 export const computeUrlParams = (search = "", hash = ""): UrlParams => {
   const parser = new ParamParser(search, hash);
 
