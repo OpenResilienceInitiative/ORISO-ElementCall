@@ -41,5 +41,6 @@ for (const dockerfile of ["Dockerfile", "Dockerfile.prod"]) {
 }
 
 // The Kubernetes Deployment and Service live in ORISO-Helm
-// (templates/element-call/), whose render_element_call_port_test.py checks the
-// 8080 probes and the Service targetPort.
+// (templates/element-call/), whose render_element_call_port_test.py checks
+// containerPort 8080 and that the probes and the Service target the named
+// port "http".

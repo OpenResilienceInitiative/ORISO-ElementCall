@@ -24,8 +24,9 @@ const GUIDE =
   "Deploy Element Call through ORISO-Helm (runbooks/element-call-dev-provenance.md), not from this repository.";
 
 // Prose may name these commands to explain or forbid them. Vendored Yarn
-// patches carry minified third-party code. Neither is a deploy path.
-const SKIPPED = [/\.mdx?$/i, /^docs\//, /^\.yarn\//];
+// patches, plugins and releases carry minified third-party code. Neither is a
+// deploy path. Scripts and manifests under docs/ are still scanned.
+const SKIPPED = [/\.mdx?$/i, /^\.yarn\/(?:patches|plugins|releases)\//];
 
 const WORKLOADS =
   "Deployment|StatefulSet|DaemonSet|Pod|Job|CronJob|ReplicaSet|ReplicationController";
@@ -52,16 +53,28 @@ const FORBIDDEN = [
   {
     name: "Kubernetes workload manifest",
     pattern: new RegExp(
-      String.raw`^[ \t]*(?:-[ \t]+)?kind:[ \t]*["']?(?:${WORKLOADS})\b|"kind"\s*:\s*"(?:${WORKLOADS})"`,
+      [
+        String.raw`^[ \t]*(?:-[ \t]+)?kind:[ \t]*["']?(?:${WORKLOADS})\b`,
+        String.raw`[{,][ \t]*kind:[ \t]*["']?(?:${WORKLOADS})\b`, // YAML flow style
+        String.raw`"kind"\s*:\s*"(?:${WORKLOADS})"`,
+      ].join("|"),
       "m",
     ),
   },
   {
     name: "direct cluster rollout",
     pattern:
-      /\bkubectl\b[^\n]*\b(?:set\s+image|rollout\s+restart|apply|create|replace|run)\b|\bhelm\b[^\n]*\b(?:upgrade|install)\b/,
+      /\bkubectl\b[^\n]*\b(?:set\s+image|rollout\s+(?:restart|undo)|apply|create|replace|run|patch|edit)\b|\bhelm\b[^\n]*\b(?:upgrade|install)\b/,
+  },
+  {
+    name: "image pushed to a local or in-cluster registry",
+    pattern:
+      /\b(?:docker|podman|nerdctl)\s+push\s+(?:localhost|127\.0\.0\.1|registry\.local|[\w.-]+\.svc(?:\.cluster\.local)?)[:/]|\b(?:skopeo\s+copy|crane\s+(?:push|copy))\b[^\n]*\b(?:localhost|127\.0\.0\.1|registry\.local)[:/]/,
   },
 ];
+
+// A shell command may be split over lines with a trailing backslash.
+const joinContinuations = (text) => text.replace(/\\\r?\n[ \t]*/g, " ");
 
 function trackedTextFiles() {
   const names = execFileSync("git", ["ls-files", "-z"], {
@@ -80,7 +93,8 @@ function trackedTextFiles() {
       content = readFileSync(join(root, name));
     } catch (error) {
       // Listed in the index but deleted in the working tree.
-      if (error.code === "ENOENT") continue;
+      // A tracked symlink to a directory or a submodule is not a file.
+      if (error.code === "ENOENT" || error.code === "EISDIR") continue;
       throw error;
     }
     let text;
@@ -98,9 +112,9 @@ function trackedTextFiles() {
 
 function findings(files) {
   return files.flatMap(({ name, text }) =>
-    FORBIDDEN.filter(({ pattern }) => pattern.test(text)).map(
-      (rule) => `${name}: ${rule.name}`,
-    ),
+    FORBIDDEN.filter(({ pattern }) =>
+      pattern.test(joinContinuations(text)),
+    ).map((rule) => `${name}: ${rule.name}`),
   );
 }
 
@@ -132,6 +146,7 @@ test("the rules recognise other spellings of the same paths", () => {
       "kind load image-archive ec.tar",
       "k3d image load ec:dev",
       "minikube image load ec:dev",
+      "sudo k3s ctr -n k8s.io \\\n  images import -",
     ],
     "image that is never pulled from the registry": [
       "  pullPolicy: Never",
@@ -142,10 +157,18 @@ test("the rules recognise other spellings of the same paths", () => {
     "Kubernetes workload manifest": [
       "items:\n  - kind: Deployment",
       '{"kind":"Deployment","spec":{}}',
+      "{apiVersion: apps/v1, kind: Deployment, spec: {}}",
     ],
     "direct cluster rollout": [
       "kubectl -n caritas set image deploy/element-call element-call=ec:dev",
       "helm upgrade caritas . --set elementCall.image=ec:dev",
+      "kubectl -n caritas \\\n  rollout restart deployment/element-call",
+      "kubectl -n caritas patch deployment ec -p '{\"spec\":{}}'",
+      "kubectl rollout undo deployment/ec",
+    ],
+    "image pushed to a local or in-cluster registry": [
+      "docker push localhost:5000/element-call:dev",
+      "skopeo copy docker-archive:ec.tar docker://127.0.0.1:5000/ec:dev",
     ],
   };
   for (const [rule, texts] of Object.entries(variants)) {
@@ -163,6 +186,7 @@ test("ordinary build files do not match", () => {
     "FROM nginx:alpine\nEXPOSE 8080\n",
     "docker build -t element-call .\n",
     "kind: Service\n",
+    "docker push ghcr.io/openresilienceinitiative/element-call:dev\n",
     '{"kind": "module"}',
   ];
   for (const text of ordinary) {

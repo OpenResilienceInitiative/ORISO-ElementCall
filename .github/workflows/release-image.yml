@@ -73,6 +73,11 @@ jobs:
       - name: Build full package
         run: yarn run build:full
 
+      # ORISO-ElementCall#73: the released image must stay the only way
+      # Element Call reaches a cluster.
+      - name: Verify no deploy path bypasses the attested image
+        run: node --test scripts/ci/deploy-provenance.test.cjs
+
       - name: Build, scan and publish the release image
         id: image
         uses: ./.github/actions/scanned-image
