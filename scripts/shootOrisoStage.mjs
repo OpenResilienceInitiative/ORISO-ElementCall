@@ -119,10 +119,10 @@ const measured = await page.evaluate(() => {
       rims: plate.querySelectorAll('[data-testid="oriso-rim"]').length,
       /*
        * Through the shadow root, which is where the backdrop's canvas lives.
-       * Querying `oriso-pond canvas` finds nothing and reads as "the backdrop
+       * Querying `oriso-scene canvas` finds nothing and reads as "the backdrop
        * is not rendering" — it said so once, and the backdrop was fine.
        */
-      pond: [...plate.querySelectorAll("oriso-pond")].filter((element) => {
+      backdrop: [...plate.querySelectorAll("oriso-scene")].filter((element) => {
         const canvas = element.shadowRoot?.querySelector("canvas");
         return canvas !== null && canvas !== undefined && canvas.width > 0;
       }).length,
@@ -305,8 +305,8 @@ for (const rail of measured.switcher) {
 }
 
 // The backdrop is a real rendered surface, not a gradient.
-if (measured.hain9.pond !== 1)
-  note(`hain9: ${measured.hain9.pond} pond canvases, expected 1`);
+if (measured.hain9.backdrop !== 1)
+  note(`hain9: ${measured.hain9.backdrop} backdrop canvases, expected 1`);
 
 await writeFile(
   join(OUT, "measurements.json"),

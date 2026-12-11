@@ -7,6 +7,8 @@ Please see LICENSE in the repository root for full details.
 
 import type { TFunction } from "i18next";
 import {
+  ATMOSPHERE_LOOKS,
+  ATMOSPHERE_NAMES,
   type AtmosphereName,
   DEFAULT_ATMOSPHERE,
   isAtmosphereName,
@@ -27,30 +29,35 @@ export type AtmosphereChoice = AtmosphereName | "traeger";
 
 export const ATMOSPHERE_CHOICE_KEY = "oriso-call-atmosphere";
 
+/**
+ * The pond presets that came before the two places. A dark one stays dark,
+ * so somebody who chose a night field, or a carrier that set one, does not
+ * suddenly get a bright backdrop; the light ones fall back to the default.
+ */
+const RETIRED_DARK: readonly string[] = ["nacht", "spirale"];
+
+const upgrade = (raw: string): string =>
+  RETIRED_DARK.includes(raw) ? "sterne" : raw;
+
 /** The stored value as a choice; anything unknown is the carrier's motif. */
 export function readAtmosphereChoice(raw: string | null): AtmosphereChoice {
-  return raw !== null && isAtmosphereName(raw) ? raw : "traeger";
+  if (raw === null) return "traeger";
+  const name = upgrade(raw);
+  return isAtmosphereName(name) ? name : "traeger";
 }
 
-/** The carrier's motif off the URL, or the handoff's default. */
+/** The carrier's motif off the URL, or the default. */
 export function carrierAtmosphere(urlValue: string | null): AtmosphereName {
-  return urlValue !== null && isAtmosphereName(urlValue)
-    ? urlValue
-    : DEFAULT_ATMOSPHERE;
+  if (urlValue === null) return DEFAULT_ATMOSPHERE;
+  const name = upgrade(urlValue);
+  return isAtmosphereName(name) ? name : DEFAULT_ATMOSPHERE;
 }
 
 const ATMOSPHERE_LABELS: Record<AtmosphereChoice, (t: TFunction) => string> = {
-  teich: (t) => t("oriso.atmosphere_teich"),
-  fluss: (t) => t("oriso.atmosphere_fluss"),
-  nebel: (t) => t("oriso.atmosphere_nebel"),
-  glut: (t) => t("oriso.atmosphere_glut"),
   lichtung: (t) => t("oriso.atmosphere_lichtung"),
-  strom: (t) => t("oriso.atmosphere_strom"),
-  nacht: (t) => t("oriso.atmosphere_nacht"),
-  spirale: (t) => t("oriso.atmosphere_spirale"),
   lagerfeuer: (t) => t("oriso.atmosphere_lagerfeuer"),
-  ruhe: (t) => t("oriso.atmosphere_ruhe"),
-  duene: (t) => t("oriso.atmosphere_duene"),
+  wolken: (t) => t("oriso.atmosphere_wolken"),
+  sterne: (t) => t("oriso.atmosphere_sterne"),
   traeger: (t) => t("oriso.atmosphere_carrier"),
 };
 
@@ -61,29 +68,28 @@ export function atmosphereLabel(
   return ATMOSPHERE_LABELS[choice](t);
 }
 
-/**
- * The motifs whose field is dark (`dark: true` in `pond.js`). Read off the
- * file; the test checks the two stay one fact.
- */
-export const DARK_ATMOSPHERES: readonly AtmosphereName[] = [
-  "nacht",
-  "spirale",
-  "lagerfeuer",
-];
+/** The motifs drawn by night. */
+export const DARK_ATMOSPHERES: readonly AtmosphereName[] =
+  ATMOSPHERE_NAMES.filter((name) => ATMOSPHERE_LOOKS[name].tone === "dark");
 
 /**
- * The dark counterpart of the carrier's light motif (FE#1134): a person who
- * chose dark mode should not get a bright field behind their call.
+ * The same place by night (FE#1134): a person who chose dark mode should not
+ * get a bright field behind their call.
  */
-export const DARK_COUNTERPART: AtmosphereName = "nacht";
+const DARK_COUNTERPART: Record<AtmosphereName, AtmosphereName> = {
+  lichtung: "lagerfeuer",
+  lagerfeuer: "lagerfeuer",
+  wolken: "sterne",
+  sterne: "sterne",
+};
 
 /**
  * The backdrop to draw for a choice.
  *
  * `scheme` is the person's own appearance, passed only where the call follows
  * it (a single video call). With "dark", the carrier's default gives way to
- * its dark counterpart when that default is a light motif. A motif the person
- * picked themselves is always kept.
+ * the same place by night. A motif the person picked themselves is always
+ * kept.
  */
 export function resolveAtmosphere(
   choice: AtmosphereChoice,
@@ -92,29 +98,20 @@ export function resolveAtmosphere(
 ): AtmosphereName {
   if (choice !== "traeger") return choice;
   const carrier = carrierAtmosphere(urlValue);
-  return scheme === "dark" && !DARK_ATMOSPHERES.includes(carrier)
-    ? DARK_COUNTERPART
-    : carrier;
+  return scheme === "dark" ? DARK_COUNTERPART[carrier] : carrier;
 }
 
 /**
- * A still preview of each motif for the picker, from the motif's own colours
- * in `pond.js` (base and masses). Eleven live canvases in a popover would
- * cost more than the stage itself; a gradient in the same colours is enough
- * to choose by.
+ * A still preview of each motif for the picker, in the colours the scene
+ * paints (sky or ground, the main mass, the accent). Four live scenes in a
+ * popover would cost more than the stage itself; a gradient in the same
+ * colours is enough to choose by.
  */
 const SWATCH_COLOURS: Record<AtmosphereName, [string, string, string]> = {
-  teich: ["#fbf7f6", "#f6dcd8", "#eec8c6"],
-  fluss: ["#fcf8f7", "#f1d2cd", "#e6a79f"],
-  nebel: ["#f8f8f7", "#e4e6e6", "#c9d2d2"],
-  glut: ["#fdf8f3", "#f2c39a", "#eab19a"],
-  lichtung: ["#f9faf6", "#d8e7d6", "#c3d8c6"],
-  strom: ["#b8231f", "#a5000a", "#ffe9e2"],
-  nacht: ["#1d1519", "#4a1a20", "#e3b6bf"],
-  spirale: ["#161217", "#3a2530", "#c79aa0"],
-  lagerfeuer: ["#0e1310", "#20301f", "#e8a05a"],
-  ruhe: ["#fcf9f9", "#f2e4e1", "#eadcda"],
-  duene: ["#fbf6f2", "#f0d3c7", "#e6b9ad"],
+  lichtung: ["#f3ecdb", "#c9d2ad", "#faf5e9"],
+  lagerfeuer: ["#070d09", "#141c14", "#e8a05a"],
+  wolken: ["#dbe8f1", "#bcd7ec", "#ffffff"],
+  sterne: ["#05070f", "#211736", "#d8d4f0"],
 };
 
 export function swatchFor(name: AtmosphereName): string {

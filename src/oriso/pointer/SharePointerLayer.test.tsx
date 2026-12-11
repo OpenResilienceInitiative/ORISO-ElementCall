@@ -382,7 +382,7 @@ describe("calm pointers (#234)", () => {
     expect(anna.dataset.fresh).toBeUndefined();
   });
 
-  it("draws at most three, the most recently active", () => {
+  it("draws at most three; a fourth waits until one of them stops", () => {
     const { pointers$ } = setup({ maxPointers: 3 });
     act(() =>
       pointers$.next(
@@ -390,7 +390,7 @@ describe("calm pointers (#234)", () => {
       ),
     );
     expect(users()).toHaveLength(3);
-    // Dana starts last: Anna, the least recently active, makes room.
+    // Dana starts while three point: she waits, nobody is swapped out.
     act(() =>
       pointers$.next(
         at(
@@ -402,10 +402,55 @@ describe("calm pointers (#234)", () => {
       ),
     );
     expect(users()).toEqual([
+      "@anna:oriso.org",
+      "@ben:oriso.org",
+      "@cem:oriso.org",
+    ]);
+    // Anna stops: her slot goes to Dana.
+    act(() =>
+      pointers$.next(
+        at(["ben", 0.2, 0.2], ["cem", 0.3, 0.3], ["dana", 0.4, 0.4]),
+      ),
+    );
+    expect(users()).toEqual([
       "@ben:oriso.org",
       "@cem:oriso.org",
       "@dana:oriso.org",
     ]);
+  });
+
+  it("keeps the same three elements while four take turns sending (#240 review)", () => {
+    const { pointers$ } = setup({ maxPointers: 3 });
+    const order = ["anna", "ben", "cem", "dana"];
+    const pos: Record<string, number> = {
+      anna: 0.1,
+      ben: 0.2,
+      cem: 0.3,
+      dana: 0.4,
+    };
+    // The channel lists the last sender last; rotate who sends.
+    const send = (last: string): void => {
+      pos[last] += 0.01;
+      const rest = order.filter((u) => u !== last);
+      act(() =>
+        pointers$.next(
+          at(
+            ...[...rest, last].map((u): [string, number, number] => [
+              u,
+              pos[u],
+              0.5,
+            ]),
+          ),
+        ),
+      );
+    };
+    send("dana");
+    const first = screen.getAllByTestId("oriso-pointer");
+    expect(first).toHaveLength(3);
+    for (let i = 0; i < 12; i++) send(order[i % 4]);
+    const after = screen.getAllByTestId("oriso-pointer");
+    expect(after).toHaveLength(3);
+    after.forEach((el, i) => expect(el).toBe(first[i]));
   });
 
   it("keeps each pointer's element while they take turns moving", () => {
@@ -429,6 +474,45 @@ describe("calm pointers (#234)", () => {
     act(() => pointers$.next(at(["anna", 0.1, 0.1], ["ben", 0.2, 0.2])));
     expect(users()).toEqual(["@anna:oriso.org"]);
     expect(screen.getByTestId("oriso-pointer-layer").dataset.jump).toBe("true");
+  });
+
+  it("lets the speaker take a slot when they start, all slots full", () => {
+    const { pointers$ } = setup({
+      maxPointers: 3,
+      speakerUserId: "@dana:oriso.org",
+    });
+    act(() =>
+      pointers$.next(
+        at(["anna", 0.1, 0.1], ["ben", 0.2, 0.2], ["cem", 0.3, 0.3]),
+      ),
+    );
+    act(() =>
+      pointers$.next(
+        at(
+          ["anna", 0.1, 0.1],
+          ["ben", 0.2, 0.2],
+          ["cem", 0.3, 0.3],
+          ["dana", 0.4, 0.4],
+        ),
+      ),
+    );
+    // Dana has the floor: she takes Anna's slot, the least recently active.
+    expect(users()).toEqual([
+      "@ben:oriso.org",
+      "@cem:oriso.org",
+      "@dana:oriso.org",
+    ]);
+  });
+
+  it("short of CPU, the one slot goes to the speaker when they start", () => {
+    const { pointers$ } = setup({
+      constrained: true,
+      speakerUserId: "@anna:oriso.org",
+    });
+    act(() => pointers$.next(at(["ben", 0.2, 0.2])));
+    expect(users()).toEqual(["@ben:oriso.org"]);
+    act(() => pointers$.next(at(["ben", 0.2, 0.2], ["anna", 0.1, 0.1])));
+    expect(users()).toEqual(["@anna:oriso.org"]);
   });
 
   it("short of CPU with nobody speaking: the most recent pointer", () => {

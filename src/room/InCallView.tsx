@@ -25,7 +25,7 @@ import useMeasure from "react-use-measure";
 import { type MatrixRTCSession } from "matrix-js-sdk/lib/matrixrtc";
 import classNames from "classnames";
 import { BehaviorSubject, map } from "rxjs";
-import { useObservable, useObservableEagerState } from "observable-hooks";
+import { useObservable } from "observable-hooks";
 import { logger as rootLogger } from "matrix-js-sdk/lib/logger";
 import {
   ListBulletedIcon,
@@ -100,6 +100,7 @@ import {
   resolveAtmosphere,
 } from "../oriso/atmosphereChoice";
 import { useNameStyle } from "../oriso/nameStyle";
+import { useNameSize } from "../oriso/nameSize";
 import {
   type CallMenuProps,
   OrisoMobileMenu,
@@ -116,7 +117,7 @@ import { OrisoNotes } from "../oriso/OrisoNotes";
 import { videoNotesWidth } from "../oriso/videoNotesWidth";
 import { OrisoHeader } from "../oriso/OrisoHeader";
 import { useOrisoWindow } from "../oriso/useOrisoWindow";
-import { useOrisoInviteAvailable } from "../oriso/useOrisoInviteAvailable";
+import { useHostOwnsLink } from "../oriso/useOrisoInviteAvailable";
 import {
   type HostSharePlace,
   useOrisoHostShare,
@@ -124,9 +125,6 @@ import {
 } from "../oriso/useOrisoHostShare";
 import { useOrisoMediaState } from "../oriso/useOrisoMediaState";
 import { useOrisoCounsellors } from "../oriso/useOrisoCounsellors";
-import { OrisoGuestFab } from "../oriso/OrisoGuestFab";
-import { useOrisoGuestsInPlay } from "../oriso/useOrisoGuestsInPlay";
-import { type InviteLinkReply, inviteLinkRequester } from "../oriso/inviteLink";
 import { CallDuration } from "../oriso/CallDuration";
 import {
   conversationStartOf,
@@ -537,13 +535,8 @@ export const InCallView: FC<InCallViewProps> = ({
   const toggleNotes = useCallback(() => setNotesOpen((was) => !was), []);
   const closeNotes = useCallback(() => setNotesOpen(false), []);
 
-  // Who knocks on this call's link, and its switch: both from the host (#108).
+  // Who knocks on this call's link, from the host (#108): a count on ⋮.
   const orisoKnock = useOrisoKnock();
-  // Guests: from a knock or the counsellor asking for the link on (#170).
-  const orisoGuests = useOrisoGuestsInPlay(
-    matrixRoom.roomId,
-    orisoKnock.waiting,
-  );
 
   const openProfile = useMemo(
     () =>
@@ -638,21 +631,15 @@ export const InCallView: FC<InCallViewProps> = ({
   const orisoGroupChrome = orisoEnabled && orisoGroup;
   // The window buttons in the header, when the host leaves them to the call.
   const orisoWindow = useOrisoWindow(orisoEnabled && orisoHostChrome);
-  // The call's link: only when the host said it can make one —
-  // `orisoInvite` at the start, `org.oriso.call.invite_available` later.
-  const orisoInviteAvailable = useOrisoInviteAvailable(orisoInvite);
-  const { markInviting } = orisoGuests;
-  const orisoInviteRequest = useMemo(() => {
-    const request =
-      orisoEnabled && orisoInviteAvailable ? inviteLinkRequester() : null;
-    if (request === null) return null;
-    // Asking for the link is inviting somebody: guests are part of the call
-    // from now on, and the guest button comes (#170).
-    return async (): Promise<InviteLinkReply> => {
-      markInviting();
-      return request();
-    };
-  }, [orisoEnabled, orisoInviteAvailable, markInviting]);
+  /*
+   * Whether the host can make this call's link — `orisoInvite` at the start,
+   * `org.oriso.call.invite_available` later. The call hands out no link of
+   * its own any more: the host's share button over the call is the one
+   * place for it (Frank, 8 Dec 2026, #233). This only decides whether the
+   * call keeps that button's place free. Only inside a host (a widget):
+   * standalone, nobody draws that button, so upstream's own stays.
+   */
+  const hostOwnsLink = useHostOwnsLink(orisoEnabled, orisoInvite);
 
   const [headerRef, headerBounds] = useMeasure();
   const [footerRef, footerBounds] = useMeasure();
@@ -675,7 +662,7 @@ export const InCallView: FC<InCallViewProps> = ({
   );
   const hostShare =
     hostShareShown === null
-      ? orisoInviteRequest !== null
+      ? hostOwnsLink
         ? "corner"
         : null
       : hostShareShown
@@ -856,10 +843,15 @@ export const InCallView: FC<InCallViewProps> = ({
   const openAtmosphere = useCallback(() => setAtmosphereOpen(true), []);
   // Only where the atmosphere is the stage: the video 1:1 is a dark stage.
   const atmosphereShown = orisoGroupChrome && !orisoVideoOneOnOne;
+  // On a desktop the group call grows in from the top left, where the button
+  // that opened it sits, while its backdrop settles. Decided once, when the
+  // call opens: a 1:1 that becomes a group later must not grow again.
+  const [orisoIntro] = useState(atmosphereShown && !orisoMobile);
 
   // "Namen & Symbole" (S5): dezent or as a capsule, chosen in the settings
   // (#2233) and followed here while the call runs.
   const [nameStyle] = useNameStyle();
+  const [nameSize] = useNameSize();
 
   /*
    * The view is remembered, because it is a preference about how somebody
@@ -1063,9 +1055,8 @@ export const InCallView: FC<InCallViewProps> = ({
     () => ({
       video: orisoAloneVideo,
       since: waitingSince,
-      inviteRequest: orisoInviteRequest,
     }),
-    [orisoAloneVideo, waitingSince, orisoInviteRequest],
+    [orisoAloneVideo, waitingSince],
   );
 
   // The header and its overflow menu display the same room or topic title.
@@ -1083,22 +1074,16 @@ export const InCallView: FC<InCallViewProps> = ({
       )
     : undefined;
 
-  const showGuestFab =
-    orisoEnabled &&
-    showControls &&
-    orisoGuests.inPlay &&
-    (orisoInviteRequest !== null || orisoKnock.setKnock !== null);
-
   // The call menu's contents, in the bar's ⋮ or the phone header's (S9).
   const callMenu: CallMenuProps = {
     roomTitle: orisoTitle,
     onToggleNotes: toggleNotes,
-    waitingCount: showGuestFab ? 0 : orisoKnock.waiting,
+    // Who knocks, as a badge on ⋮; they are let in from the host's notice.
+    waitingCount: orisoKnock.waiting,
     onHangup: (): void => vm.hangup(),
     participantCount,
-    // "Teilnehmende" lists them and invites somebody else (#2233).
+    // "Teilnehmende" lists them (#2233); the link is the host's (#233).
     participants: orisoEnabled ? callParticipants : undefined,
-    inviteRequest: orisoInviteRequest,
     // A phone's header has no room for the atmosphere popover (5b).
     backgroundLabel:
       atmosphereShown && !orisoMobile
@@ -1113,13 +1098,9 @@ export const InCallView: FC<InCallViewProps> = ({
     onTouchEnd: onControlsTouchEnd,
   };
 
-  // A shared screen takes its band off the Kreis's stage (`OrisoGroveLayout`),
-  // so the centre is measured beside it, not on the whole grid (#2233 review).
-  const spotlightBlock = useObservableEagerState(spotlightAlignment$).block;
-  const kreisSpotlight =
-    layout.type === "grid" && layout.spotlight !== undefined
-      ? spotlightBlock
-      : null;
+  // B11: a shared screen takes the Kreis's own stage, and the grove draws no
+  // centre beside it, so the header names the speaker then.
+  const kreisSharing = layout.type === "grid" && layout.spotlight !== undefined;
   // R27: who speaks, in every view and in the minimised call.
   const speakerBand = speakerBandPlace({
     enabled: orisoEnabled,
@@ -1127,7 +1108,7 @@ export const InCallView: FC<InCallViewProps> = ({
     headerShown: orisoEnabled && showControls && windowMode !== "pip",
     mobile: orisoMobile,
     view: stageView,
-    kreisNamesSpeaker: kreisNamesSpeakerBeside(gridBounds, kreisSpotlight),
+    kreisNamesSpeaker: kreisNamesSpeakerBeside(gridBounds, kreisSharing),
     alone: waitingAlone,
   });
   // The Kacheln and the Felder scroll under the phone's header.
@@ -1248,7 +1229,7 @@ export const InCallView: FC<InCallViewProps> = ({
                 fullscreen={orisoWindow.fullscreen}
               />
             )}
-            {orisoInviteRequest === null &&
+            {!hostOwnsLink &&
               !orisoMobile &&
               headerStyle === "standard" &&
               onShareClick !== null && (
@@ -1313,15 +1294,25 @@ export const InCallView: FC<InCallViewProps> = ({
 
   // The reconnecting toast cannot be dismissed
   const onDismissReconnectingToast = useCallback(() => {}, []);
+  /*
+   * The scrim exists from the first reconnect on, not before (#237). Mounted
+   * `closed`, it ran its fade-out (`Overlay.module.css`): a full-screen
+   * scrim at full strength fading over 130 ms on every call start, a grey
+   * flash over a light call the moment the call view appeared.
+   */
+  const [scrimMounted, setScrimMounted] = useState(reconnecting);
+  if (reconnecting && !scrimMounted) setScrimMounted(true);
   // We need to use a non-modal toast to avoid trapping focus within the toast.
   // However, a non-modal toast will not render any background overlay on its
   // own, so we must render one manually.
   const reconnectingToast = (
     <>
-      <div
-        className={classNames(overlayStyles.bg, overlayStyles.animate)}
-        data-state={reconnecting ? "open" : "closed"}
-      />
+      {scrimMounted && (
+        <div
+          className={classNames(overlayStyles.bg, overlayStyles.animate)}
+          data-state={reconnecting ? "open" : "closed"}
+        />
+      )}
       <Toast
         onDismiss={onDismissReconnectingToast}
         open={reconnecting}
@@ -1615,23 +1606,6 @@ export const InCallView: FC<InCallViewProps> = ({
     />
   );
 
-  /*
-   * #170: the guest button, once guests are part of the call — and only for
-   * whoever can do something there (the counsellor: the link or Anklopfen).
-   * Not in a call of the counsellor and logged-in people alone.
-   */
-  const guestFab = showGuestFab && (
-    <OrisoGuestFab
-      inviteRequest={orisoInviteRequest}
-      knock={orisoKnock.knock}
-      onKnockChange={orisoKnock.setKnock}
-      waitingCount={orisoKnock.waiting}
-      compact={orisoMobile}
-      followCallAppearance={followsHostAppearance}
-      onTouchEnd={onControlsTouchEnd}
-    />
-  );
-
   const footer = (
     <div
       ref={footerRef}
@@ -1711,6 +1685,7 @@ export const InCallView: FC<InCallViewProps> = ({
             <OrisoWaitingContext value={orisoWaiting}>
               <div
                 className={styles.inRoom}
+                data-oriso-intro={orisoIntro ? "" : undefined}
                 ref={containerRef}
                 onTouchStart={onTouchStart}
                 onTouchEnd={onTouchEnd}
@@ -1749,6 +1724,8 @@ export const InCallView: FC<InCallViewProps> = ({
                       : nameStyle
                     : undefined
                 }
+                // How big the names are (#245), video call or not.
+                data-oriso-name-size={orisoEnabled ? nameSize : undefined}
               >
                 {/* The living backdrop. Behind everything, announced to
                 nobody: it carries no information, and reading it out would be
@@ -1756,7 +1733,12 @@ export const InCallView: FC<InCallViewProps> = ({
                 the person's own choice, the carrier's motif by default. */}
                 {atmosphereShown && (
                   <div className={styles.orisoBackdrop} aria-hidden="true">
-                    <Atmosphere palette={atmosphere} />
+                    <Atmosphere
+                      palette={atmosphere}
+                      people={participantCount}
+                      layout={stageView}
+                      device={orisoMobile ? "phone" : "desktop"}
+                    />
                   </div>
                 )}
                 {header}
@@ -1795,7 +1777,6 @@ export const InCallView: FC<InCallViewProps> = ({
                 {waitingOverlay}
                 {footer}
                 {notes}
-                {guestFab}
                 {!isPopupMode && (
                   <>
                     <RageshakeRequestModal {...rageshakeRequestModalProps} />

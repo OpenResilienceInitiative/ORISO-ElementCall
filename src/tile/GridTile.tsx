@@ -59,6 +59,7 @@ import {
   useShownName,
 } from "../oriso/useOrisoIdentities";
 import { useOrisoShape } from "../oriso/useOrisoShape";
+import { useOrisoEmphasis } from "../oriso/useOrisoEmphasis";
 import { useOrisoPins } from "../oriso/useOrisoView";
 
 interface TileProps {
@@ -151,9 +152,9 @@ const UserMediaTile: FC<UserMediaTileProps> = ({
   // and looked up by this media's own id. They differ when somebody is in the
   // call from two devices: one identity, two forms.
   const { parentUrl } = useOrisoStage();
-  // A person's icon: one source, passed through to MediaView (ADR 0001).
   const orisoIdentity = useOrisoIdentity(vm.userId, displayName);
   const orisoShape = useOrisoShape(vm.id);
+  const orisoEmphasis = useOrisoEmphasis(vm.id);
   /*
    * The name the ROOM uses, not the one the homeserver happens to hold.
    *
@@ -333,6 +334,7 @@ const UserMediaTile: FC<UserMediaTileProps> = ({
        * policy. The ring that policy governs is still gated above.
        */
       orisoSpeaking={speaking}
+      orisoEmphasis={orisoEmphasis}
       orisoParentUrl={parentUrl}
       {...props}
     />

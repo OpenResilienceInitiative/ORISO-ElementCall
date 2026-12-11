@@ -308,7 +308,7 @@ Please see LICENSE in the repository root for full details.
 
 .switch[data-state="on"] {
   border-color: var(--oriso-primary, #a5000a);
-  background: var(--oriso-primary, #a5000a);
+  background: var(--oriso-lens-ink);
 }
 
 .switch[data-state="on"] .switchThumb {
@@ -414,6 +414,21 @@ Please see LICENSE in the repository root for full details.
   block-size: 72px;
   padding: 8px 8px 8px 12px;
   border-radius: 36px;
+}
+
+/* Thumb-sized (Frank, 4 Dec, on an iPhone: the hand was hard to hit). The
+   phone rule above shrinks the buttons to 40px for five of them beside the
+   hang-up; this bar holds four, so each keeps 48px, 52px from centre to
+   centre. With the hang-up that is 284px and still fits 320px. */
+.toolbar[data-compact] .button {
+  inline-size: 48px;
+  block-size: 48px;
+}
+
+.toolbar[data-compact] .fill {
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: 20px;
 }
 
 .toolbar[data-compact] .hangup {
@@ -602,7 +617,7 @@ body[data-oriso-contrast-level]
   inset-inline-end: 2px;
   inline-size: 10px;
   block-size: 10px;
-  border: 2px solid var(--oriso-glass-surface, #fff);
+  border: 2px solid var(--oriso-glass-surface);
   border-radius: 50%;
   background: var(--oriso-primary, #a5000a);
 }
@@ -698,10 +713,7 @@ body[data-oriso-contrast-level]
 .toggle:is([data-state="raised"], [data-state="live"]) {
   background: var(--oriso-lens);
   color: var(--oriso-lens-ink);
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 12%),
-    0 4px 12px rgb(0 0 0 / 10%),
-    inset 0 1px 0 rgb(255 255 255 / 60%);
+  box-shadow: var(--oriso-lens-shadow);
 }
 
 /* The pointer icon: an outline while off, filled while on. */
@@ -737,7 +749,7 @@ body[data-oriso-contrast-level]
 }
 
 :is(.toggle, .reaction, .reactionMore):focus-visible {
-  outline: 2px solid var(--cpd-color-border-focused, #a5000a);
+  outline: 2px solid var(--cpd-color-border-focused);
   outline-offset: -2px;
 }
 
@@ -769,8 +781,8 @@ body[data-oriso-contrast-level]
   box-sizing: border-box;
   padding: 8px 12px;
   border-radius: 16px;
-  background: rgb(253 232 232);
-  color: rgb(140 0 20);
+  background: var(--cpd-color-bg-critical-subtle);
+  color: var(--cpd-color-text-critical-primary);
   font:
     400 14px / 20px Inter,
     sans-serif;
@@ -781,11 +793,6 @@ body[data-oriso-contrast-level]
   .interactions {
     --oriso-reaction-px: 38px;
   }
-}
-
-[data-oriso-follow-host] .reactionError {
-  background: var(--cpd-color-bg-critical-subtle);
-  color: var(--cpd-color-text-critical-primary);
 }
 
 @media (prefers-reduced-motion: reduce) {
