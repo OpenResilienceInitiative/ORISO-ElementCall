@@ -66,6 +66,8 @@ describe("the phone header over a scrolling stage (#2233)", () => {
       '.inRoom[data-stage-scrolled="true"] > .orisoMobileHeader',
     );
     expect(body).toMatch(/background:/);
-    expect(body).toMatch(/backdrop-filter:/);
+    // Opaque, not blurred: the header is phone-only, and a blur over the
+    // running video costs every frame (ORISO-Frontend#2977).
+    expect(body).not.toMatch(/backdrop-filter:\s*blur/);
   });
 });
