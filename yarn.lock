@@ -2836,15 +2836,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@livekit/protocol@npm:1.54.2":
-  version: 1.54.2
-  resolution: "@livekit/protocol@npm:1.54.2"
-  dependencies:
-    "@bufbuild/protobuf": "npm:^1.10.0"
-  checksum: 10c0/123a2d971adf07c468877f5f5c46e90599f15c97435cc9ffaa8eb08d3ead8694355b9ed4b9e48cc1459f93e1326b085b9c8a778d89e4fe80d8d30f880d32d82e
-  languageName: node
-  linkType: hard
-
 "@livekit/protocol@npm:1.56.0":
   version: 1.56.0
   resolution: "@livekit/protocol@npm:1.56.0"
@@ -7234,7 +7225,7 @@ __metadata:
     "@formatjs/intl-segmenter": "npm:^11.7.3"
     "@livekit/components-core": "npm:^0.12.17"
     "@livekit/components-react": "npm:^2.9.26"
-    "@livekit/protocol": "npm:1.54.2"
+    "@livekit/protocol": "npm:1.56.0"
     "@livekit/track-processors": "npm:^0.5.5"
     "@material/material-color-utilities": "npm:0.4.0"
     "@mediapipe/tasks-vision": "npm:^0.10.18"
