@@ -402,6 +402,13 @@ Please see LICENSE in the repository root for full details.
    across the whole width with the buttons pushed apart (Frank, 3 Dec: closer
    together, room left and right). */
 .toolbar[data-compact] {
+  /* No backdrop blur on a phone (ORISO-Frontend#2977): the bar lies over
+     live video, and the blur is recomputed for every frame on top of
+     decoding and encryption. An opaque surface, as with less transparency;
+     the desktop keeps its glass. */
+  --oriso-glass-filter: none;
+  --oriso-glass-tint: 100%;
+
   inline-size: max-content;
   max-inline-size: 100%;
   margin-inline: auto;

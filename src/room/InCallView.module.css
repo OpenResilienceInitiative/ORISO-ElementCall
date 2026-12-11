@@ -416,8 +416,9 @@ Please see LICENSE in the repository root for full details.
    and "verschlüsselt · …"; once anything is under it, it takes a surface
    (#2233). The wave band keeps its own pill on top of it. */
 .inRoom[data-stage-scrolled="true"] > .orisoMobileHeader {
-  background: rgb(250 247 245 / 82%);
-  backdrop-filter: blur(16px) saturate(1.2);
+  /* Opaque, not blurred (ORISO-Frontend#2977): this header exists only on
+     a phone, where a blur over running video costs every frame. */
+  background: rgb(250 247 245);
   box-shadow: 0 1px 0 rgb(0 0 0 / 6%);
 }
 
