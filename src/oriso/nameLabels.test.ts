@@ -13,7 +13,8 @@ Please see LICENSE in the repository root for full details.
 import { describe, expect, it } from "vitest";
 
 import { kreisPlan } from "./kreis";
-import { groveBox, packShapes } from "./layout";
+import { kreisSeats } from "./kreisRows";
+import { groveBox, haloRoomFor, packGrove, packShapes } from "./layout";
 import { trioShapes } from "./trio";
 import { CAPSULE_GAP, CAPSULE_HEIGHT, capsuleWidth } from "./nameFit";
 import {
@@ -817,5 +818,151 @@ describe("beside a form in the shared screen's band", () => {
     expect(besideLabel("ruhiger Fuchs 432", 64).text).toBe("432");
     expect(besideLabel("ruhiger Fuchs 432", 97).text).toBe("Fuchs 432");
     expect(besideLabel("ruhiger Fuchs 432", 97, 1.5).text).toBe("432");
+  });
+});
+
+/*
+ * Names on demand (Frank, 10 Dec 2026, "Variante 1"): where a name that
+ * stands all the time would cover a face — its own on a small form, or a
+ * neighbour's picture in a crowd — the view's names show only on demand:
+ * while the person speaks, on hover and on focus. Screen readers read them
+ * always. One rule for the whole view, as with the steps.
+ */
+describe("names on demand where they would cover a face", () => {
+  const VIEWS = ["kreis", "hain"] as const;
+
+  // The arrangement depends on the view, the count and the stage only.
+  const made = new Map<string, { forms: LabelForm[]; rows: number }>();
+  const layout = (
+    view: (typeof VIEWS)[number],
+    count: number,
+    stage: { width: number; height: number },
+  ): { forms: LabelForm[]; rows: number } => {
+    const key = `${view}:${count}:${stage.width}x${stage.height}`;
+    const known = made.get(key);
+    if (known) return known;
+    const fresh = arrange(view, count, stage);
+    made.set(key, fresh);
+    return fresh;
+  };
+  const arrange = (
+    view: (typeof VIEWS)[number],
+    count: number,
+    stage: { width: number; height: number },
+  ): { forms: LabelForm[]; rows: number } => {
+    if (view === "kreis") {
+      const plan = kreisSeats(count, stage, new Set(), {
+        emphasis: 1.46,
+        reserve: true,
+      });
+      return {
+        rows: plan.rows,
+        forms: plan.seats.map((s) => ({
+          x: s.x,
+          y: s.y,
+          width: s.size,
+          height: s.size,
+        })),
+      };
+    }
+    const room = Math.round(haloRoomFor(stage.width, stage.height));
+    const seeds = Array.from({ length: count }, (_, i) => `p${i}`);
+    return {
+      rows: 0,
+      forms: packGrove(
+        seeds,
+        { width: stage.width - 2 * room, height: stage.height - 2 * room },
+        seeds.map(() => 1),
+      ).map((p) => ({
+        x: p.x + room,
+        y: p.y + room,
+        width: p.size,
+        height: p.size,
+      })),
+    };
+  };
+
+  const labelsOf = (
+    view: (typeof VIEWS)[number],
+    forms: LabelForm[],
+    rows: number,
+    count: number,
+    stage: { width: number; height: number },
+    scale: number,
+    status: readonly (LabelStatus | undefined)[],
+  ): NameLabel[] =>
+    view === "kreis" && rows === 1
+      ? kreisLabels(
+          forms,
+          names(count),
+          stage.width,
+          scale,
+          status,
+          stage.height,
+          0,
+        )
+      : groveLabels(forms, names(count), scale, status, stage.width);
+
+  it("never lets a name that stands all the time cover a face", () => {
+    for (const view of VIEWS)
+      for (const [kind, statusFor] of KINDS)
+        for (const stage of [LAPTOP, PHONE])
+          for (const scale of [1, 1.25, 1.5])
+            for (let count = 2; count <= 40; count++) {
+              const { forms, rows } = layout(view, count, stage);
+              const status = statusFor(count);
+              const labels = labelsOf(
+                view,
+                forms,
+                rows,
+                count,
+                stage,
+                scale,
+                status,
+              );
+              const ways = new Set(labels.map((l) => l.onDemand === true));
+              let covered = 0;
+              if (!labels[0]?.onDemand)
+                boxes(forms, labels, scale, status).forEach((c, i) =>
+                  forms.forEach((g, j) => {
+                    if (j === i ? meet(c, faceOf(g)) : meetsCircle(c, g))
+                      covered++;
+                  }),
+                );
+              expect({
+                view,
+                kind,
+                stage: stage.width,
+                scale,
+                count,
+                ways: ways.size,
+                covered,
+              }).toEqual({
+                view,
+                kind,
+                stage: stage.width,
+                scale,
+                count,
+                ways: 1,
+                covered: 0,
+              });
+            }
+  });
+
+  it("keeps names in sight where the forms leave them room", () => {
+    // A laptop at the normal size: the Kreis to 32, the Hain to 20.
+    for (const [view, most] of [
+      ["kreis", 32],
+      ["hain", 20],
+    ] as const)
+      for (let count = 2; count <= most; count++) {
+        const { forms, rows } = layout(view, count, LAPTOP);
+        const labels = labelsOf(view, forms, rows, count, LAPTOP, 1, []);
+        expect({ view, count, onDemand: labels[0].onDemand ?? false }).toEqual({
+          view,
+          count,
+          onDemand: false,
+        });
+      }
   });
 });

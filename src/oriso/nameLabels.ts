@@ -75,6 +75,13 @@ export interface NameLabel extends NameFit {
    * (the stylesheet hides them visually); the hand itself stays in sight.
    */
   compact?: boolean;
+  /**
+   * The view's names show only on demand — while the person speaks, on
+   * hover and on focus (Frank, 10 Dec 2026): standing all the time, one of
+   * them would cover a face. Set for every name of a view or for none. The
+   * name stays in the page for screen readers.
+   */
+  onDemand?: boolean;
 }
 
 export interface LabelForm {
@@ -441,9 +448,57 @@ export function kreisLabels(
    */
   const rank = (labels: readonly NameLabel[]): number =>
     Math.max(0, ...labels.map((l) => TIERS.indexOf(l.tier)));
-  if (rank(ring) === 0) return ring;
+  if (rank(ring) === 0) return onDemandWhere(forms, ring, scale, status);
   const bottom = groveLabels(forms, names, scale, status, stageWidth);
-  return rank(bottom) < rank(ring) ? bottom : ring;
+  return rank(bottom) < rank(ring)
+    ? bottom
+    : onDemandWhere(forms, ring, scale, status);
+}
+
+/**
+ * Whether a capsule reaches into a face: its own form's (the middle of its
+ * upper part, where the picture's face is) or any other person's picture.
+ */
+function coversAFace(
+  forms: readonly LabelForm[],
+  labels: readonly NameLabel[],
+  scale: number,
+  status: readonly (LabelStatus | undefined)[],
+): boolean {
+  return labels.some((label, i) => {
+    const box = labelBox(
+      forms[i],
+      label,
+      labelWidth(label, scale, status[i]),
+      scale,
+    );
+    return forms.some((g, j) =>
+      j === i
+        ? box.x < g.x + g.width * 0.8 &&
+          g.x + g.width * 0.2 < box.x + box.width &&
+          box.y < g.y + g.height * 0.6 &&
+          g.y + g.height * 0.1 < box.y + box.height
+        : meetsPicture(box, g),
+    );
+  });
+}
+
+/**
+ * The view's names on demand where, standing all the time, one would cover
+ * a face (Frank, 10 Dec 2026, "Name nur auf Nachfrage"): on a phone's small
+ * forms a readable name on the lower edge reaches the mouth, and in a
+ * crowded room a number reaches a neighbour's picture. All of them or none,
+ * so the view stays one picture.
+ */
+function onDemandWhere(
+  forms: readonly LabelForm[],
+  labels: NameLabel[],
+  scale: number,
+  status: readonly (LabelStatus | undefined)[],
+): NameLabel[] {
+  return coversAFace(forms, labels, scale, status)
+    ? labels.map((l) => ({ ...l, onDemand: true }))
+    : labels;
 }
 
 function ringLabels(
@@ -606,7 +661,7 @@ export function groveLabels(
       result.boxes[i] = full;
     }
   });
-  return result.fits.map((fit, i) => ({
+  const labels = result.fits.map((fit, i) => ({
     ...fit,
     place: "bottom" as const,
     ...(shift[i] === 0
@@ -617,6 +672,7 @@ export function groveLabels(
       ? { compact: true }
       : {}),
   }));
+  return onDemandWhere(forms, labels, scale, status);
 }
 
 /** A field's or a Kachel's name: inside, at the lower left. */

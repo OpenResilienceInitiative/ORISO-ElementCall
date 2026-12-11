@@ -748,6 +748,25 @@ describe("the name where the layout placed it", () => {
     );
   });
 
+  it("marks names on demand, and keeps the full name for screen readers", () => {
+    render(
+      <MediaView
+        {...base}
+        orisoIdentity={FOX}
+        orisoShape={{
+          ...ring,
+          nameLabel: { ...ring.nameLabel, onDemand: true },
+        }}
+      />,
+    );
+    expect(screen.getByTestId("videoTile").dataset.orisoNameOnDemand).toBe(
+      "true",
+    );
+    expect(screen.getByText("ruhiger Fuchs 432").closest("[aria-hidden]")).toBe(
+      null,
+    );
+  });
+
   it("keeps a compact capsule's hand and its time for screen readers", () => {
     render(
       <MediaView

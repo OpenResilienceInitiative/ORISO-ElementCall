@@ -474,6 +474,7 @@ export const MediaView: FC<Props> = ({
       data-oriso-name-place={nameLabel?.place}
       data-oriso-name-tier={nameLabel?.tier}
       data-oriso-name-compact={nameLabel?.compact ? "true" : undefined}
+      data-oriso-name-on-demand={nameLabel?.onDemand ? "true" : undefined}
       data-oriso-share={orisoShare ? "true" : undefined}
       // A running camera under the name: then the name is always a capsule,
       // whatever "Namen & Symbole" says (S5).

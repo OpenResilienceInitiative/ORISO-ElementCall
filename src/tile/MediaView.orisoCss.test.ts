@@ -470,6 +470,44 @@ describe("a compact capsule", () => {
   });
 });
 
+/*
+ * Names on demand (Frank, 10 Dec 2026): where a standing name would cover a
+ * face, the capsule shows only while the person speaks, on hover and on
+ * focus. A raised hand stays in sight on its own; screen readers keep all.
+ */
+describe("names on demand", () => {
+  const flat = (match: (sel: string) => boolean): string[] =>
+    bodiesWhere((sel) =>
+      match(
+        sel
+          .replace(/\s+/g, " ")
+          .replace(/\(\s+/g, "(")
+          .replace(/,?\s+\)/g, ")"),
+      ),
+    );
+  const hiding = (target: string): string =>
+    flat(
+      (sel) =>
+        sel.includes('[data-oriso-name-on-demand="true"]') &&
+        sel.includes(
+          ':not(:hover, :focus-within, [data-oriso-speaking="true"])',
+        ) &&
+        splitSelectors(sel).some((part) => part.trim().endsWith(target)),
+    ).join();
+
+  it("hides the capsule visually until it is asked for, not from screen readers", () => {
+    const body = hiding(".nameTag:not(:has(.orisoHand))");
+    expect(body).toMatch(/clip-path:\s*inset\(50%\)/);
+    expect(body).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+  });
+
+  it("keeps a raised hand in sight and hides only the rest of its capsule", () => {
+    const body = hiding(".nameTag:has(.orisoHand) > :not(.orisoHand)");
+    expect(body).toMatch(/clip-path:\s*inset\(50%\)/);
+    expect(body).not.toMatch(/display:\s*none/);
+  });
+});
+
 describe("a name on the lower edge", () => {
   it("follows the layout's shift onto the stage", () => {
     const body = bodiesWhere(
