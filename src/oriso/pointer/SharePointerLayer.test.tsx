@@ -6,12 +6,16 @@ Please see LICENSE in the repository root for full details.
 */
 
 import { readFileSync } from "node:fs";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BehaviorSubject } from "rxjs";
 
 import { OrisoStageContext } from "../useOrisoIdentities";
-import { POINTER_IDLE_MS, SharePointerLayer } from "./SharePointerLayer";
+import {
+  FRESH_NAME_MS,
+  POINTER_IDLE_MS,
+  SharePointerLayer,
+} from "./SharePointerLayer";
 import { type PointerChannel, type PointersByShare } from "./PointerChannel";
 
 const SHARE = "@sharer:oriso.org:S";
@@ -33,7 +37,16 @@ function rect(width: number, height: number): DOMRect {
 function setup({
   pointing = false,
   local = false,
-}: { pointing?: boolean; local?: boolean } = {}): {
+  speakerUserId = null,
+  maxPointers,
+  constrained,
+}: {
+  pointing?: boolean;
+  local?: boolean;
+  speakerUserId?: string | null;
+  maxPointers?: number;
+  constrained?: boolean;
+} = {}): {
   pointers$: BehaviorSubject<PointersByShare>;
   point: ReturnType<typeof vi.fn>;
   tile: HTMLElement;
@@ -58,6 +71,9 @@ function setup({
           displayNameOf: (u: string): string =>
             u === "@anna:oriso.org" ? "Anna Berg" : "Ben Ott",
           ownUserId: "@anna:oriso.org",
+          speakerUserId,
+          maxPointers,
+          constrained,
         },
       }}
     >
@@ -144,7 +160,9 @@ describe("SharePointerLayer", () => {
     // Top of the picture is 175px down, below the bar.
     expect(anna.style.transform).toBe("translate(400px, 175px)");
     expect(ben.style.transform).toBe("translate(800px, 625px)");
-    expect(anna.textContent).toBe("Anna Berg");
+    expect(within(anna).getByTestId("oriso-pointer-name").textContent).toBe(
+      "Anna Berg",
+    );
     // Ben is in the bottom-right corner: his name hangs left and up.
     expect(anna.dataset.flipX).toBeUndefined();
     expect(ben.dataset.flipX).toBe("true");
@@ -226,7 +244,9 @@ describe("SharePointerLayer", () => {
     const dot = screen.getByTestId("oriso-pointer");
     expect(dot.dataset.mine).toBe("true");
     expect(dot.style.transform).toBe("translate(200px, 400px)");
-    expect(dot.textContent).toBe("Anna Berg");
+    expect(within(dot).getByTestId("oriso-pointer-name").textContent).toBe(
+      "Anna Berg",
+    );
     expect(dot.style.getPropertyValue("--oriso-pointer-bg")).toBe("#165E83");
     fireEvent.pointerLeave(tile);
     expect(screen.queryByTestId("oriso-pointer")).toBeNull();
@@ -312,6 +332,243 @@ describe("SharePointerLayer", () => {
     // Reduced motion: no easing and no fade animation.
     expect(css).toMatch(
       /@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.pointer[^{]*\{[^}]*transition:\s*none/,
+    );
+  });
+});
+
+/** One position per person on the shared screen, in the order given. */
+function at(
+  ...people: [user: string, x: number, y: number][]
+): PointersByShare {
+  return new Map([
+    [
+      SHARE,
+      people.map(([user, x, y]) => ({
+        identity: `@${user}:oriso.org:${user.toUpperCase()}`,
+        userId: `@${user}:oriso.org`,
+        x,
+        y,
+        at: 1,
+      })),
+    ],
+  ]);
+}
+
+const users = (): (string | undefined)[] =>
+  screen.getAllByTestId("oriso-pointer").map((p) => p.dataset.user);
+
+describe("calm pointers (#234)", () => {
+  it("names only the speaker, with a ring; the others show their icon", () => {
+    const { pointers$ } = setup({ speakerUserId: "@ben:oriso.org" });
+    act(() => pointers$.next(at(["anna", 0.2, 0.2], ["ben", 0.4, 0.4])));
+    act(() => {
+      vi.advanceTimersByTime(FRESH_NAME_MS);
+    });
+    const [anna, ben] = screen.getAllByTestId("oriso-pointer");
+    expect(ben.dataset.named).toBe("true");
+    expect(anna.dataset.named).toBeUndefined();
+    expect(anna.dataset.fresh).toBeUndefined();
+  });
+
+  it("says who a pointer is for a moment after it starts", () => {
+    const { pointers$ } = setup();
+    act(() => pointers$.next(at(["anna", 0.2, 0.2])));
+    const anna = screen.getByTestId("oriso-pointer");
+    expect(anna.dataset.fresh).toBe("true");
+    act(() => pointers$.next(at(["anna", 0.3, 0.2])));
+    act(() => {
+      vi.advanceTimersByTime(FRESH_NAME_MS);
+    });
+    expect(anna.dataset.fresh).toBeUndefined();
+  });
+
+  it("draws at most three; a fourth waits until one of them stops", () => {
+    const { pointers$ } = setup({ maxPointers: 3 });
+    act(() =>
+      pointers$.next(
+        at(["anna", 0.1, 0.1], ["ben", 0.2, 0.2], ["cem", 0.3, 0.3]),
+      ),
+    );
+    expect(users()).toHaveLength(3);
+    // Dana starts while three point: she waits, nobody is swapped out.
+    act(() =>
+      pointers$.next(
+        at(
+          ["anna", 0.1, 0.1],
+          ["ben", 0.2, 0.2],
+          ["cem", 0.3, 0.3],
+          ["dana", 0.4, 0.4],
+        ),
+      ),
+    );
+    expect(users()).toEqual([
+      "@anna:oriso.org",
+      "@ben:oriso.org",
+      "@cem:oriso.org",
+    ]);
+    // Anna stops: her slot goes to Dana.
+    act(() =>
+      pointers$.next(
+        at(["ben", 0.2, 0.2], ["cem", 0.3, 0.3], ["dana", 0.4, 0.4]),
+      ),
+    );
+    expect(users()).toEqual([
+      "@ben:oriso.org",
+      "@cem:oriso.org",
+      "@dana:oriso.org",
+    ]);
+  });
+
+  it("keeps the same three elements while four take turns sending (#240 review)", () => {
+    const { pointers$ } = setup({ maxPointers: 3 });
+    const order = ["anna", "ben", "cem", "dana"];
+    const pos: Record<string, number> = {
+      anna: 0.1,
+      ben: 0.2,
+      cem: 0.3,
+      dana: 0.4,
+    };
+    // The channel lists the last sender last; rotate who sends.
+    const send = (last: string): void => {
+      pos[last] += 0.01;
+      const rest = order.filter((u) => u !== last);
+      act(() =>
+        pointers$.next(
+          at(
+            ...[...rest, last].map((u): [string, number, number] => [
+              u,
+              pos[u],
+              0.5,
+            ]),
+          ),
+        ),
+      );
+    };
+    send("dana");
+    const first = screen.getAllByTestId("oriso-pointer");
+    expect(first).toHaveLength(3);
+    for (let i = 0; i < 12; i++) send(order[i % 4]);
+    const after = screen.getAllByTestId("oriso-pointer");
+    expect(after).toHaveLength(3);
+    after.forEach((el, i) => expect(el).toBe(first[i]));
+  });
+
+  it("keeps each pointer's element while they take turns moving", () => {
+    const { pointers$ } = setup();
+    act(() => pointers$.next(at(["anna", 0.1, 0.1], ["ben", 0.2, 0.2])));
+    const [anna, ben] = screen.getAllByTestId("oriso-pointer");
+    // The channel moves whoever moved last to the end of its list.
+    act(() => pointers$.next(at(["ben", 0.3, 0.3], ["anna", 0.1, 0.1])));
+    const [first, second] = screen.getAllByTestId("oriso-pointer");
+    expect(first).toBe(anna);
+    expect(second).toBe(ben);
+    expect(ben.style.transform).toBe("translate(240px, 310px)");
+  });
+
+  it("short of CPU: only the speaker's pointer, without easing", () => {
+    const { pointers$ } = setup({
+      constrained: true,
+      speakerUserId: "@anna:oriso.org",
+      maxPointers: 3,
+    });
+    act(() => pointers$.next(at(["anna", 0.1, 0.1], ["ben", 0.2, 0.2])));
+    expect(users()).toEqual(["@anna:oriso.org"]);
+    expect(screen.getByTestId("oriso-pointer-layer").dataset.jump).toBe("true");
+  });
+
+  it("lets the speaker take a slot when they start, all slots full", () => {
+    const { pointers$ } = setup({
+      maxPointers: 3,
+      speakerUserId: "@dana:oriso.org",
+    });
+    act(() =>
+      pointers$.next(
+        at(["anna", 0.1, 0.1], ["ben", 0.2, 0.2], ["cem", 0.3, 0.3]),
+      ),
+    );
+    act(() =>
+      pointers$.next(
+        at(
+          ["anna", 0.1, 0.1],
+          ["ben", 0.2, 0.2],
+          ["cem", 0.3, 0.3],
+          ["dana", 0.4, 0.4],
+        ),
+      ),
+    );
+    // Dana has the floor: she takes Anna's slot, the least recently active.
+    expect(users()).toEqual([
+      "@ben:oriso.org",
+      "@cem:oriso.org",
+      "@dana:oriso.org",
+    ]);
+  });
+
+  it("short of CPU, the one slot goes to the speaker when they start", () => {
+    const { pointers$ } = setup({
+      constrained: true,
+      speakerUserId: "@anna:oriso.org",
+    });
+    act(() => pointers$.next(at(["ben", 0.2, 0.2])));
+    expect(users()).toEqual(["@ben:oriso.org"]);
+    act(() => pointers$.next(at(["ben", 0.2, 0.2], ["anna", 0.1, 0.1])));
+    expect(users()).toEqual(["@anna:oriso.org"]);
+  });
+
+  it("short of CPU with nobody speaking: the most recent pointer", () => {
+    const { pointers$ } = setup({ constrained: true });
+    act(() => pointers$.next(at(["anna", 0.1, 0.1], ["ben", 0.2, 0.2])));
+    expect(users()).toEqual(["@ben:oriso.org"]);
+  });
+
+  it("turns the name inward where it would run off the picture", () => {
+    const { pointers$ } = setup();
+    // 800px wide: Anna at 600px has 200px to her right, too little.
+    act(() => pointers$.next(at(["anna", 0.75, 0.2], ["ben", 0.5, 0.2])));
+    const [anna, ben] = screen.getAllByTestId("oriso-pointer");
+    expect(anna.dataset.flipX).toBe("true");
+    expect(ben.dataset.flipX).toBeUndefined();
+  });
+
+  it("stays lit while the same spot keeps arriving", () => {
+    const { pointers$ } = setup();
+    const spot = (at: number): PointersByShare =>
+      new Map([
+        [
+          SHARE,
+          [
+            {
+              identity: "@anna:oriso.org:A",
+              userId: "@anna:oriso.org",
+              x: 0.5,
+              y: 0.5,
+              at,
+            },
+          ],
+        ],
+      ]);
+    act(() => pointers$.next(spot(1)));
+    act(() => {
+      vi.advanceTimersByTime(POINTER_IDLE_MS - 100);
+    });
+    act(() => pointers$.next(spot(2)));
+    act(() => {
+      vi.advanceTimersByTime(POINTER_IDLE_MS - 100);
+    });
+    expect(screen.getByTestId("oriso-pointer").dataset.idle).toBeUndefined();
+  });
+
+  it("puts the person's icon in the drop, never an empty one", () => {
+    const { pointers$ } = setup();
+    // Anna published her letters; Ben published nothing.
+    act(() => pointers$.next(at(["anna", 0.1, 0.1], ["ben", 0.2, 0.2])));
+    const [anna, ben] = screen.getAllByTestId("oriso-pointer");
+    expect(within(anna).getByTestId("oriso-person-letters").textContent).toBe(
+      "A",
+    );
+    // The same stand-in a tile gives him: letters from his name.
+    expect(within(ben).getByTestId("oriso-person-letters").textContent).toBe(
+      "BO",
     );
   });
 });

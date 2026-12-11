@@ -148,9 +148,19 @@ export interface ConfigOptions {
   matrix_rtc_session?: {
     /**
      * How long (in milliseconds) to wait before rotating end-to-end media encryption keys
-     * when someone leaves a call.
+     * when someone leaves a call. Element Call always uses to-device keys, whose
+     * key manager has no such delay, so this value only serves as the fallback
+     * for `use_key_delay_ms`, which is what it was meant to control.
      */
     wait_for_key_rotation_ms?: number;
+
+    /**
+     * How long (in milliseconds) a new media key is distributed before this
+     * client starts encrypting with it. If a key takes longer than this to
+     * reach the others, they see frozen video from this client until it
+     * arrives. Defaults to `wait_for_key_rotation_ms`, then to the SDK's 1000.
+     */
+    use_key_delay_ms?: number;
 
     /**
      * The duration (in milliseconds) after the most recent keep-alive (delayed leave event restart)

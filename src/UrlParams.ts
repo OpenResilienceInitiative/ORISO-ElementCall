@@ -116,9 +116,11 @@ export interface UrlProperties {
   /**
    * Whether this person may hand out a link to the running call.
    *
-   * Set by ORISO-Frontend (`orisoInvite=1`) when it can create one. The
-   * header then shows "Link teilen", which asks the host for the link with
-   * the `org.oriso.call.invite_link` widget action.
+   * Set by ORISO-Frontend (`orisoInvite=1`) when it can create one; the
+   * host can change it later with `org.oriso.call.invite_available`. The
+   * link itself is the host's share button's (#233): the call only keeps
+   * that button's place free, and shows upstream's invite button when the
+   * host has no link.
    */
   orisoInvite: boolean;
   /**

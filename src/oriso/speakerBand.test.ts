@@ -13,7 +13,6 @@ import {
   speakerBandPlace,
 } from "./speakerBand";
 import { KREIS_CENTRE_TEXT_MIN, kreisPlan } from "./kreis";
-import { stageBesideSpotlight } from "./spotlightRoom";
 import { type StageView } from "./ViewSwitcher";
 
 const desktop: SpeakerBandInput = {
@@ -97,37 +96,33 @@ describe("where the speaker band goes (R27)", () => {
   });
 });
 
-describe("the Kreis beside a shared screen (#2233 review)", () => {
+describe("the Kreis beside a shared screen (#2233 review, B11)", () => {
   // InCallView's grid at 1440x900 (header 72, bar 144).
   const GRID = { width: 1440, height: 684 };
 
-  it("measures the centre on the stage the grove gives it, not the whole grid", () => {
-    // The whole grid has room for "Susanne P. spricht" in the middle…
-    expect(kreisNamesSpeakerBeside(GRID, null)).toBe(true);
-    // …but a shared screen takes its band off the top or the bottom, the
-    // centre shrinks below the name, and the header has to say it.
-    for (const side of ["start", "end"] as const) {
-      expect(kreisNamesSpeakerBeside(GRID, side)).toBe(false);
+  it("names the speaker in the centre when nothing is shared", () => {
+    expect(kreisNamesSpeakerBeside(GRID, false)).toBe(true);
+  });
+
+  it("leaves the name to the header while a screen is shared, on any grid (B11)", () => {
+    // The grove draws a shared screen on the Kreis's own stage and no centre
+    // beside it, so nothing on the stage says who speaks.
+    for (const grid of [GRID, { width: 1920, height: 1080 }]) {
+      expect(kreisNamesSpeakerBeside(grid, true)).toBe(false);
       expect(
         speakerBandPlace({
           ...desktop,
           view: "kreis",
-          kreisNamesSpeaker: kreisNamesSpeakerBeside(GRID, side),
+          kreisNamesSpeaker: kreisNamesSpeakerBeside(grid, true),
         }),
       ).toBe("header");
     }
   });
 
-  it.each([null, "start", "end"] as const)(
-    "agrees with the centre the grove draws (%s)",
-    (side) => {
-      const { centre } = kreisPlan(
-        6,
-        stageBesideSpotlight(GRID.width, GRID.height, side),
-      );
-      expect(kreisNamesSpeakerBeside(GRID, side)).toBe(
-        centre.size >= KREIS_CENTRE_TEXT_MIN,
-      );
-    },
-  );
+  it("agrees with the centre the grove draws when nothing is shared", () => {
+    const { centre } = kreisPlan(6, { ...GRID, offsetY: 0 });
+    expect(kreisNamesSpeakerBeside(GRID, false)).toBe(
+      centre.size >= KREIS_CENTRE_TEXT_MIN,
+    );
+  });
 });

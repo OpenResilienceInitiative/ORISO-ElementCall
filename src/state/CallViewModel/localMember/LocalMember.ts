@@ -12,6 +12,7 @@ import {
   type LocalParticipant,
   type ScreenShareCaptureOptions,
   MediaDeviceFailure,
+  TrackEvent,
 } from "livekit-client";
 import { observeParticipantEvents } from "@livekit/components-core";
 import {
@@ -24,7 +25,11 @@ import {
   catchError,
   combineLatest,
   distinctUntilChanged,
+  EMPTY,
+  from,
+  fromEvent,
   map,
+  merge,
   type Observable,
   of,
   pairwise,
@@ -32,6 +37,10 @@ import {
   switchMap,
   tap,
   timer,
+  connect,
+  debounceTime,
+  skip,
+  take,
 } from "rxjs";
 import { type Logger } from "matrix-js-sdk/lib/logger";
 import { deepCompare } from "matrix-js-sdk/lib/utils";
@@ -69,6 +78,9 @@ import { type LocalMediaEncryptionState } from "../../../e2ee/matrixKeyProvider.
 import { and$ } from "../../../utils/observable.ts";
 
 const MEDIA_ENCRYPTION_WAIT_MS = 15_000;
+
+/** How long the camera must be left alone before a toggle updates the call intent. */
+const CAMERA_TOGGLE_QUIET_MS = 1000;
 
 export enum TransportState {
   /** Not even a transport is available to the LocalMembership */
@@ -627,19 +639,33 @@ export const createLocalMembership$ = ({
       }
     });
 
+  // The call intent follows the camera while this device is in the call. On
+  // (re)joining, the camera state of that moment goes out at once; after
+  // that, a burst of camera toggles comes out as one change, once the camera
+  // has been left alone for a second, instead of one membership state event
+  // per click (#225). Toggles in the lobby send nothing.
   const callIntent$ = scope.behavior(
-    combineLatest([
-      muteStates.video.enabled$,
-      homeserverConnected.combined$,
-      ownMembershipPresent$,
-    ]).pipe(
-      map(([videoEnabled, connected, ownMembershipPresent]) => {
-        if (!connected || !ownMembershipPresent) return null;
-        return videoEnabled ? ("video" as const) : ("audio" as const);
-      }),
+    combineLatest([homeserverConnected.combined$, ownMembershipPresent$]).pipe(
+      map(([connected, present]) => connected && present),
       distinctUntilChanged(),
-      // A rejoin needs its own update even if the media mode did not change.
-      map((intent) => (intent === null ? null : { intent })),
+      switchMap((inCall) =>
+        !inCall
+          ? of(null)
+          : muteStates.video.enabled$.pipe(
+              distinctUntilChanged(),
+              connect((enabled$) =>
+                merge(
+                  enabled$.pipe(take(1)),
+                  enabled$.pipe(skip(1), debounceTime(CAMERA_TOGGLE_QUIET_MS)),
+                ),
+              ),
+              map((video) => (video ? ("video" as const) : ("audio" as const))),
+              distinctUntilChanged(),
+              // A rejoin needs its own update even if the media mode did not
+              // change: each (re)join yields a fresh object.
+              map((intent) => ({ intent })),
+            ),
+      ),
     ),
   );
 
@@ -707,34 +733,75 @@ export const createLocalMembership$ = ({
     distinctUntilChanged(),
   );
   combineLatest([publicationChanges$, canSendMedia$])
-    .pipe(scope.bind())
-    .subscribe(([participant, canSend]) => {
-      if (!participant) return;
-      for (const { track } of participant.trackPublications.values()) {
-        if (!track) continue;
-        // LiveKit serializes both operations. Reading isUpstreamPaused here
-        // can miss a pause that has already been requested but not yet applied.
-        const publisher = publisher$.value;
-        const update = canSend ? track.resumeUpstream() : track.pauseUpstream();
-        void update.catch((error: unknown) => {
-          logger.error("Failed to update local media upstream", error);
-          if (canSend || !requiresMediaEncryption) return;
-          // LiveKit sets its paused flag before replacing the sender track.
-          // A rejected pause can leave that sender active despite the flag.
-          if (publisher && publisher$.value === publisher) {
-            suspensionError$.next(new LocalMediaEncryptionError(error));
-          }
-          track.stop();
-          void participant
-            .unpublishTrack(track)
-            .catch((unpublishError: unknown) => {
-              logger.error(
-                "Failed to unpublish the stopped local track",
-                unpublishError,
-              );
-            });
-        });
-      }
+    .pipe(
+      switchMap(([participant, canSend]) => {
+        if (!participant) return EMPTY;
+        const tracks = [...participant.trackPublications.values()].flatMap(
+          ({ track }) => (track ? [track] : []),
+        );
+        const toUpdate = (
+          track: LocalTrack,
+          processorChanged = false,
+        ): {
+          participant: LocalParticipant;
+          track: LocalTrack;
+          canSend: boolean;
+          processorChanged: boolean;
+        } => ({ participant, track, canSend, processorChanged });
+        if (canSend) return from(tracks.map((track) => toUpdate(track)));
+        // LiveKit sends again by itself while the gate is closed:
+        // - it resumes a paused upstream when it restarts a track (every
+        //   device switch, and Publisher's Chrome default microphone restart)
+        //   and on the MediaStreamTrack "unmute" event;
+        // - turning on background blur puts the processed track on the sender
+        //   without checking the pause (LocalTrack.setProcessor).
+        // Pause it again.
+        return merge(
+          from(tracks.map((track) => toUpdate(track))),
+          ...tracks.map((track) =>
+            fromEvent(track, TrackEvent.UpstreamResumed).pipe(
+              map(() => toUpdate(track)),
+            ),
+          ),
+          ...tracks.map((track) =>
+            fromEvent(track, TrackEvent.TrackProcessorUpdate).pipe(
+              map(() => toUpdate(track, true)),
+            ),
+          ),
+        );
+      }),
+      scope.bind(),
+    )
+    .subscribe(({ participant, track, canSend, processorChanged }) => {
+      // LiveKit serializes both operations. Reading isUpstreamPaused here
+      // can miss a pause that has already been requested but not yet applied.
+      const publisher = publisher$.value;
+      const update = canSend
+        ? track.resumeUpstream()
+        : processorChanged && track.isUpstreamPaused
+          ? // The track still reads as paused, so pauseUpstream() would do
+            // nothing: clear the sender directly. With VP8 as the primary
+            // codec LiveKit publishes no backup-codec senders.
+            (track.sender?.replaceTrack(null) ?? Promise.resolve())
+          : track.pauseUpstream();
+      void update.catch((error: unknown) => {
+        logger.error("Failed to update local media upstream", error);
+        if (canSend || !requiresMediaEncryption) return;
+        // LiveKit sets its paused flag before replacing the sender track.
+        // A rejected pause can leave that sender active despite the flag.
+        if (publisher && publisher$.value === publisher) {
+          suspensionError$.next(new LocalMediaEncryptionError(error));
+        }
+        track.stop();
+        void participant
+          .unpublishTrack(track)
+          .catch((unpublishError: unknown) => {
+            logger.error(
+              "Failed to unpublish the stopped local track",
+              unpublishError,
+            );
+          });
+      });
     });
 
   /**
@@ -903,6 +970,11 @@ export function enterRTCSession(
         matrixRtcSessionConfig?.delayed_leave_event_restart_local_timeout_ms,
       networkErrorRetryMs: matrixRtcSessionConfig?.network_error_retry_ms,
       makeKeyDelay: matrixRtcSessionConfig?.wait_for_key_rotation_ms,
+      // The to-device key manager ignores makeKeyDelay; useKeyDelay is the
+      // wait between sending a new key and encrypting with it.
+      useKeyDelay:
+        matrixRtcSessionConfig?.use_key_delay_ms ??
+        matrixRtcSessionConfig?.wait_for_key_rotation_ms,
       membershipEventExpiryMs:
         matrixRtcSessionConfig?.membership_event_expiry_ms,
       useExperimentalToDeviceTransport: true,
