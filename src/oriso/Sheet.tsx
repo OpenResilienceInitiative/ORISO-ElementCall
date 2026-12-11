@@ -106,7 +106,11 @@ export const SheetPortal: FC<Props> = ({ anchorRef, onClose, children }) => {
         aria-hidden="true"
         data-oriso-sheet-scrim=""
         data-testid="oriso-sheet-scrim"
-        // The tap ends here: it must not reach the call under the scrim.
+        // The tap ends here: it must not reach the call under the scrim,
+        // neither as a click nor as the touch the call counts as a tap on
+        // the screen (which would hide or show its controls).
+        onTouchStart={(e) => e.stopPropagation()}
+        onTouchEnd={(e) => e.stopPropagation()}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();

@@ -45,15 +45,15 @@ were hard to hit.
 
 3. **Contrast and transparency fall back to the surface.**
 
-   | Situation                                                  | Surface                     | Lens                    |
-   | ---------------------------------------------------------- | --------------------------- | ----------------------- |
-   | Standard                                                   | glass                       | lifted tint             |
-   | Following the host, light or dark                          | glass in the host's tokens  | the host's pressed tint |
-   | Medium contrast                                            | opaque canvas, 1px edge     | lifted tint             |
-   | High contrast                                              | opaque canvas, 1px edge     | **2px ring**, no fill   |
-   | `prefers-contrast: more`                                   | opaque canvas, 1px edge     | as the ORISO level says |
-   | `prefers-reduced-transparency` / no `backdrop-filter`      | the surface colour, no veil | lifted tint             |
-   | Over a video stage (`data-tone="dark"` band and view rail) | a dark glass for light ink  | the rail's light pill   |
+   | Situation                                                  | Surface                                                                                   | Lens                    |
+   | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------- |
+   | Standard                                                   | glass                                                                                     | lifted tint             |
+   | Following the host, light or dark                          | glass in the host's tokens                                                                | the host's pressed tint |
+   | Medium contrast                                            | opaque canvas, 1px edge                                                                   | lifted tint             |
+   | High contrast                                              | opaque canvas, 1px edge                                                                   | **2px ring**, no fill   |
+   | `prefers-contrast: more`                                   | opaque canvas, 1px edge                                                                   | as the ORISO level says |
+   | `prefers-reduced-transparency` / no `backdrop-filter`      | the surface colour, no veil                                                               | lifted tint             |
+   | Over a video stage (`data-tone="dark"` band and view rail) | `--oriso-glass-bg-dark`: 72% dark glass for light ink; opaque wherever the light glass is | the rail's light pill   |
 
    The host's glass mixes its canvas with 12% of its text colour: the
    dialog grey in light, a lifted grey in dark — never near white.
@@ -73,7 +73,9 @@ were hard to hit.
    modal**, like the desktop popovers: no `aria-modal`, no focus trap, the
    call keeps running behind it. Focus never stays behind the scrim
    either: when it moves to anything outside the sheets and the trigger,
-   the sheet closes, as a tap outside does.
+   the sheet closes, as a tap outside does. A sheet sits above the part of an embedding
+   frame that the browser's own bar hides (`--oriso-visible-h`, #208) and
+   clear of a landscape notch, and it closes when the bar hides itself.
    Sheets mount at the call's root (`SheetPortal`), so no header or bar with
    a backdrop filter becomes their containing block. On a desktop the same
    panels stay popovers over the bar. "Hintergrund" has no phone entry today

@@ -60,6 +60,13 @@ Please see LICENSE in the repository root for full details.
   --oriso-lens-shadow:
     0 1px 2px rgb(0 0 0 / 12%), 0 4px 12px rgb(0 0 0 / 10%),
     inset 0 1px 0 rgb(255 255 255 / 60%);
+  /* Over a video stage (the dark tone of the view rail and the header's
+     speaker band): a dark glass for light ink, as dense as the rail was
+     before the glass (#253 review), so white icons stay legible over a
+     bright or yellow stage. */
+  --oriso-glass-bg-dark: rgb(28 28 26 / 72%);
+  --oriso-glass-shadow-dark:
+    inset 0 1px 0 rgb(255 255 255 / 10%), 0 0 0 1px rgb(255 255 255 / 8%);
   /* Behind a phone sheet: lighter than a dialog's, the call stays readable. */
   --oriso-glass-scrim: rgb(12 12 13 / 22%);
   /* The smallest thing anybody taps in the call. */
@@ -102,6 +109,8 @@ body[data-oriso-contrast-level],
 body[data-oriso-contrast-level] [data-oriso-follow-host] {
   --oriso-glass-bg: var(--cpd-color-bg-canvas-default, #fff);
   --oriso-glass-bg-text: var(--cpd-color-bg-canvas-default, #fff);
+  --oriso-glass-bg-dark: rgb(28 28 26);
+  --oriso-glass-shadow-dark: 0 0 0 1px rgb(255 255 255 / 60%);
   --oriso-glass-filter: none;
   --oriso-glass-shadow: inset 0 0 0 1px
     var(--cpd-color-border-interactive-primary, #1a1c1e);
@@ -121,6 +130,8 @@ body[data-oriso-contrast-level="high"] [data-oriso-follow-host] {
   [data-oriso-follow-host] {
     --oriso-glass-bg: var(--cpd-color-bg-canvas-default, #fff);
     --oriso-glass-bg-text: var(--cpd-color-bg-canvas-default, #fff);
+    --oriso-glass-bg-dark: rgb(28 28 26);
+    --oriso-glass-shadow-dark: 0 0 0 1px rgb(255 255 255 / 60%);
     --oriso-glass-filter: none;
     --oriso-glass-shadow: inset 0 0 0 1px
       var(--cpd-color-border-interactive-primary, #1a1c1e);
@@ -132,6 +143,7 @@ body[data-oriso-contrast-level="high"] [data-oriso-follow-host] {
   [data-oriso-follow-host] {
     --oriso-glass-bg: var(--oriso-glass-surface);
     --oriso-glass-bg-text: var(--oriso-glass-surface);
+    --oriso-glass-bg-dark: rgb(28 28 26);
     --oriso-glass-filter: none;
   }
 }
@@ -141,5 +153,6 @@ body[data-oriso-contrast-level="high"] [data-oriso-follow-host] {
   [data-oriso-follow-host] {
     --oriso-glass-bg: var(--oriso-glass-surface);
     --oriso-glass-bg-text: var(--oriso-glass-surface);
+    --oriso-glass-bg-dark: rgb(28 28 26);
   }
 }

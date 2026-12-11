@@ -21,12 +21,20 @@ Please see LICENSE in the repository root for full details.
  */
 .sheet[data-sheet="true"] {
   position: fixed;
-  inset-block: auto max(16px, env(safe-area-inset-bottom, 0px));
-  inset-inline: 16px;
+  /* Above the part of an embedding frame the browser's own bar hides
+     (--oriso-visible-h, #208) and above the home indicator; clear of a
+     landscape notch at the sides. */
+  inset-block: auto
+    calc(
+      100dvh - var(--oriso-visible-h, 100dvh) +
+        max(16px, env(safe-area-inset-bottom, 0px))
+    );
+  inset-inline: max(16px, env(safe-area-inset-left, 0px))
+    max(16px, env(safe-area-inset-right, 0px));
   z-index: 40;
   inline-size: auto;
   max-inline-size: none;
-  max-block-size: min(78dvh, calc(100dvh - 96px));
+  max-block-size: min(78dvh, calc(var(--oriso-visible-h, 100dvh) - 96px));
   translate: none;
   overflow: auto;
   overscroll-behavior: contain;

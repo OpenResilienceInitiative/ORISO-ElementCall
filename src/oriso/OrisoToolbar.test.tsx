@@ -586,6 +586,17 @@ describe("Interagieren im Call, behind the hand (#234)", () => {
     expect(openInteractions().dataset.sheet).toBeUndefined();
   });
 
+  // #253 review: portalled out of the bar, the sheet would outlive a bar
+  // that hid itself, and the bar's touch handler would cancel its taps.
+  it("closes the phone sheet when the bar hides", () => {
+    const p = props({ onReact: react(), compact: true });
+    const { rerender } = render(<OrisoToolbar {...p} />);
+    openInteractions();
+    rerender(<OrisoToolbar {...p} hidden />);
+    expect(screen.queryByTestId("oriso-interactions")).toBeNull();
+    expect(screen.queryByTestId("oriso-sheet-scrim")).toBeNull();
+  });
+
   it("has no accessibility violations, open", async () => {
     const { container } = render(
       <OrisoToolbar
@@ -769,6 +780,20 @@ describe("the call menu in a phone's header (S9)", () => {
     expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
     expect(screen.queryByTestId("oriso-sheet-scrim")).toBeNull();
     expect(callClick).not.toHaveBeenCalled();
+  });
+
+  it("keeps a touch on the scrim from reaching the call as a tap on the screen", () => {
+    const callTouch = vi.fn();
+    render(
+      <div data-oriso="true" onTouchEnd={callTouch}>
+        <OrisoMobileMenu {...menuProps()} />
+      </div>,
+    );
+    fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
+    const scrim = screen.getByTestId("oriso-sheet-scrim");
+    fireEvent.touchStart(scrim);
+    fireEvent.touchEnd(scrim);
+    expect(callTouch).not.toHaveBeenCalled();
   });
 
   /*

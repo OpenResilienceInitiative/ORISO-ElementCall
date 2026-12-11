@@ -124,6 +124,11 @@ interface Props extends CallMenuProps {
    * hang-up at its end. No `⋮` — the call menu is in the header there.
    */
   compact?: boolean;
+  /**
+   * The bar is hidden (a flat window after a while without a tap). A phone
+   * sheet lives outside the bar, so it closes with it (#253 review).
+   */
+  hidden?: boolean;
   className?: string;
 }
 
@@ -169,6 +174,7 @@ export const OrisoToolbar: FC<Props> = ({
   pointerFull = false,
   onTouchEnd,
   compact = false,
+  hidden = false,
   className,
 }) => {
   const { t } = useTranslation();
@@ -261,6 +267,7 @@ export const OrisoToolbar: FC<Props> = ({
             onPointingChange={onPointingChange}
             pointerFull={pointerFull}
             sheet={compact}
+            barHidden={hidden}
             onOpen={() => {
               people.close(false);
               setMenuOpen(false);
@@ -626,6 +633,8 @@ const HandButton: FC<{
   pointerFull: boolean;
   /** On a phone: a sheet from the bottom instead of a strip (#250). */
   sheet: boolean;
+  /** The bar hid: the strip or sheet closes with it. */
+  barHidden: boolean;
   /** The bar's other popovers close when this one opens. */
   onOpen: () => void;
   onTouchEnd?: (e: TouchEvent) => void;
@@ -639,6 +648,7 @@ const HandButton: FC<{
   onPointingChange,
   pointerFull,
   sheet,
+  barHidden,
   onOpen,
   onTouchEnd,
 }) => {
@@ -652,6 +662,11 @@ const HandButton: FC<{
   const held = useRef(false);
   useMenuPopover(open, setOpen, triggerRef, panelRef);
   useEffect(() => (): void => clearTimeout(timer.current), []);
+  // Portalled as a sheet, it would outlive the hidden bar, and the bar's
+  // touch handler would cancel every tap on it.
+  useEffect(() => {
+    if (barHidden) setOpen(false);
+  }, [barHidden]);
 
   const pointerOffered = pointing !== null && onPointingChange !== null;
   const hasMenu = onReact !== null || pointerOffered;

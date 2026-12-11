@@ -63,6 +63,21 @@ describe("ORISO glass tokens (#250)", () => {
     expect(high).toContain("inset 0 0 0 2px");
   });
 
+  it("keeps the dark glass over a video stage dense, and opaque wherever the glass is", () => {
+    // #253 review: a 55% copy in two files stayed see-through in high
+    // contrast and let white icons fade over a yellow stage.
+    expect(block(glass, ":root {")).toContain(
+      "--oriso-glass-bg-dark: rgb(28 28 26 / 72%)",
+    );
+    const contrast = block(glass, "body[data-oriso-contrast-level],");
+    expect(contrast).toContain("--oriso-glass-bg-dark: rgb(28 28 26);");
+    for (const file of ["ViewSwitcher.module.css", "WaveBand.module.css"]) {
+      const css = read(file);
+      expect(css).toContain("var(--oriso-glass-bg-dark)");
+      expect(css).not.toContain("rgb(28 28 26 / 55%)");
+    }
+  });
+
   it("drops the veil for reduced transparency and without backdrop blur", () => {
     expect(glass).toContain("@media (prefers-reduced-transparency: reduce)");
     expect(glass).toContain("@supports not (backdrop-filter: blur(1px))");
