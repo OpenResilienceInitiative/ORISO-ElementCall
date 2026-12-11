@@ -655,6 +655,15 @@ export const InCallView: FC<InCallViewProps> = ({
    * offers its link.
    */
   const hostShareShown = useOrisoHostShare();
+  /*
+   * The link is the host's only while the host may draw its button: when it
+   * says it draws none (`host_share: false`), the call offers upstream's own
+   * invite again (#239 review, Frank 11 Dec 2026, option A). That invite
+   * exists only where the call has a link of its own (`onShareClick`, public
+   * rooms) and not on a phone; elsewhere the host must draw its button or
+   * send `invite_available: false`.
+   */
+  const linkIsHosts = hostOwnsLink && hostShareShown !== false;
   const hostSharePlace: HostSharePlace = orisoMobile ? "header" : "corner";
   useOrisoHostSharePlace(
     orisoEnabled && hostShareShown === true,
@@ -1229,7 +1238,7 @@ export const InCallView: FC<InCallViewProps> = ({
                 fullscreen={orisoWindow.fullscreen}
               />
             )}
-            {!hostOwnsLink &&
+            {!linkIsHosts &&
               !orisoMobile &&
               headerStyle === "standard" &&
               onShareClick !== null && (
