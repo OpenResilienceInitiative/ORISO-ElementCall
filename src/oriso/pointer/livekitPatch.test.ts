@@ -8,7 +8,7 @@ Please see LICENSE in the repository root for full details.
 /**
  * The laser pointer depends on `.yarn/patches/livekit-client-*.patch`.
  *
- * Upstream livekit-client (2.16.1, and still 2.26.2) seals a data packet but
+ * Upstream livekit-client (2.16.1, and still 2.26.3) seals a data packet but
  * leaves its `encryptionType` at NONE, and the receiver reports that field
  * as it is — so every sealed pointer looked unsealed and `PointerChannel`
  * dropped it. The patch marks sealed packets GCM when sending and, when
