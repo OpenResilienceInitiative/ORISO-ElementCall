@@ -1446,7 +1446,8 @@ describe("the call on a phone (S9)", () => {
     createInCallView({ crowd: true });
     fireEvent.click(await screen.findByTestId("oriso-mobile-menu"));
     const menu = screen.getByTestId("oriso-call-menu");
-    expect(menu.dataset.placement).toBe("header");
+    // A sheet from the bottom since #250, no longer hung from the header.
+    expect(menu.dataset.placement).toBe("sheet");
     expect(within(menu).getByTestId("view-switcher")).toBeInTheDocument();
     const float = within(menu).getByRole("button", { name: "Float" });
     fireEvent.click(float);

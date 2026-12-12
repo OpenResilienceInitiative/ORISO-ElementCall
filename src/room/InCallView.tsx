@@ -1632,6 +1632,7 @@ export const InCallView: FC<InCallViewProps> = ({
             {...callMenu}
             className={styles.orisoToolbar}
             compact={orisoMobile}
+            hidden={!showFooter}
             audioMuted={!audioEnabled || mediaError !== null}
             onToggleAudio={mediaError === null ? toggleAudio : null}
             showVideo={!orisoAudioOnly}

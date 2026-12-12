@@ -1,0 +1,217 @@
+/*
+Copyright 2026 Open Resilience Initiative
+
+SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE in the repository root for full details.
+*/
+
+/*
+ * ORISO glass, the one recipe every floating surface of the call takes
+ * (#250, docs/design/call-glass.md). It is ORISO-Frontend's mobile bar
+ * (mobileNavigation.scss) in the M3 dialog surface: a veil of the dialog
+ * grey over a blurred, saturated stage, a light rim, the dialog's shadow.
+ * Surfaces use the tokens, never their own copies of the values:
+ *
+ *   background: var(--oriso-glass-bg);
+ *   backdrop-filter: var(--oriso-glass-filter);
+ *   box-shadow: var(--oriso-glass-shadow);
+ *   color: var(--oriso-glass-ink);
+ *
+ * A surface with rows of text (a menu, a sheet, a popover) takes the
+ * `-text` tokens instead: in light it is the solid ORISO dialog surface
+ * (#eae7e8, M3 surface-container-high, as the knock dialog), in dark the
+ * denser glass (product owner's review, 9 Dec 2026, #250):
+ *
+ *   background: var(--oriso-glass-bg-text);
+ *   backdrop-filter: var(--oriso-glass-filter-text);
+ *   box-shadow: var(--oriso-glass-shadow-text);
+ *
+ * and an item that is on (microphone live, hand raised, view chosen, menu
+ * open) sits on the lens:
+ *
+ *   background: var(--oriso-lens);
+ *   color: var(--oriso-lens-ink);
+ *   box-shadow: var(--oriso-lens-shadow);
+ *
+ * Tokens are declared where the look is decided — the document, the host's
+ * appearance, the contrast level — so a surface portalled anywhere inside
+ * the call (a phone sheet) still gets the right ones. Each block repeats the
+ * derived tokens because a custom property resolves where it is declared.
+ */
+
+:root {
+  --oriso-glass-surface: #eae7e8;
+  --oriso-glass-tint: 72%;
+  /* Surfaces that carry text (menus, sheets, popovers). In light: the
+     ORISO dialog surface, solid, no blur, the dialog's shadow (#250
+     review, points 1 and 3). Dark re-declares them as the denser glass. */
+  --oriso-glass-surface-text: #eae7e8;
+  --oriso-glass-tint-text: 100%;
+  --oriso-glass-filter-text: none;
+  --oriso-glass-shadow-text:
+    0 0 0 1px rgb(12 12 13 / 6%), 0 16px 24px rgb(12 12 13 / 16%),
+    0 4px 6px rgb(12 12 13 / 10%);
+  --oriso-glass-ink: #1a1c1e;
+  --oriso-glass-ink-muted: rgb(26 28 30 / 72%);
+  --oriso-glass-hover: rgb(26 28 30 / 8%);
+  --oriso-glass-rule: rgb(26 28 30 / 14%);
+  --oriso-glass-bg: color-mix(
+    in srgb,
+    var(--oriso-glass-surface) var(--oriso-glass-tint),
+    transparent
+  );
+  --oriso-glass-bg-text: color-mix(
+    in srgb,
+    var(--oriso-glass-surface-text) var(--oriso-glass-tint-text),
+    transparent
+  );
+  --oriso-glass-filter: blur(24px) saturate(190%) brightness(1.04);
+  --oriso-glass-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 70%),
+    inset 0 0 0 1px rgb(255 255 255 / 30%), 0 0 0 1px rgb(12 12 13 / 6%),
+    0 16px 24px rgb(12 12 13 / 16%), 0 4px 6px rgb(12 12 13 / 10%);
+  --oriso-lens: color-mix(in srgb, #e4e2e2 75%, #fff 25%);
+  --oriso-lens-ink: var(--oriso-primary-text, #a5000a);
+  --oriso-lens-shadow:
+    0 1px 2px rgb(0 0 0 / 12%), 0 4px 12px rgb(0 0 0 / 10%),
+    inset 0 1px 0 rgb(255 255 255 / 60%);
+  /* Over a video stage (the dark tone of the view rail and the header's
+     speaker band): a dark glass for light ink, as dense as the rail was
+     before the glass (#253 review), so white icons stay legible over a
+     bright or yellow stage. */
+  --oriso-glass-bg-dark: rgb(28 28 26 / 72%);
+  --oriso-glass-shadow-dark:
+    inset 0 1px 0 rgb(255 255 255 / 10%), 0 0 0 1px rgb(255 255 255 / 8%);
+  /* Behind a phone sheet in light: a light veil with ORISO-Frontend's
+     2px scrim blur, never a grey one, which turned the pastel stage a
+     muddy brown (#250 review, point 2). Lighter than a dialog's (80%):
+     the call stays readable. Dark re-declares it. */
+  --oriso-glass-scrim: rgb(255 255 255 / 56%);
+  --oriso-glass-scrim-filter: blur(2px);
+  /* Rows of a phone sheet: a touch larger in light (#250 review, point 5). */
+  --oriso-sheet-row-label: 18px;
+  --oriso-sheet-row-line: 24px;
+  --oriso-sheet-row-icon: 24px;
+  /* The smallest thing anybody taps in the call. */
+  --oriso-touch-min: 44px;
+}
+
+/* Following the host's look, light and dark alike: the host canvas with a
+   little of its text colour — the dialog grey in light, a lifted grey in
+   dark, never near white. */
+[data-oriso-follow-host] {
+  --oriso-glass-surface: color-mix(
+    in srgb,
+    var(--cpd-color-bg-canvas-default) 88%,
+    var(--cpd-color-text-primary) 12%
+  );
+  /* Text surfaces in light: the host's dialog surface (surface-container-high). */
+  --oriso-glass-surface-text: var(--cpd-color-bg-subtle-primary, #eae7e8);
+  --oriso-glass-ink: var(--cpd-color-text-primary);
+  --oriso-glass-ink-muted: var(--cpd-color-text-secondary);
+  --oriso-glass-hover: var(--cpd-color-bg-action-secondary-pressed);
+  --oriso-glass-rule: var(--cpd-color-border-interactive-secondary);
+  --oriso-glass-bg: color-mix(
+    in srgb,
+    var(--oriso-glass-surface) var(--oriso-glass-tint),
+    transparent
+  );
+  --oriso-glass-bg-text: color-mix(
+    in srgb,
+    var(--oriso-glass-surface-text) var(--oriso-glass-tint-text),
+    transparent
+  );
+  --oriso-glass-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 18%),
+    inset 0 0 0 1px rgb(255 255 255 / 10%), 0 16px 24px rgb(12 12 13 / 18%),
+    0 4px 6px rgb(12 12 13 / 12%);
+  --oriso-lens: var(--cpd-color-bg-action-secondary-pressed);
+  --oriso-lens-ink: var(--cpd-color-text-action-accent);
+}
+
+/* Dark keeps the glass everywhere (#250 review: "dark looks right"): text
+   surfaces are the denser veil of the glass surface, the scrim is dark,
+   sheet rows keep their size. Before the contrast rules, which win. */
+body.cpd-theme-dark [data-oriso-follow-host],
+body.cpd-theme-dark-hc [data-oriso-follow-host] {
+  --oriso-glass-surface-text: var(--oriso-glass-surface);
+  --oriso-glass-tint-text: 86%;
+  --oriso-glass-filter-text: var(--oriso-glass-filter);
+  --oriso-glass-shadow-text: var(--oriso-glass-shadow);
+  --oriso-glass-scrim: rgb(12 12 13 / 22%);
+  --oriso-glass-scrim-filter: none;
+  --oriso-sheet-row-label: 17px;
+  --oriso-sheet-row-line: 22px;
+  --oriso-sheet-row-icon: 21px;
+}
+
+/* Medium and high contrast: an opaque surface with a real edge. */
+body[data-oriso-contrast-level],
+body[data-oriso-contrast-level] [data-oriso-follow-host] {
+  --oriso-glass-bg: var(--cpd-color-bg-canvas-default, #fff);
+  --oriso-glass-bg-text: var(--cpd-color-bg-canvas-default, #fff);
+  --oriso-glass-bg-dark: rgb(28 28 26);
+  --oriso-glass-shadow-dark: 0 0 0 1px rgb(255 255 255 / 60%);
+  --oriso-glass-filter: none;
+  --oriso-glass-filter-text: none;
+  --oriso-glass-shadow: inset 0 0 0 1px
+    var(--cpd-color-border-interactive-primary, #1a1c1e);
+  --oriso-glass-shadow-text: var(--oriso-glass-shadow);
+  --oriso-glass-scrim-filter: none;
+}
+
+/* Light, medium contrast: the dialog surface, solid, with the edge; high
+   contrast stays the canvas, near white, with the edge (#250 review,
+   point 4). */
+body.cpd-theme-light[data-oriso-contrast-level="medium"],
+body.cpd-theme-light[data-oriso-contrast-level="medium"]
+  [data-oriso-follow-host] {
+  --oriso-glass-bg: var(--cpd-color-bg-subtle-primary, #eae7e8);
+  --oriso-glass-bg-text: var(--cpd-color-bg-subtle-primary, #eae7e8);
+}
+
+/* High contrast: the lens becomes a clear 2px ring (the mobile bar's rule). */
+body[data-oriso-contrast-level="high"],
+body[data-oriso-contrast-level="high"] [data-oriso-follow-host] {
+  --oriso-lens: transparent;
+  --oriso-lens-shadow: inset 0 0 0 2px currentcolor;
+}
+
+/* The system asks for more contrast or less transparency, or the browser
+   cannot blur: the surface itself, no veil. */
+@media (prefers-contrast: more) {
+  :root,
+  [data-oriso-follow-host] {
+    --oriso-glass-bg: var(--cpd-color-bg-canvas-default, #fff);
+    --oriso-glass-bg-text: var(--cpd-color-bg-canvas-default, #fff);
+    --oriso-glass-bg-dark: rgb(28 28 26);
+    --oriso-glass-shadow-dark: 0 0 0 1px rgb(255 255 255 / 60%);
+    --oriso-glass-filter: none;
+    --oriso-glass-filter-text: none;
+    --oriso-glass-shadow: inset 0 0 0 1px
+      var(--cpd-color-border-interactive-primary, #1a1c1e);
+    --oriso-glass-shadow-text: var(--oriso-glass-shadow);
+    --oriso-glass-scrim-filter: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  [data-oriso-follow-host] {
+    --oriso-glass-bg: var(--oriso-glass-surface);
+    --oriso-glass-bg-text: var(--oriso-glass-surface-text);
+    --oriso-glass-bg-dark: rgb(28 28 26);
+    --oriso-glass-filter: none;
+    --oriso-glass-filter-text: none;
+    --oriso-glass-scrim-filter: none;
+  }
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  :root,
+  [data-oriso-follow-host] {
+    --oriso-glass-bg: var(--oriso-glass-surface);
+    --oriso-glass-bg-text: var(--oriso-glass-surface-text);
+    --oriso-glass-bg-dark: rgb(28 28 26);
+  }
+}

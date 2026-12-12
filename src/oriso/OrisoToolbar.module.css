@@ -172,11 +172,12 @@ Please see LICENSE in the repository root for full details.
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: 28px;
-  background: rgb(250 249 249);
-  color: rgb(45 44 40);
-  box-shadow:
-    inset 0 0 0 2px var(--cpd-color-border-focused, #a5000a),
-    0 14px 32px rgb(0 0 0 / 20%);
+  /* A text surface (glass.css, #250): the dialog colour in light, the
+     denser glass in dark. */
+  background: var(--oriso-glass-bg-text);
+  backdrop-filter: var(--oriso-glass-filter-text);
+  box-shadow: var(--oriso-glass-shadow-text);
+  color: var(--oriso-glass-ink);
 }
 
 /* The title gets padding of its own, so a keyboard's focus ring has room
@@ -440,43 +441,6 @@ Please see LICENSE in the repository root for full details.
   box-shadow: none;
 }
 
-/* The call menu under the header's ⋮ on a phone (S9). */
-.menu[data-placement="header"] {
-  inset-block-start: calc(100% + var(--oriso-menu-block-gap, 0px) + 8px);
-  inset-block-end: auto;
-  inset-inline-end: var(--oriso-menu-inline-offset, 0px);
-  inset-inline-start: auto;
-  translate: none;
-  z-index: 30;
-  inline-size: calc(100dvw - 32px);
-  max-block-size: max(
-    0px,
-    calc(
-      var(--oriso-visible-h, 100dvh) - var(--oriso-menu-anchor-bottom, 80px) -
-        var(--oriso-footer-h, 0px) - 16px
-    )
-  );
-}
-
-/*
- * A short or narrow phone (320×640, landscape 844×390, call audit #2618):
- * the menu under the ⋮ may run down over the bar instead of stopping above
- * it, so it shows as many rows as the screen holds, and a fade at its lower
- * edge says there is more to scroll ("Gespräch verlassen" was out of view).
- */
-@media (max-height: 700px), (max-width: 360px) {
-  .menu[data-placement="header"] {
-    z-index: 40;
-    max-block-size: max(
-      0px,
-      calc(
-        var(--oriso-visible-h, 100dvh) - var(--oriso-menu-anchor-bottom, 80px) -
-          16px
-      )
-    );
-  }
-}
-
 .menuSection {
   display: flex;
   flex-direction: column;
@@ -514,44 +478,21 @@ Please see LICENSE in the repository root for full details.
   outline-offset: 2px;
 }
 
-[data-oriso-follow-host] :is(.bar, .mobileTrigger) {
-  background: var(--cpd-color-bg-canvas-default);
-  color: var(--cpd-color-icon-primary);
-}
-
-/*
- * Standard contrast keeps the call's soft depth: the bar floats on a
- * shadow, as the app's own floating bars do, and the ⋮ has a quiet ring.
- * The hard outlines are the medium and high contrast look only — drawn
- * always, the standard call read as high contrast (Frank, 3 Dec).
- */
-[data-oriso-follow-host] .bar {
-  box-shadow:
-    0 4px 8px 3px rgb(0 0 0 / 12%),
-    0 1px 3px rgb(0 0 0 / 20%);
-}
-
-/* On a dark canvas a shadow does not show: the bar is a surface above it. */
-:global(.cpd-theme-dark) [data-oriso-follow-host] .bar {
-  background: var(--cpd-color-bg-subtle-secondary);
-}
-
 [data-oriso-follow-host] .mobileTrigger {
   border-color: var(--cpd-color-border-interactive-secondary);
-}
-
-body[data-oriso-contrast-level] [data-oriso-follow-host] .bar {
-  background: var(--cpd-color-bg-canvas-default);
-  box-shadow: inset 0 0 0 1px var(--cpd-color-border-interactive-secondary);
 }
 
 body[data-oriso-contrast-level] [data-oriso-follow-host] .mobileTrigger {
   border-color: var(--cpd-color-border-interactive-primary);
 }
 
+/* Open: on the lens, as the bar's open ⋮ (#250); this rule outranks the
+   plain `.mobileTrigger[aria-expanded]` below for every call that follows
+   the host. */
 [data-oriso-follow-host] .mobileTrigger[aria-expanded="true"] {
-  background: var(--cpd-color-bg-action-tertiary-selected);
-  border-color: var(--cpd-color-border-focused);
+  background: var(--oriso-lens);
+  color: var(--oriso-lens-ink);
+  box-shadow: var(--oriso-lens-shadow);
 }
 
 [data-oriso-follow-host] .button {
@@ -597,23 +538,6 @@ body[data-oriso-contrast-level] [data-oriso-follow-host] .mobileTrigger {
   [data-oriso-follow-host] .entry:hover {
     background: var(--cpd-color-bg-action-secondary-hovered);
   }
-}
-
-[data-oriso-follow-host] .menu {
-  background: var(--cpd-color-bg-canvas-default);
-  color: var(--cpd-color-text-primary);
-  box-shadow: 0 14px 32px rgb(0 0 0 / 20%);
-}
-
-:global(.cpd-theme-dark) [data-oriso-follow-host] .menu {
-  background: var(--cpd-color-bg-subtle-secondary);
-}
-
-body[data-oriso-contrast-level] [data-oriso-follow-host] .menu {
-  background: var(--cpd-color-bg-canvas-default);
-  box-shadow:
-    inset 0 0 0 1px var(--cpd-color-border-interactive-primary),
-    0 14px 32px rgb(0 0 0 / 20%);
 }
 
 [data-oriso-follow-host] .menu .section + .section {
@@ -672,27 +596,6 @@ body[data-oriso-contrast-level]
   outline-color: var(--cpd-color-border-focused, currentColor);
 }
 
-/* Scroll shadows on the header menu (call audit, #2618): a cover on the
-   content's end scrolls away with it; a shade fixed at the box's lower edge
-   shows while rows are still below. The surface is the menu's own. */
-.menu {
-  --oriso-menu-surface: rgb(250 249 249);
-}
-
-[data-oriso-follow-host] .menu {
-  --oriso-menu-surface: var(--cpd-color-bg-canvas-default);
-}
-
-.menu[data-placement="header"],
-[data-oriso-follow-host] .menu[data-placement="header"] {
-  background:
-    linear-gradient(transparent, var(--oriso-menu-surface) 70%) center bottom /
-      100% 40px no-repeat local,
-    radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 22%), transparent)
-      center bottom / 100% 16px no-repeat scroll,
-    var(--oriso-menu-surface);
-}
-
 /* The hand and "Interagieren im Call" behind it (#234). */
 /* No containing block of its own: the panel above is placed on the whole
    toolbar, as the call menu is, so it never runs off a phone's edge. */
@@ -733,7 +636,6 @@ body[data-oriso-contrast-level]
    over a blurred, saturated stage, a light rim on top and the dialog's
    shadow. White glass vanished over a white slide (Frank, 9 Dec). */
 .interactions {
-  /* The glass tokens come from .toolbar, which holds the strip. */
   --oriso-reaction-px: 44px;
 
   inset-inline-end: auto;
@@ -745,22 +647,27 @@ body[data-oriso-contrast-level]
   box-sizing: border-box;
   overflow: visible;
   border-radius: calc(var(--oriso-reaction-px) / 2 + 6px);
-  color: var(--oriso-glass-ink);
-  background: color-mix(
-    in srgb,
-    var(--oriso-glass-surface) var(--oriso-glass-tint),
-    transparent
-  );
+}
+
+/* The strip carries icons only: glass, as the bar, in light too (#250
+   review, point 3) — also as a phone sheet, where it outranks the
+   sheet's text surface. */
+.interactions:not([data-sheet]),
+.menu.interactions[data-sheet="true"] {
+  background: var(--oriso-glass-bg);
   backdrop-filter: var(--oriso-glass-filter);
   box-shadow: var(--oriso-glass-shadow);
 }
 
-/* Where the browser has no backdrop blur, or the person asked for less
-   transparency: the dialog surface itself. */
-@supports not (backdrop-filter: blur(1px)) {
-  .interactions {
-    --oriso-glass-tint: 100%;
-  }
+/* On a phone the strip is a sheet (#250): its icons wrap, centred. */
+.interactions[data-sheet="true"] {
+  padding: 4px 12px 12px;
+  border-radius: 28px;
+}
+
+.interactions[data-sheet="true"] .strip {
+  flex-wrap: wrap;
+  justify-content: center;
 }
 
 .strip,
@@ -839,6 +746,12 @@ body[data-oriso-contrast-level]
   fill: var(--oriso-lens);
 }
 
+/* High contrast: the lens is a transparent ring, so the dot is cut out of
+   the drop in the strip's own (opaque) surface instead. */
+body[data-oriso-contrast-level="high"] .toggle[data-state="live"] .pointerDot {
+  fill: var(--oriso-glass-bg);
+}
+
 @media (hover) {
   .toggle[data-state="off"]:not(:disabled):hover,
   .reaction:not(:disabled):hover,
@@ -898,21 +811,6 @@ body[data-oriso-contrast-level]
   }
 }
 
-/* High contrast: an opaque surface and a real edge instead of a veil; the
-   chosen toggle a clear 2px ring instead of the lens (as the mobile bar). */
-body[data-oriso-contrast-level="high"] .interactions {
-  --oriso-glass-tint: 100%;
-  backdrop-filter: none;
-  box-shadow: 0 0 0 1px var(--cpd-color-border-interactive-primary);
-}
-
-body[data-oriso-contrast-level="high"]
-  .interactions
-  .toggle:is([data-state="raised"], [data-state="live"]) {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px var(--oriso-lens-ink);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .toggle,
   .reaction,
@@ -925,49 +823,17 @@ body[data-oriso-contrast-level="high"]
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .interactions {
-    --oriso-glass-tint: 100%;
-    backdrop-filter: none;
-  }
-}
-
 /*
- * The bar in the same glass as "Interagieren im Call" (Frank, 9 Dec 2026):
- * ORISO-Frontend's mobile bar (mobileNavigation.scss) in the M3 dialog's
- * surface colour, translucent over the stage, with a rim and the dialog's
- * shadow. White and opaque is the high contrast look only. A device that is
- * on, an open menu and a raised hand sit on the mobile bar's lens instead of
- * flat grey, blue or dark pills. Larger buttons with room between them: the
- * touch targets were too tight on a phone.
+ * The bar in ORISO glass (Frank, 9 Dec 2026; glass.css, #250). A device
+ * that is on, an open menu and a raised hand sit on the lens. Larger
+ * buttons with room between them: the touch targets were too tight on a
+ * phone.
  */
-.toolbar {
-  --oriso-glass-surface: #eae7e8;
-  --oriso-glass-tint: 72%;
-  --oriso-glass-ink: #1a1c1e;
-  --oriso-glass-hover: rgb(26 28 30 / 8%);
-  --oriso-lens: color-mix(in srgb, #e4e2e2 75%, #fff 25%);
-  --oriso-lens-ink: var(--oriso-primary-text, #a5000a);
-  --oriso-lens-shadow:
-    0 1px 2px rgb(0 0 0 / 12%), 0 4px 12px rgb(0 0 0 / 10%),
-    inset 0 1px 0 rgb(255 255 255 / 60%);
-  --oriso-glass-rule: rgb(26 28 30 / 14%);
-  --oriso-glass-filter: blur(24px) saturate(190%) brightness(1.04);
-  /* A light rim on top, the dialog's shadow below. */
-  --oriso-glass-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 70%),
-    inset 0 0 0 1px rgb(255 255 255 / 30%), 0 0 0 1px rgb(12 12 13 / 6%),
-    0 16px 24px rgb(12 12 13 / 16%), 0 4px 6px rgb(12 12 13 / 10%);
-}
-
 .bar,
 .mobileTrigger {
-  background: color-mix(
-    in srgb,
-    var(--oriso-glass-surface) var(--oriso-glass-tint),
-    transparent
-  );
+  background: var(--oriso-glass-bg);
   backdrop-filter: var(--oriso-glass-filter);
+  color: var(--oriso-glass-ink);
 }
 
 .bar {
@@ -975,11 +841,22 @@ body[data-oriso-contrast-level="high"]
   block-size: 72px;
   padding: 10px 12px;
   border-radius: 36px;
-  color: var(--oriso-glass-ink);
   box-shadow: var(--oriso-glass-shadow);
 }
 
-.button {
+.mobileTrigger {
+  border: 0;
+  box-shadow: var(--oriso-glass-shadow);
+}
+
+.mobileTrigger[aria-expanded="true"] {
+  background: var(--oriso-lens);
+  color: var(--oriso-lens-ink);
+  box-shadow: var(--oriso-lens-shadow);
+}
+
+.button,
+[data-oriso-follow-host] .button {
   inline-size: 52px;
   block-size: 52px;
   color: var(--oriso-glass-ink);
@@ -996,24 +873,38 @@ body[data-oriso-contrast-level="high"]
   block-size: 26px;
 }
 
-.button:is([data-state="live"], [data-state="open"]) .fill {
+.button:is([data-state="live"], [data-state="open"]) .fill,
+[data-oriso-follow-host]
+  .button:is([data-state="live"], [data-state="open"])
+  .fill {
   background: var(--oriso-lens);
   color: var(--oriso-glass-ink);
   box-shadow: var(--oriso-lens-shadow);
 }
 
-.button[data-state="raised"] .fill {
+.button[data-state="raised"] .fill,
+[data-oriso-follow-host] .button[data-state="raised"] .fill {
   background: var(--oriso-lens);
   color: var(--oriso-lens-ink);
   box-shadow: var(--oriso-lens-shadow);
 }
 
 @media (hover) {
-  .button[data-state="off"]:not(:disabled):hover .fill {
+  .button[data-state="off"]:not(:disabled):hover .fill,
+  [data-oriso-follow-host]
+    .button[data-state="off"]:not(:disabled):hover
+    .fill {
     background-color: var(--oriso-glass-hover);
   }
 
   .button:is(
+      [data-state="live"],
+      [data-state="open"],
+      [data-state="raised"]
+    ):not(:disabled):hover
+    .fill,
+  [data-oriso-follow-host]
+    .button:is(
       [data-state="live"],
       [data-state="open"],
       [data-state="raised"]
@@ -1033,7 +924,8 @@ body[data-oriso-contrast-level="high"]
     gap: 4px;
   }
 
-  .button {
+  .button,
+  [data-oriso-follow-host] .button {
     inline-size: 44px;
     block-size: 44px;
   }
@@ -1051,7 +943,8 @@ body[data-oriso-contrast-level="high"]
   padding: 8px 8px 8px 12px;
 }
 
-.toolbar[data-compact] .button {
+.toolbar[data-compact] .button,
+[data-oriso-follow-host] .toolbar[data-compact] .button {
   inline-size: 48px;
   block-size: 48px;
 }
@@ -1062,104 +955,30 @@ body[data-oriso-contrast-level="high"]
   border-radius: 23px;
 }
 
-/* Following the host's look, dark included: the same glass in its tokens. */
-[data-oriso-follow-host].toolbar,
-[data-oriso-follow-host] .toolbar {
-  /* The dialog grey in light, a lifted grey in dark: the canvas with a
-     little of the text colour, so it never comes out near white. */
-  --oriso-glass-surface: color-mix(
-    in srgb,
-    var(--cpd-color-bg-canvas-default) 88%,
-    var(--cpd-color-text-primary) 12%
-  );
-  --oriso-glass-ink: var(--cpd-color-icon-primary);
-  --oriso-glass-hover: var(--cpd-color-bg-action-secondary-pressed);
-  --oriso-lens: var(--cpd-color-bg-action-secondary-pressed);
-  --oriso-lens-ink: var(--cpd-color-text-action-accent);
-  --oriso-glass-rule: var(--cpd-color-border-interactive-secondary);
-  /* Dark-safe: a fainter rim, a slightly deeper shadow. */
-  --oriso-glass-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 18%),
-    inset 0 0 0 1px rgb(255 255 255 / 10%), 0 16px 24px rgb(12 12 13 / 18%),
-    0 4px 6px rgb(12 12 13 / 12%);
+/* Menu rows: at least the call's touch size (#250). */
+.menu .row {
+  min-block-size: max(52px, var(--oriso-touch-min));
 }
 
-[data-oriso-follow-host] .bar,
-:global(.cpd-theme-dark) [data-oriso-follow-host] .bar {
-  background: color-mix(
-    in srgb,
-    var(--oriso-glass-surface) var(--oriso-glass-tint),
-    transparent
-  );
-  box-shadow: var(--oriso-glass-shadow);
+.menu[data-sheet="true"] .row {
+  min-block-size: 56px;
 }
 
-[data-oriso-follow-host] .button,
-[data-oriso-follow-host]
-  .button:is([data-state="live"], [data-state="open"])
-  .fill {
-  color: var(--oriso-glass-ink);
+/* A phone sheet's rows: a touch larger label and icon in light (#250
+   review, point 5; the sizes are glass.css tokens, dark keeps 17/21px). */
+.menu[data-sheet="true"] .rowLabel,
+[data-oriso-follow-host] .menu[data-sheet="true"] .rowLabel {
+  font-size: calc(var(--oriso-sheet-row-label) * var(--font-scale, 1));
+  line-height: calc(var(--oriso-sheet-row-line) * var(--font-scale, 1));
 }
 
-[data-oriso-follow-host]
-  .button:is([data-state="live"], [data-state="open"], [data-state="raised"])
-  .fill {
-  background: var(--oriso-lens);
-  box-shadow: var(--oriso-lens-shadow);
+.menu[data-sheet="true"] .row > svg {
+  inline-size: var(--oriso-sheet-row-icon);
+  block-size: var(--oriso-sheet-row-icon);
 }
 
-[data-oriso-follow-host] .button[data-state="raised"] .fill {
-  color: var(--oriso-lens-ink);
-}
-
-/* Less transparency asked for, or no blur in this browser: the surface. */
-@media (prefers-reduced-transparency: reduce) {
-  .toolbar {
-    --oriso-glass-tint: 100%;
-  }
-
-  .bar,
-  .mobileTrigger {
-    backdrop-filter: none;
-  }
-}
-
-@supports not (backdrop-filter: blur(1px)) {
-  .toolbar {
-    --oriso-glass-tint: 100%;
-  }
-}
-
-/* High contrast: an opaque surface, a real edge, and 2px rings instead of
-   the lens — the white bar Frank saw is this look, not the standard one. */
-body[data-oriso-contrast-level="high"] .bar,
-body[data-oriso-contrast-level="high"] [data-oriso-follow-host] .bar {
-  background: var(--cpd-color-bg-canvas-default);
-  backdrop-filter: none;
-  box-shadow: inset 0 0 0 1px var(--cpd-color-border-interactive-primary);
-}
-
-body[data-oriso-contrast-level="high"]
-  .button:is([data-state="live"], [data-state="open"], [data-state="raised"])
-  .fill {
-  background: transparent;
-  box-shadow: inset 0 0 0 2px currentcolor;
-}
-
-/* The host's menu rule paints every popover opaque; the strip stays glass
-   (medium and high contrast keep their own opaque rule below it). */
-[data-oriso-follow-host] .menu.interactions,
-:global(.cpd-theme-dark) [data-oriso-follow-host] .menu.interactions {
-  background: color-mix(
-    in srgb,
-    var(--oriso-glass-surface) var(--oriso-glass-tint),
-    transparent
-  );
-  box-shadow: var(--oriso-glass-shadow);
-}
-
-body[data-oriso-contrast-level] [data-oriso-follow-host] .menu.interactions {
-  background: var(--cpd-color-bg-canvas-default);
-  backdrop-filter: none;
-  box-shadow: inset 0 0 0 1px var(--cpd-color-border-interactive-primary);
+/* Rules between sections in the glass's own colour. */
+.menu .section + .section,
+[data-oriso-follow-host] .menu .section + .section {
+  border-block-start-color: var(--oriso-glass-rule);
 }

@@ -108,3 +108,12 @@ Please see LICENSE in the repository root for full details.
 [data-oriso-follow-host] .close:focus-visible {
   outline-color: var(--cpd-color-border-focused);
 }
+
+/* ORISO glass (#250): the panel takes the call menu's glass (`.menu`); its
+   close button reaches the call's touch size. */
+.close {
+  inline-size: var(--oriso-touch-min, 44px);
+  block-size: var(--oriso-touch-min, 44px);
+  align-items: center;
+  justify-content: center;
+}
