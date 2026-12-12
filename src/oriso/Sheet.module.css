@@ -5,18 +5,20 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-/* Behind a phone sheet: a light veil, the call stays readable (#250). */
+/* Behind a phone sheet: a light veil in light, a dark one in dark; the
+   call stays readable (#250). */
 .scrim {
   position: fixed;
   inset: 0;
   z-index: 39;
   background: var(--oriso-glass-scrim);
+  backdrop-filter: var(--oriso-glass-scrim-filter);
   animation: fade-in 160ms ease-out;
 }
 
 /*
  * A phone sheet: from the bottom, 16px from the sides, above the home
- * indicator, in the call's glass. Panels add it with `data-sheet="true"`
+ * indicator, a text surface (the dialog colour in light, glass in dark). Panels add it with `data-sheet="true"`
  * and keep their own rows; only placement and surface are set here.
  */
 .sheet[data-sheet="true"] {
@@ -41,8 +43,8 @@ Please see LICENSE in the repository root for full details.
   padding-block-start: 4px;
   border-radius: 28px;
   background: var(--oriso-glass-bg-text);
-  backdrop-filter: var(--oriso-glass-filter);
-  box-shadow: var(--oriso-glass-shadow);
+  backdrop-filter: var(--oriso-glass-filter-text);
+  box-shadow: var(--oriso-glass-shadow-text);
   color: var(--oriso-glass-ink);
   animation: rise 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }

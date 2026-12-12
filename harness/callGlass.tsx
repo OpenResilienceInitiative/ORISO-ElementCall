@@ -25,18 +25,39 @@ interface Look {
   query: string;
 }
 
-/** The person's look: as the host sends it, or none (the light stage). */
-const LOOKS: readonly Look[] = [
-  { id: "standard", label: "Standard", query: "" },
-  { id: "light", label: "Hell", query: "&scheme=light" },
-  { id: "dark", label: "Dunkel", query: "&scheme=dark" },
-  {
-    id: "medium",
-    label: "Mittlerer Kontrast",
-    query: "&scheme=light&contrast=medium",
-  },
-  { id: "high", label: "Hoher Kontrast", query: "&scheme=light&contrast=high" },
-];
+/**
+ * The person's look: two schemes, each in three contrast levels (#250
+ * review, point 4). "Standard" is a contrast level, not a scheme: without a
+ * host the call looks like "Hell, Standard".
+ */
+const SCHEMES = [
+  { id: "light", label: "Hell" },
+  { id: "dark", label: "Dunkel" },
+] as const;
+const CONTRASTS = [
+  { id: "standard", label: "Standard" },
+  { id: "medium", label: "Mittel" },
+  { id: "high", label: "Hoch" },
+] as const;
+const LOOKS: readonly (Look & { scheme: string })[] = SCHEMES.flatMap(
+  (scheme) =>
+    CONTRASTS.map((contrast) => ({
+      id: `${scheme.id}-${contrast.id}`,
+      scheme: scheme.label,
+      label: `${scheme.label} · ${contrast.label}`,
+      query:
+        `&scheme=${scheme.id}` +
+        (contrast.id === "standard" ? "" : `&contrast=${contrast.id}`),
+    })),
+);
+
+/**
+ * The backdrop behind the group stage (#250 review, point 6): every menu
+ * must work on the calm sky as well as on the pastel clearing.
+ *   ?atmosphere=wolken | lichtung (the default)
+ */
+const pageParams = new URLSearchParams(window.location.search);
+const atmosphere = pageParams.get("atmosphere");
 
 interface Surface {
   id: string;
@@ -119,7 +140,7 @@ const SURFACES: readonly Surface[] = [
   },
 ];
 
-const only = new URLSearchParams(window.location.search).get("surface");
+const only = pageParams.get("surface");
 
 const Cell: FC<{ surface: Surface; look: Look }> = ({ surface, look }) => {
   const ref = useRef<HTMLIFrameElement>(null);
@@ -144,7 +165,11 @@ const Cell: FC<{ surface: Surface; look: Look }> = ({ surface, look }) => {
         <iframe
           ref={ref}
           title={`${surface.label} — ${look.label}`}
-          src={`./${surface.page}${sep}lang=de${look.query}`}
+          src={`./${surface.page}${sep}lang=de${look.query}${
+            atmosphere !== null && surface.page.startsWith("buehne")
+              ? `&atmosphere=${encodeURIComponent(atmosphere)}`
+              : ""
+          }`}
           width={w}
           height={h}
           loading="lazy"
@@ -170,9 +195,12 @@ function Page(): ReactNode {
         ORISO-Glas im Call
       </h1>
       <p style={{ margin: "0 0 24px", maxInlineSize: 760, lineHeight: 1.5 }}>
-        Jede schwebende Fläche des Calls in derselben Glasoptik (#250,
-        docs/design/call-glass.md). Aktives sitzt auf der Linse, hoher Kontrast
-        ist deckend mit Ring, am Telefon kommen Menüs als Blatt von unten.
+        Jede schwebende Fläche des Calls, hell und dunkel in je drei
+        Kontraststufen (#250, docs/design/call-glass.md). Im Hellen sind Menüs
+        und Blätter mit Text die deckende Dialogfläche, nur Leiste, Streifen und
+        Pillen sind Glas; im Dunkeln ist alles Glas. Aktives sitzt auf der
+        Linse, hoher Kontrast ist deckend mit Kante und Ring, am Telefon kommen
+        Menüs als Blatt von unten.
       </p>
       {SURFACES.filter((s) => only === null || s.id === only).map((surface) => (
         <section
@@ -188,11 +216,23 @@ function Page(): ReactNode {
           >
             {surface.label}
           </h2>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 16 }}>
-            {LOOKS.map((look) => (
-              <Cell key={look.id} surface={surface} look={look} />
-            ))}
-          </div>
+          {SCHEMES.map((scheme) => (
+            <div
+              key={scheme.id}
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: 16,
+                marginBlockEnd: 16,
+              }}
+            >
+              {LOOKS.filter((look) => look.scheme === scheme.label).map(
+                (look) => (
+                  <Cell key={look.id} surface={surface} look={look} />
+                ),
+              )}
+            </div>
+          ))}
         </section>
       ))}
     </main>

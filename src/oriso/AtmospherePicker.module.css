@@ -166,7 +166,8 @@ Please see LICENSE in the repository root for full details.
 }
 
 /* ORISO glass (glass.css, #250): the trigger is a glass button, open on the
-   lens; the popover is a glass card like every call menu. */
+   lens; the popover is a text surface like every call menu (the dialog
+   colour in light, glass in dark). */
 .trigger {
   border: 0;
   background: var(--oriso-glass-bg);
@@ -182,7 +183,7 @@ Please see LICENSE in the repository root for full details.
 .popover {
   border-radius: 28px;
   background: var(--oriso-glass-bg-text);
-  backdrop-filter: var(--oriso-glass-filter);
-  box-shadow: var(--oriso-glass-shadow);
+  backdrop-filter: var(--oriso-glass-filter-text);
+  box-shadow: var(--oriso-glass-shadow-text);
   color: var(--oriso-glass-ink);
 }

@@ -172,10 +172,11 @@ Please see LICENSE in the repository root for full details.
   overflow: auto;
   overscroll-behavior: contain;
   border-radius: 28px;
-  /* ORISO glass (glass.css, #250), the denser veil of a surface with text. */
+  /* A text surface (glass.css, #250): the dialog colour in light, the
+     denser glass in dark. */
   background: var(--oriso-glass-bg-text);
-  backdrop-filter: var(--oriso-glass-filter);
-  box-shadow: var(--oriso-glass-shadow);
+  backdrop-filter: var(--oriso-glass-filter-text);
+  box-shadow: var(--oriso-glass-shadow-text);
   color: var(--oriso-glass-ink);
 }
 
@@ -644,9 +645,14 @@ body[data-oriso-contrast-level]
   border-radius: calc(var(--oriso-reaction-px) / 2 + 6px);
 }
 
-/* The strip carries icons only: the lighter veil, as the bar. */
-.interactions:not([data-sheet]) {
+/* The strip carries icons only: glass, as the bar, in light too (#250
+   review, point 3) — also as a phone sheet, where it outranks the
+   sheet's text surface. */
+.interactions:not([data-sheet]),
+.menu.interactions[data-sheet="true"] {
   background: var(--oriso-glass-bg);
+  backdrop-filter: var(--oriso-glass-filter);
+  box-shadow: var(--oriso-glass-shadow);
 }
 
 /* On a phone the strip is a sheet (#250): its icons wrap, centred. */
@@ -946,6 +952,19 @@ body[data-oriso-contrast-level]
 
 .menu[data-sheet="true"] .row {
   min-block-size: 56px;
+}
+
+/* A phone sheet's rows: a touch larger label and icon in light (#250
+   review, point 5; the sizes are glass.css tokens, dark keeps 17/21px). */
+.menu[data-sheet="true"] .rowLabel,
+[data-oriso-follow-host] .menu[data-sheet="true"] .rowLabel {
+  font-size: calc(var(--oriso-sheet-row-label) * var(--font-scale, 1));
+  line-height: calc(var(--oriso-sheet-row-line) * var(--font-scale, 1));
+}
+
+.menu[data-sheet="true"] .row > svg {
+  inline-size: var(--oriso-sheet-row-icon);
+  block-size: var(--oriso-sheet-row-icon);
 }
 
 /* Rules between sections in the glass's own colour. */

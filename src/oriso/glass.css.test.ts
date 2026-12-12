@@ -93,7 +93,7 @@ describe("ORISO glass tokens (#250)", () => {
   ])("%s takes the tokens, not its own copy of the glass", (file) => {
     const css = read(file);
     expect(css).toMatch(/var\(--oriso-glass-bg(-text)?\)/);
-    expect(css).toContain("var(--oriso-glass-filter)");
+    expect(css).toMatch(/var\(--oriso-glass-filter(-text)?\)/);
     // The recipe's raw values live in glass.css only.
     expect(css).not.toContain("saturate(190%)");
     expect(css).not.toContain("#eae7e8");
@@ -108,5 +108,142 @@ describe("phone sheets (#250, #253 review)", () => {
     expect(reduced).toMatch(
       /\.sheet\[data-sheet="true"\][^{]*\{\s*animation: none/,
     );
+  });
+});
+
+/** The declarations of every rule whose selector is exactly `selector`. */
+const rulesFor = (css: string, selector: string): string =>
+  [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^}]*)\}/g)]
+    .filter(([, sel]) => sel.trim().replace(/\s+/g, " ") === selector)
+    .map(([, , body]) => body)
+    .join("\n");
+
+const DARK_HOST =
+  "body.cpd-theme-dark [data-oriso-follow-host], body.cpd-theme-dark-hc [data-oriso-follow-host]";
+
+/**
+ * The product owner's review of the light scheme (#250, 9 Dec 2026): in
+ * light, menus and sheets with rows of text are the solid ORISO dialog
+ * surface, the scrim above a phone sheet is light, the icon-only bar,
+ * strip and pills stay glass; dark keeps glass everywhere.
+ */
+describe("light scheme: text surfaces are the solid dialog colour (#250 review)", () => {
+  it("makes menus and sheets the solid dialog surface #eae7e8 without a host", () => {
+    const root = rulesFor(glass, ":root");
+    expect(root).toMatch(/--oriso-glass-surface-text:\s*#eae7e8;/);
+    expect(root).toMatch(/--oriso-glass-tint-text:\s*100%;/);
+    expect(root).toMatch(/--oriso-glass-filter-text:\s*none;/);
+    // The dialog's shadow, without the glass's white rims.
+    const shadow = /--oriso-glass-shadow-text:([^;]*);/.exec(root)?.[1] ?? "";
+    expect(shadow).toMatch(/0 16px 24px/);
+    expect(shadow).not.toMatch(/rgb\(255 255 255/);
+  });
+
+  it("takes the host's dialog surface (surface-container-high) when following the host", () => {
+    const host = rulesFor(glass, "[data-oriso-follow-host]");
+    expect(host).toMatch(
+      /--oriso-glass-surface-text:\s*var\(\s*--cpd-color-bg-subtle-primary/,
+    );
+    expect(host).toMatch(
+      /--oriso-glass-bg-text:\s*color-mix\(\s*in srgb,\s*var\(--oriso-glass-surface-text\)\s*var\(--oriso-glass-tint-text\)/,
+    );
+  });
+
+  it("keeps the glass on text surfaces in dark", () => {
+    const dark = rulesFor(glass, DARK_HOST);
+    expect(dark).toMatch(
+      /--oriso-glass-surface-text:\s*var\(--oriso-glass-surface\)/,
+    );
+    expect(dark).toMatch(/--oriso-glass-tint-text:\s*86%/);
+    expect(dark).toMatch(
+      /--oriso-glass-filter-text:\s*var\(--oriso-glass-filter\)/,
+    );
+    expect(dark).toMatch(
+      /--oriso-glass-shadow-text:\s*var\(--oriso-glass-shadow\)/,
+    );
+  });
+
+  it("puts a light scrim above a phone sheet in light, the dark one in dark", () => {
+    const root = rulesFor(glass, ":root");
+    expect(root).toMatch(/--oriso-glass-scrim:\s*rgb\(255 255 255 \/ \d+%\)/);
+    expect(root).not.toMatch(/--oriso-glass-scrim:\s*rgb\(12 12 13/);
+    expect(rulesFor(glass, DARK_HOST)).toMatch(
+      /--oriso-glass-scrim:\s*rgb\(12 12 13 \/ 22%\)/,
+    );
+    const sheet = read("Sheet.module.css");
+    expect(sheet).toContain("background: var(--oriso-glass-scrim)");
+    expect(sheet).toContain("backdrop-filter: var(--oriso-glass-scrim-filter)");
+  });
+
+  it("is the dialog surface at medium contrast in light, the canvas with an edge at high", () => {
+    const medium = rulesFor(
+      glass,
+      'body.cpd-theme-light[data-oriso-contrast-level="medium"], body.cpd-theme-light[data-oriso-contrast-level="medium"] [data-oriso-follow-host]',
+    );
+    expect(medium).toMatch(
+      /--oriso-glass-bg-text:\s*var\(--cpd-color-bg-subtle-primary/,
+    );
+    expect(medium).toMatch(
+      /--oriso-glass-bg:\s*var\(--cpd-color-bg-subtle-primary/,
+    );
+    const contrast = block(glass, "body[data-oriso-contrast-level],");
+    expect(contrast).toMatch(
+      /--oriso-glass-bg-text:\s*var\(--cpd-color-bg-canvas-default/,
+    );
+    expect(contrast).toMatch(/--oriso-glass-shadow-text:/);
+  });
+
+  it("keeps the opaque fallbacks on the text surface, not the glass surface", () => {
+    for (const media of [
+      "@media (prefers-reduced-transparency: reduce)",
+      "@supports not (backdrop-filter: blur(1px))",
+    ]) {
+      const body = glass.slice(glass.indexOf(media));
+      const rule = body.slice(0, body.indexOf("\n}"));
+      expect(rule).toMatch(
+        /--oriso-glass-bg-text:\s*var\(--oriso-glass-surface-text\)/,
+      );
+    }
+  });
+
+  it.each([
+    ["Sheet.module.css", '.sheet[data-sheet="true"]'],
+    ["OrisoToolbar.module.css", ".menu"],
+    ["AtmospherePicker.module.css", ".popover"],
+  ])("%s %s is a text surface", (file, selector) => {
+    const rule = rulesFor(read(file), selector);
+    expect(rule).toContain("background: var(--oriso-glass-bg-text)");
+    expect(rule).toContain("backdrop-filter: var(--oriso-glass-filter-text)");
+    expect(rule).toContain("box-shadow: var(--oriso-glass-shadow-text)");
+  });
+
+  it("keeps the icon-only strip glass, also as a phone sheet", () => {
+    // `.menu.interactions[...]` outranks the sheet's `.sheet[data-sheet]`.
+    const rule = rulesFor(
+      read("OrisoToolbar.module.css"),
+      '.interactions:not([data-sheet]), .menu.interactions[data-sheet="true"]',
+    );
+    expect(rule).toContain("background: var(--oriso-glass-bg)");
+    expect(rule).toContain("backdrop-filter: var(--oriso-glass-filter)");
+    expect(rule).toContain("box-shadow: var(--oriso-glass-shadow)");
+  });
+
+  it("gives phone sheet rows a larger label and icon in light", () => {
+    const root = rulesFor(glass, ":root");
+    expect(root).toMatch(/--oriso-sheet-row-label:\s*18px/);
+    expect(root).toMatch(/--oriso-sheet-row-icon:\s*24px/);
+    const dark = rulesFor(glass, DARK_HOST);
+    expect(dark).toMatch(/--oriso-sheet-row-label:\s*17px/);
+    expect(dark).toMatch(/--oriso-sheet-row-icon:\s*21px/);
+    const rows = rulesFor(
+      read("OrisoToolbar.module.css"),
+      '.menu[data-sheet="true"] .rowLabel, [data-oriso-follow-host] .menu[data-sheet="true"] .rowLabel',
+    );
+    expect(rows).toContain("var(--oriso-sheet-row-label)");
+    const icons = rulesFor(
+      read("OrisoToolbar.module.css"),
+      '.menu[data-sheet="true"] .row > svg',
+    );
+    expect(icons).toContain("var(--oriso-sheet-row-icon)");
   });
 });
