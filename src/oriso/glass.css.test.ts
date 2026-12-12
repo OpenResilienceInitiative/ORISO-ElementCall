@@ -247,3 +247,22 @@ describe("light scheme: text surfaces are the solid dialog colour (#250 review)"
     expect(icons).toContain("var(--oriso-sheet-row-icon)");
   });
 });
+
+describe("#253 code review (light rework)", () => {
+  it("shows a scroll cue at a sheet's lower edge, covered at the end", () => {
+    const rule = rulesFor(
+      read("Sheet.module.css"),
+      '.sheet[data-sheet="true"]',
+    );
+    expect(rule).toMatch(/background-attachment:\s*local,\s*scroll/);
+    expect(rule).toContain("var(--oriso-glass-bg-text) 40%");
+  });
+
+  it("keeps the live pointer's dot in high contrast, where the lens is transparent", () => {
+    const rule = rulesFor(
+      read("OrisoToolbar.module.css"),
+      'body[data-oriso-contrast-level="high"] .toggle[data-state="live"] .pointerDot',
+    );
+    expect(rule).toMatch(/fill:\s*var\(--oriso-glass-bg\)/);
+  });
+});

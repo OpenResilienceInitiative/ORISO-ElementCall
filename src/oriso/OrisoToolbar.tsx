@@ -770,7 +770,7 @@ const HandButton: FC<{
           );
           // On a phone it comes up from the bottom, as every call menu (#250).
           return sheet ? (
-            <SheetPortal anchorRef={triggerRef} onClose={() => close(false)}>
+            <SheetPortal anchorRef={triggerRef} onClose={() => close(true)}>
               {panel}
             </SheetPortal>
           ) : (
@@ -1172,7 +1172,7 @@ export const OrisoMobileMenu: FC<MobileMenuProps> = ({
       </button>
       {/* On a phone the menus come up from the bottom (#250). */}
       {open && (
-        <SheetPortal anchorRef={triggerRef} onClose={() => close(false)}>
+        <SheetPortal anchorRef={triggerRef} onClose={() => close(true)}>
           <CallMenuPanel
             {...menu}
             ref={panelRef}
@@ -1186,7 +1186,7 @@ export const OrisoMobileMenu: FC<MobileMenuProps> = ({
         </SheetPortal>
       )}
       {people.open && menu.participants && (
-        <SheetPortal anchorRef={triggerRef} onClose={() => people.close(false)}>
+        <SheetPortal anchorRef={triggerRef} onClose={() => people.close(true)}>
           <OrisoParticipantsPanel
             ref={people.panelRef}
             participants={menu.participants}

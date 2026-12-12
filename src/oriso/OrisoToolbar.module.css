@@ -486,9 +486,13 @@ body[data-oriso-contrast-level] [data-oriso-follow-host] .mobileTrigger {
   border-color: var(--cpd-color-border-interactive-primary);
 }
 
+/* Open: on the lens, as the bar's open ⋮ (#250); this rule outranks the
+   plain `.mobileTrigger[aria-expanded]` below for every call that follows
+   the host. */
 [data-oriso-follow-host] .mobileTrigger[aria-expanded="true"] {
-  background: var(--cpd-color-bg-action-tertiary-selected);
-  border-color: var(--cpd-color-border-focused);
+  background: var(--oriso-lens);
+  color: var(--oriso-lens-ink);
+  box-shadow: var(--oriso-lens-shadow);
 }
 
 [data-oriso-follow-host] .button {
@@ -740,6 +744,12 @@ body[data-oriso-contrast-level]
 
 .toggle[data-state="live"] .pointerDot {
   fill: var(--oriso-lens);
+}
+
+/* High contrast: the lens is a transparent ring, so the dot is cut out of
+   the drop in the strip's own (opaque) surface instead. */
+body[data-oriso-contrast-level="high"] .toggle[data-state="live"] .pointerDot {
+  fill: var(--oriso-glass-bg);
 }
 
 @media (hover) {

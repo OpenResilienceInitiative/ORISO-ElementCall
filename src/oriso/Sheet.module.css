@@ -43,6 +43,18 @@ Please see LICENSE in the repository root for full details.
   padding-block-start: 4px;
   border-radius: 28px;
   background: var(--oriso-glass-bg-text);
+  /* More below the fold (a short phone, landscape): a soft shadow at the
+     lower edge, covered once the end is reached, so "Gespräch verlassen"
+     is never out of view without a hint (call audit #2618). */
+  background-image:
+    linear-gradient(to top, var(--oriso-glass-bg-text) 40%, transparent),
+    linear-gradient(to top, rgb(12 12 13 / 16%), transparent);
+  background-position: bottom;
+  background-size:
+    100% 40px,
+    100% 14px;
+  background-repeat: no-repeat;
+  background-attachment: local, scroll;
   backdrop-filter: var(--oriso-glass-filter-text);
   box-shadow: var(--oriso-glass-shadow-text);
   color: var(--oriso-glass-ink);

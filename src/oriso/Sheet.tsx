@@ -39,7 +39,7 @@ function sheetHost(anchor: HTMLElement | null): HTMLElement {
 interface Props {
   /** Anything inside the call; decides where the sheet is mounted. */
   anchorRef: RefObject<HTMLElement | null>;
-  /** The grip was pulled down: close, as a tap outside does. */
+  /** The scrim was tapped: close and give focus back to the trigger. */
   onClose: () => void;
   children: ReactNode;
 }

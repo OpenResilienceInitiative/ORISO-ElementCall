@@ -739,6 +739,8 @@ describe("the call menu in a phone's header (S9)", () => {
     fireEvent.click(trigger);
     fireEvent.click(screen.getByTestId("oriso-sheet-scrim"));
     expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+    // Focus was inside the sheet: it goes back to the ⋮, not to the body.
+    expect(document.activeElement).toBe(trigger);
 
     fireEvent.click(trigger);
     const grip = screen.getByTestId("oriso-sheet-grip");
