@@ -16,6 +16,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { ImageIcon } from "@vector-im/compound-design-tokens/assets/web/icons";
 
+import "./glass.css";
 import styles from "./AtmospherePicker.module.css";
 import { ATMOSPHERE_NAMES, type AtmosphereName } from "./Atmosphere";
 import {

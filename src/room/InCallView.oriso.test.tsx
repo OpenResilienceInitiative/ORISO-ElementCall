@@ -151,6 +151,15 @@ vi.mock("../ClientContext", async (importOriginal) => {
  * tested in useOrisoInviteAvailable.test.ts); null leaves the real hook.
  */
 const hostLink = vi.hoisted(() => ({ owns: null as boolean | null }));
+/*
+ * Whether the host says it draws its share button (`host_share`): null as
+ * a host that never said, the default; a test may set it.
+ */
+const hostShareSaid = vi.hoisted(() => ({ shown: null as boolean | null }));
+vi.mock("../oriso/useOrisoHostShare", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useOrisoHostShare: (): boolean | null => hostShareSaid.shown,
+}));
 vi.mock("../oriso/useOrisoInviteAvailable", async (importOriginal) => {
   const actual = await importOriginal<typeof InviteAvailableModule>();
   return {
@@ -1446,7 +1455,8 @@ describe("the call on a phone (S9)", () => {
     createInCallView({ crowd: true });
     fireEvent.click(await screen.findByTestId("oriso-mobile-menu"));
     const menu = screen.getByTestId("oriso-call-menu");
-    expect(menu.dataset.placement).toBe("header");
+    // A sheet from the bottom since #250, no longer hung from the header.
+    expect(menu.dataset.placement).toBe("sheet");
     expect(within(menu).getByTestId("view-switcher")).toBeInTheDocument();
     const float = within(menu).getByRole("button", { name: "Float" });
     fireEvent.click(float);
@@ -1609,6 +1619,7 @@ async function openViewRail(): Promise<HTMLElement> {
 describe("one place for the call's link: the host's share button (#233)", () => {
   afterEach(() => {
     hostLink.owns = null;
+    hostShareSaid.shown = null;
   });
 
   it("counts who knocks on ⋮", () => {
@@ -1640,6 +1651,33 @@ describe("one place for the call's link: the host's share button (#233)", () => 
     expect(container.querySelector("[data-host-share]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
     expect(onShareClick).toHaveBeenCalled();
+  });
+
+  it("offers upstream's invite when the host says it draws no share button", () => {
+    // The host can make the link but shows no button (#239 review, option A):
+    // the counsellor must still have a way to share.
+    hostLink.owns = true;
+    hostShareSaid.shown = false;
+    const onShareClick = vi.fn();
+    const { container } = createInCallView({
+      callIntent: "audio",
+      invite: true,
+      onShareClick,
+    });
+    expect(container.querySelector("[data-host-share]")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Invite" }));
+    expect(onShareClick).toHaveBeenCalled();
+  });
+
+  it("keeps its own invite away while the host says it draws its button", () => {
+    hostLink.owns = true;
+    hostShareSaid.shown = true;
+    createInCallView({
+      callIntent: "audio",
+      invite: true,
+      onShareClick: vi.fn(),
+    });
+    expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   });
 
   it("standalone, keeps upstream's invite even with orisoInvite", () => {

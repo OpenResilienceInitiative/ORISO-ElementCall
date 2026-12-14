@@ -11,6 +11,7 @@ import { MicOffSolidIcon } from "@vector-im/compound-design-tokens/assets/web/ic
 
 import { SEAM_BARS } from "./einzelgespraech";
 import { formatCallDuration } from "./useCallDuration";
+import "./glass.css";
 import styles from "./WaitingLine.module.css";
 
 interface Props {
