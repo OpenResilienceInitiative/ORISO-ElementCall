@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 
 import { LONG_PRESS_MS, OrisoMobileMenu, OrisoToolbar } from "./OrisoToolbar";
+import { SHEET_SWIPE_CLOSE_PX } from "./Sheet";
 import { ReactionSet, ReactionsRowSize } from "../reactions";
 
 const props = (
@@ -575,6 +576,27 @@ describe("Interagieren im Call, behind the hand (#234)", () => {
     expect(ids.at(-1)).toBe("oriso-reactions-more");
   });
 
+  it("comes up as a sheet on a phone, a strip on a desktop (#250)", () => {
+    const { unmount } = render(
+      <OrisoToolbar {...props({ onReact: react(), compact: true })} />,
+    );
+    expect(openInteractions().dataset.sheet).toBe("true");
+    unmount();
+    render(<OrisoToolbar {...props({ onReact: react() })} />);
+    expect(openInteractions().dataset.sheet).toBeUndefined();
+  });
+
+  // #253 review: portalled out of the bar, the sheet would outlive a bar
+  // that hid itself, and the bar's touch handler would cancel its taps.
+  it("closes the phone sheet when the bar hides", () => {
+    const p = props({ onReact: react(), compact: true });
+    const { rerender } = render(<OrisoToolbar {...p} />);
+    openInteractions();
+    rerender(<OrisoToolbar {...p} hidden />);
+    expect(screen.queryByTestId("oriso-interactions")).toBeNull();
+    expect(screen.queryByTestId("oriso-sheet-scrim")).toBeNull();
+  });
+
   it("has no accessibility violations, open", async () => {
     const { container } = render(
       <OrisoToolbar
@@ -683,87 +705,143 @@ describe("the call menu in a phone's header (S9)", () => {
     );
     fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
     const menu = screen.getByTestId("oriso-call-menu");
-    expect(menu.dataset.placement).toBe("header");
+    expect(menu.dataset.placement).toBe("sheet");
     const rail = within(menu).getByTestId("view-switcher");
     fireEvent.click(within(rail).getAllByRole("radio")[1]);
     expect(onChange).toHaveBeenCalledWith("hain");
     expect(menu.querySelector('[data-entry="leave"]')).not.toBeNull();
   });
 
-  it("stays on a narrow phone's screen beside the host's buttons (#145 review)", () => {
-    // jsdom lays nothing out: a 320px phone, the ⋮ ending 112px in from the
-    // right edge, a 288px panel. Hung from the ⋮ it would start at -80px.
-    const width = window.innerWidth;
-    window.innerWidth = 320;
-    try {
-      render(<OrisoMobileMenu {...menuProps()} />);
-      const trigger = screen.getByTestId("oriso-mobile-menu");
-      fireEvent.click(trigger);
-      const menu = screen.getByTestId("oriso-call-menu");
-      let triggerRight = 208;
-      trigger.getBoundingClientRect = (): DOMRect =>
-        ({ right: triggerRight, bottom: 60 }) as DOMRect;
-      fireEvent(window, new Event("resize"));
-      // The panel ends 16px from the same edge while the header holds the trigger.
-      expect(menu.style.getPropertyValue("--oriso-menu-inline-offset")).toBe(
-        "-96px",
-      );
-      expect(menu.style.getPropertyValue("--oriso-menu-anchor-bottom")).toBe(
-        "60px",
-      );
-      triggerRight = 390 - 112;
-      window.innerWidth = 390;
-      fireEvent(window, new Event("resize"));
-      expect(menu.style.getPropertyValue("--oriso-menu-inline-offset")).toBe(
-        "-96px",
-      );
-    } finally {
-      window.innerWidth = width;
-    }
+  /*
+   * #250 (Frank, 9 Dec 2026): on a phone the menus come up from the bottom
+   * as glass sheets instead of hanging from the header's ⋮. They mount at
+   * the call's root, so no header with a backdrop filter places them.
+   */
+  it("opens as a sheet from the bottom, mounted at the call's root", () => {
+    render(
+      <div data-oriso="true" data-testid="call-root">
+        <header>
+          <OrisoMobileMenu {...menuProps()} />
+        </header>
+      </div>,
+    );
+    fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
+    const menu = screen.getByTestId("oriso-call-menu");
+    expect(menu.dataset.sheet).toBe("true");
+    expect(menu.parentElement).toBe(screen.getByTestId("call-root"));
+    expect(within(menu).getByTestId("oriso-sheet-grip")).toBeTruthy();
+    expect(screen.getByTestId("oriso-sheet-scrim")).toBeTruthy();
   });
 
-  it("slides Teilnehmende back on screen as it does the menu (#2233 review)", () => {
-    // The same phone as above: the panel hangs from the same ⋮ with the
-    // same width, so it would start at -80px just the same.
-    const width = window.innerWidth;
-    window.innerWidth = 320;
-    try {
-      render(
-        <OrisoMobileMenu
-          {...menuProps({
-            participants: [{ userId: "@a:oriso.org", displayName: "Anna" }],
-          })}
-        />,
-      );
-      const trigger = screen.getByTestId("oriso-mobile-menu");
-      fireEvent.click(trigger);
-      fireEvent.click(
-        screen
-          .getByTestId("oriso-call-menu")
-          .querySelector<HTMLElement>('[data-entry="participants"]')!,
-      );
-      const panel = screen.getByTestId("oriso-participants-panel");
-      expect(panel.dataset.placement).toBe("header");
-      let triggerRight = 208;
-      trigger.getBoundingClientRect = (): DOMRect =>
-        ({ right: triggerRight, bottom: 60 }) as DOMRect;
-      fireEvent(window, new Event("resize"));
-      // The panel ends 16px from the same edge while the header holds the trigger.
-      expect(panel.style.getPropertyValue("--oriso-menu-inline-offset")).toBe(
-        "-96px",
-      );
-      expect(panel.style.getPropertyValue("--oriso-menu-anchor-bottom")).toBe(
-        "60px",
-      );
-      triggerRight = 390 - 112;
-      window.innerWidth = 390;
-      fireEvent(window, new Event("resize"));
-      expect(panel.style.getPropertyValue("--oriso-menu-inline-offset")).toBe(
-        "-96px",
-      );
-    } finally {
-      window.innerWidth = width;
-    }
+  it("closes the sheet on a tap on the scrim, and when the grip is pulled down", () => {
+    render(<OrisoMobileMenu {...menuProps()} />);
+    const trigger = screen.getByTestId("oriso-mobile-menu");
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByTestId("oriso-sheet-scrim"));
+    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+    // Focus was inside the sheet: it goes back to the ⋮, not to the body.
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.click(trigger);
+    const grip = screen.getByTestId("oriso-sheet-grip");
+    fireEvent(
+      grip,
+      new MouseEvent("pointerdown", { bubbles: true, clientY: 10 }),
+    );
+    fireEvent(
+      grip,
+      new MouseEvent("pointermove", {
+        bubbles: true,
+        clientY: 10 + SHEET_SWIPE_CLOSE_PX,
+      }),
+    );
+    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+  });
+
+  /*
+   * #253 review: closed on `pointerdown`, the scrim was gone before the
+   * tap's `click`, which then landed on the call under it. The scrim now
+   * stays through `pointerdown` and takes the `click` itself.
+   */
+  it("keeps the scrim through pointerdown, and its click never reaches the call", () => {
+    const callClick = vi.fn();
+    render(
+      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+      <div data-oriso="true" onClick={callClick}>
+        <OrisoMobileMenu {...menuProps()} />
+      </div>,
+    );
+    fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
+    callClick.mockClear();
+    const scrim = screen.getByTestId("oriso-sheet-scrim");
+    fireEvent.pointerDown(scrim);
+    expect(screen.getByTestId("oriso-call-menu")).toBeInTheDocument();
+    expect(screen.getByTestId("oriso-sheet-scrim")).toBe(scrim);
+    fireEvent.pointerUp(scrim);
+    fireEvent.click(scrim);
+    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+    expect(screen.queryByTestId("oriso-sheet-scrim")).toBeNull();
+    expect(callClick).not.toHaveBeenCalled();
+  });
+
+  it("keeps a touch on the scrim from reaching the call as a tap on the screen", () => {
+    const callTouch = vi.fn();
+    render(
+      <div data-oriso="true" onTouchEnd={callTouch}>
+        <OrisoMobileMenu {...menuProps()} />
+      </div>,
+    );
+    fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
+    const scrim = screen.getByTestId("oriso-sheet-scrim");
+    fireEvent.touchStart(scrim);
+    fireEvent.touchEnd(scrim);
+    expect(callTouch).not.toHaveBeenCalled();
+  });
+
+  /*
+   * #253 review, decided: the sheet is not modal (no aria-modal, no focus
+   * trap), like the desktop popovers; focus never stays behind the scrim,
+   * because the sheet closes when focus leaves it for the call.
+   */
+  it("is not modal, and closes when focus leaves it for the call", () => {
+    render(
+      <div data-oriso="true">
+        <button type="button">behind</button>
+        <OrisoMobileMenu {...menuProps()} />
+      </div>,
+    );
+    const trigger = screen.getByTestId("oriso-mobile-menu");
+    fireEvent.click(trigger);
+    const menu = screen.getByTestId("oriso-call-menu");
+    expect(menu).not.toHaveAttribute("aria-modal");
+    // Focus on the trigger or inside the sheet keeps it open.
+    act(() => trigger.focus());
+    act(() => menu.querySelector<HTMLElement>("button")!.focus());
+    expect(screen.getByTestId("oriso-call-menu")).toBeInTheDocument();
+    act(() => screen.getByRole("button", { name: "behind" }).focus());
+    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+  });
+
+  it("opens Teilnehmende as a sheet too", () => {
+    render(
+      <OrisoMobileMenu
+        {...menuProps({
+          participants: [{ userId: "@a:oriso.org", displayName: "Anna" }],
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
+    fireEvent.click(
+      screen
+        .getByTestId("oriso-call-menu")
+        .querySelector<HTMLElement>('[data-entry="participants"]')!,
+    );
+    const panel = screen.getByTestId("oriso-participants-panel");
+    expect(panel.dataset.sheet).toBe("true");
+    expect(within(panel).getByTestId("oriso-sheet-grip")).toBeTruthy();
+    fireEvent.keyDown(panel, { key: "Escape" });
+    expect(screen.queryByTestId("oriso-participants-panel")).toBeNull();
+    expect(screen.getByTestId("oriso-mobile-menu")).toHaveFocus();
   });
 
   it("sends Schweben while full screen and Vollbild while floating", () => {

@@ -46,6 +46,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         buehne: "harness/buehne.html",
+        callGlass: "harness/callGlass.html",
         einzelCall: "harness/einzelCall.html",
         orisoStage: "harness/orisoStage.html",
         selectionRing: "harness/selectionRing.html",

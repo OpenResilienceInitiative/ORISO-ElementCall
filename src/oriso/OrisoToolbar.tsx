@@ -15,7 +15,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -43,6 +42,7 @@ import {
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 
 import { focusOnOpen, trackInputModality } from "./inputModality";
+import { isSheetScrim, SheetGrip, SheetPortal, sheetStyles } from "./Sheet";
 import styles from "./OrisoToolbar.module.css";
 import {
   type CallParticipant,
@@ -124,6 +124,11 @@ interface Props extends CallMenuProps {
    * hang-up at its end. No `⋮` — the call menu is in the header there.
    */
   compact?: boolean;
+  /**
+   * The bar is hidden (a flat window after a while without a tap). A phone
+   * sheet lives outside the bar, so it closes with it (#253 review).
+   */
+  hidden?: boolean;
   className?: string;
 }
 
@@ -169,6 +174,7 @@ export const OrisoToolbar: FC<Props> = ({
   pointerFull = false,
   onTouchEnd,
   compact = false,
+  hidden = false,
   className,
 }) => {
   const { t } = useTranslation();
@@ -260,6 +266,8 @@ export const OrisoToolbar: FC<Props> = ({
             pointing={pointing}
             onPointingChange={onPointingChange}
             pointerFull={pointerFull}
+            sheet={compact}
+            barHidden={hidden}
             onOpen={() => {
               people.close(false);
               setMenuOpen(false);
@@ -387,7 +395,9 @@ export function useMenuPopover(
       const target = e.target as Node;
       if (
         panelRef.current?.contains(target) ||
-        triggerRef.current?.contains(target)
+        triggerRef.current?.contains(target) ||
+        // A phone sheet's scrim closes on its own click (`SheetPortal`).
+        isSheetScrim(target)
       )
         return;
       setOpen(false);
@@ -409,57 +419,14 @@ export function useMenuPopover(
   }, [open, panelRef]);
 }
 
-/** Anchors the phone panel to the call viewport while its trigger stays in the header. */
-function useFitHeaderPanel(
-  open: boolean,
-  triggerRef: RefObject<HTMLElement | null>,
-  panelRef: RefObject<HTMLElement | null>,
-): void {
-  useLayoutEffect(() => {
-    if (!open) return;
-    const trigger = triggerRef.current;
-    const panel = panelRef.current;
-    if (!panel || !trigger) return;
-
-    const header = trigger.closest("header");
-    const fit = (): void => {
-      const anchor = trigger.getBoundingClientRect();
-      const width = window.innerWidth;
-      const headerBottom =
-        header?.getBoundingClientRect().bottom ?? anchor.bottom;
-      const gutter = 16;
-      const offset =
-        getComputedStyle(trigger).direction === "rtl"
-          ? gutter - anchor.left
-          : anchor.right - (width - gutter);
-      panel.style.setProperty("--oriso-menu-inline-offset", `${offset}px`);
-      panel.style.setProperty(
-        "--oriso-menu-anchor-bottom",
-        `${headerBottom}px`,
-      );
-      panel.style.setProperty(
-        "--oriso-menu-block-gap",
-        `${Math.max(0, headerBottom - anchor.bottom)}px`,
-      );
-    };
-
-    fit();
-    const observer =
-      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
-    observer?.observe(header ?? trigger);
-    window.addEventListener("resize", fit);
-    return (): void => {
-      observer?.disconnect();
-      window.removeEventListener("resize", fit);
-    };
-  }, [open, triggerRef, panelRef]);
-}
-
 interface CallMenuPanelProps extends CallMenuProps {
   ref?: Ref<HTMLDivElement>;
   id: string;
-  /** Up from the bar (desktop), or down from the header's ⋮ (phone, S9). */
-  placement?: "bar" | "header";
+  /**
+   * Up from the bar (desktop), or a sheet from the bottom of a phone
+   * (#250); the caller mounts a sheet with `SheetPortal`.
+   */
+  placement?: "bar" | "sheet";
   /** Closes the menu; `refocus` puts focus back on its trigger. */
   onClose: (refocus: boolean) => void;
   /** Sections above the usual ones: on a phone the view rail and the window. */
@@ -535,8 +502,13 @@ export const CallMenuPanel: FC<CallMenuPanelProps> = ({
     <div
       ref={ref}
       id={id}
-      className={classNames(styles.menu, className)}
+      className={classNames(
+        styles.menu,
+        placement === "sheet" && sheetStyles.sheet,
+        className,
+      )}
       data-placement={placement}
+      data-sheet={placement === "sheet" ? "true" : undefined}
       aria-label={t("oriso.call_menu_label")}
       role="group"
       data-testid="oriso-call-menu"
@@ -545,6 +517,7 @@ export const CallMenuPanel: FC<CallMenuPanelProps> = ({
       // hides the footer, menu and all.
       onTouchEnd={onTouchEnd}
     >
+      {placement === "sheet" && <SheetGrip onClose={() => onClose(true)} />}
       {roomTitle && (
         <p
           className={styles.roomTitle}
@@ -658,6 +631,10 @@ const HandButton: FC<{
   pointing: boolean | null;
   onPointingChange: ((pointing: boolean) => void) | null;
   pointerFull: boolean;
+  /** On a phone: a sheet from the bottom instead of a strip (#250). */
+  sheet: boolean;
+  /** The bar hid: the strip or sheet closes with it. */
+  barHidden: boolean;
   /** The bar's other popovers close when this one opens. */
   onOpen: () => void;
   onTouchEnd?: (e: TouchEvent) => void;
@@ -670,6 +647,8 @@ const HandButton: FC<{
   pointing,
   onPointingChange,
   pointerFull,
+  sheet,
+  barHidden,
   onOpen,
   onTouchEnd,
 }) => {
@@ -683,6 +662,11 @@ const HandButton: FC<{
   const held = useRef(false);
   useMenuPopover(open, setOpen, triggerRef, panelRef);
   useEffect(() => (): void => clearTimeout(timer.current), []);
+  // Portalled as a sheet, it would outlive the hidden bar, and the bar's
+  // touch handler would cancel every tap on it.
+  useEffect(() => {
+    if (barHidden) setOpen(false);
+  }, [barHidden]);
 
   const pointerOffered = pointing !== null && onPointingChange !== null;
   const hasMenu = onReact !== null || pointerOffered;
@@ -765,22 +749,34 @@ const HandButton: FC<{
           {t("oriso.hand_hold_hint")}
         </span>
       )}
-      {open && (
-        <InteractionPanel
-          ref={panelRef}
-          id={id}
-          label={label}
-          raised={raised}
-          onToggleHand={onToggleHand}
-          onReact={onReact}
-          canReact={canReact}
-          pointing={pointing}
-          onPointingChange={onPointingChange}
-          pointerFull={pointerFull}
-          onClose={close}
-          onTouchEnd={onTouchEnd}
-        />
-      )}
+      {open &&
+        ((): ReactNode => {
+          const panel = (
+            <InteractionPanel
+              ref={panelRef}
+              id={id}
+              label={label}
+              raised={raised}
+              onToggleHand={onToggleHand}
+              onReact={onReact}
+              canReact={canReact}
+              pointing={pointing}
+              onPointingChange={onPointingChange}
+              pointerFull={pointerFull}
+              sheet={sheet}
+              onClose={close}
+              onTouchEnd={onTouchEnd}
+            />
+          );
+          // On a phone it comes up from the bottom, as every call menu (#250).
+          return sheet ? (
+            <SheetPortal anchorRef={triggerRef} onClose={() => close(true)}>
+              {panel}
+            </SheetPortal>
+          ) : (
+            panel
+          );
+        })()}
     </div>
   );
 };
@@ -818,6 +814,7 @@ const InteractionPanel: FC<{
   pointing: boolean | null;
   onPointingChange: ((pointing: boolean) => void) | null;
   pointerFull: boolean;
+  sheet: boolean;
   onClose: (refocus: boolean) => void;
   onTouchEnd?: (e: TouchEvent) => void;
 }> = ({
@@ -831,6 +828,7 @@ const InteractionPanel: FC<{
   pointing,
   onPointingChange,
   pointerFull,
+  sheet,
   onClose,
   onTouchEnd,
 }) => {
@@ -890,7 +888,12 @@ const InteractionPanel: FC<{
     <div
       ref={ref}
       id={id}
-      className={classNames(styles.menu, styles.interactions)}
+      className={classNames(
+        styles.menu,
+        styles.interactions,
+        sheet && sheetStyles.sheet,
+      )}
+      data-sheet={sheet ? "true" : undefined}
       // A non-modal dialog, as the hand's aria-haspopup announces.
       role="dialog"
       aria-label={t("oriso.interactions_label")}
@@ -903,6 +906,7 @@ const InteractionPanel: FC<{
       }}
       onTouchEnd={onTouchEnd}
     >
+      {sheet && <SheetGrip onClose={() => onClose(true)} />}
       {error !== null && (
         <p className={styles.reactionError} role="alert">
           {error}
@@ -1096,8 +1100,6 @@ export const OrisoMobileMenu: FC<MobileMenuProps> = ({
   }, []);
   useMenuPopover(open, setOpen, triggerRef, panelRef);
   const people = usePeoplePanel(triggerRef);
-  useFitHeaderPanel(open, triggerRef, panelRef);
-  useFitHeaderPanel(people.open, triggerRef, people.panelRef);
 
   const waitingCount = menu.waitingCount ?? 0;
   const waiting =
@@ -1168,26 +1170,31 @@ export const OrisoMobileMenu: FC<MobileMenuProps> = ({
           </span>
         )}
       </button>
+      {/* On a phone the menus come up from the bottom (#250). */}
       {open && (
-        <CallMenuPanel
-          {...menu}
-          ref={panelRef}
-          id={id}
-          placement="header"
-          onClose={close}
-          extra={extra}
-          onOpenParticipants={menu.participants ? people.show : null}
-          onTouchEnd={onTouchEnd}
-        />
+        <SheetPortal anchorRef={triggerRef} onClose={() => close(true)}>
+          <CallMenuPanel
+            {...menu}
+            ref={panelRef}
+            id={id}
+            placement="sheet"
+            onClose={close}
+            extra={extra}
+            onOpenParticipants={menu.participants ? people.show : null}
+            onTouchEnd={onTouchEnd}
+          />
+        </SheetPortal>
       )}
       {people.open && menu.participants && (
-        <OrisoParticipantsPanel
-          ref={people.panelRef}
-          participants={menu.participants}
-          placement="header"
-          onClose={people.close}
-          onTouchEnd={onTouchEnd}
-        />
+        <SheetPortal anchorRef={triggerRef} onClose={() => people.close(true)}>
+          <OrisoParticipantsPanel
+            ref={people.panelRef}
+            participants={menu.participants}
+            placement="sheet"
+            onClose={people.close}
+            onTouchEnd={onTouchEnd}
+          />
+        </SheetPortal>
       )}
     </div>
   );

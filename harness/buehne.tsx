@@ -604,6 +604,7 @@ function Stage(): React.ReactNode {
                       <>
                         <OrisoMobileMenu
                           participantCount={count}
+                          participants={participants}
                           onToggleNotes={() => setNotesOpen((o) => !o)}
                           onHangup={() => {}}
                           onToggleScreenShare={() => {}}

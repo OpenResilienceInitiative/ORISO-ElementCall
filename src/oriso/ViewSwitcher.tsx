@@ -22,6 +22,7 @@ import {
   UserProfileIcon,
 } from "@vector-im/compound-design-tokens/assets/web/icons";
 
+import "./glass.css";
 import styles from "./ViewSwitcher.module.css";
 
 /**
