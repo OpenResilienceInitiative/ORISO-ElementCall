@@ -218,3 +218,30 @@ Please see LICENSE in the repository root for full details.
 .band[data-variant="phone"][data-tone="dark"][data-speaking="false"] .status {
   color: var(--cpd-color-text-secondary, rgb(196 199 197));
 }
+
+/* ORISO glass (glass.css, #250). Over a video stage (`data-tone="dark"`)
+   the band keeps a dark glass, so its light ink stays legible on it. */
+.band:not([data-tone="dark"]),
+.band[data-variant="phone"][data-tone="dark"],
+.band[data-variant="pip"] {
+  background: var(--oriso-glass-bg);
+  backdrop-filter: var(--oriso-glass-filter);
+  box-shadow: var(--oriso-glass-shadow);
+  color: var(--oriso-glass-ink);
+}
+
+.band[data-variant="header"][data-tone="dark"] {
+  background: var(--oriso-glass-bg-dark);
+  backdrop-filter: var(--oriso-glass-filter);
+  box-shadow: var(--oriso-glass-shadow-dark);
+}
+
+/* The phone pill takes the glass, so its ink does too (the dark-pill inks
+   above were for an opaque dark fill). */
+.band[data-variant="phone"][data-tone="dark"] .name {
+  color: var(--oriso-glass-ink);
+}
+
+.band[data-variant="phone"][data-tone="dark"][data-speaking="false"] .status {
+  color: var(--oriso-glass-ink-muted);
+}

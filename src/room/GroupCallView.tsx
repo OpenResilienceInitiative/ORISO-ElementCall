@@ -78,6 +78,7 @@ import { useTypedEventEmitter } from "../useEvents";
 import { muteAllAudio$ } from "../state/MuteAllAudioModel.ts";
 import { useAppBarTitle } from "../AppBar.tsx";
 import { useBehavior } from "../useBehavior.ts";
+import { limitWait } from "../utils/limitWait";
 
 /**
  * If there already are this many participants in the call, we automatically mute
@@ -104,6 +105,9 @@ interface Props {
   muteStates: MuteStates;
   widget: WidgetHelpers | null;
 }
+
+/** The longest the leave sound may hold up leaving the call. */
+const LEAVE_SOUND_LIMIT_MS = 2000;
 
 export const GroupCallView: FC<Props> = ({
   client,
@@ -336,7 +340,13 @@ export const GroupCallView: FC<Props> = ({
 
       setJoined(false);
       setLeft(true);
-      const audioPromise = leaveSoundContext.current?.playSound(playSound);
+      // Leaving never waits on the sound for more than a moment: a sound that
+      // does not end (an audio context that went to sleep) would otherwise
+      // keep the call, and in widget mode the hang-up, from finishing.
+      const audioPromise = limitWait(
+        leaveSoundContext.current?.playSound(playSound),
+        LEAVE_SOUND_LIMIT_MS,
+      );
       // We need to wait until the callEnded event is tracked on PostHog,
       // otherwise the iframe may get killed first.
       const posthogRequest = new Promise((resolve) => {

@@ -20,12 +20,13 @@ export const forgetInviteAvailable = (): void => {
 };
 
 /**
- * Whether the call may offer its link ("Link teilen", "Einladelink senden").
+ * Whether the host can make this call's link.
  *
  * `orisoInvite` in the URL is the start. The host may learn during the call
  * that this call gets no guest link (#1662: a group call nobody may share)
- * and says so with `org.oriso.call.invite_available`; the entries then go
- * away, or come back, without reloading the call.
+ * and says so with `org.oriso.call.invite_available`, as it does after giving
+ * up on fetching the link (ORISO-Frontend#2902); the call follows without
+ * reloading.
  */
 export const useOrisoInviteAvailable = (initial: boolean): boolean => {
   const [available, setAvailable] = useState(lastAvailable ?? initial);
@@ -55,3 +56,26 @@ export const useOrisoInviteAvailable = (initial: boolean): boolean => {
 
   return available;
 };
+
+/**
+ * Whether the link's place belongs to the host's share button (#233): an
+ * ORISO call, inside a host (a widget), and the host can make the link.
+ * Standalone nobody draws that button, so upstream's own invite stays;
+ * without a link (`invite_available: false`) it comes back too.
+ */
+export const hostOwnsLink = (
+  orisoEnabled: boolean,
+  embedded: boolean,
+  inviteAvailable: boolean,
+): boolean => orisoEnabled && embedded && inviteAvailable;
+
+/** `hostOwnsLink` for this call, live from the host. */
+export const useHostOwnsLink = (
+  orisoEnabled: boolean,
+  orisoInvite: boolean,
+): boolean =>
+  hostOwnsLink(
+    orisoEnabled,
+    widget !== null,
+    useOrisoInviteAvailable(orisoInvite),
+  );

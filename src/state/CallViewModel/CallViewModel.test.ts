@@ -731,6 +731,128 @@ describe.each([
   });
 
   /*
+   * B11, review on #252: joining a group call while somebody already shares
+   * a screen. The group's stage shows it from the first frame; the flag used
+   * to start false and be set by an effect, so the spotlight flashed first.
+   */
+  it("shows a group's running share on its own stage from the first frame (B11)", () => {
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: constant([aliceSharingScreen, bobParticipant]),
+          rtcMembers$: constant([localRtcMember, aliceRtcMember, bobRtcMember]),
+          windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
+        },
+        (vm) => {
+          expectObservable(
+            summarizeLayout$(vm.layout$).pipe(map((l) => l.type)),
+          ).toBe("a", { a: "grid" });
+        },
+        { orisoDesign: true, orisoCallType: "group" },
+      );
+    });
+  });
+
+  /*
+   * B11, reviews on #252: up to two people the plan is a 1:1 and the share
+   * sits in the 1:1's own layout beside the two of them; from the third
+   * person the group's stage shows it. Grid mode throughout.
+   */
+  it("moves a running share onto the group's stage as people arrive one by one (B11)", () => {
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: behavior("ab", {
+            a: [aliceSharingScreen],
+            b: [aliceSharingScreen, bobParticipant],
+          }),
+          rtcMembers$: behavior("ab", {
+            a: [localRtcMember, aliceRtcMember],
+            b: [localRtcMember, aliceRtcMember, bobRtcMember],
+          }),
+          windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
+        },
+        (vm) => {
+          expectObservable(
+            summarizeLayout$(vm.layout$).pipe(map((l) => l.type)),
+          ).toBe("ab", { a: "spotlight-landscape", b: "grid" });
+        },
+        { orisoDesign: true, orisoCallType: "group" },
+      );
+    });
+  });
+
+  it("shows a group's running share on its stage without a conversation type (B11)", () => {
+    // No `orisoCallType` on the URL, but three people: the stage plan is a
+    // group's, and so is the share's place, from the first frame.
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: constant([aliceSharingScreen, bobParticipant]),
+          rtcMembers$: constant([localRtcMember, aliceRtcMember, bobRtcMember]),
+          windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
+        },
+        (vm) => {
+          expectObservable(
+            summarizeLayout$(vm.layout$).pipe(map((l) => l.type)),
+          ).toBe("a", { a: "grid" });
+        },
+        { orisoDesign: true },
+      );
+    });
+  });
+
+  it("never passes through spotlight mode when a group shrinks to two during a share (B11)", () => {
+    // InCallView sends fewer than three people back to grid mode (#2233 D2),
+    // so a spotlight mode here flashed for one render before that. Two
+    // people keep the 1:1's own layout for the share, in grid mode.
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: behavior("ab", {
+            a: [aliceSharingScreen, bobParticipant],
+            b: [aliceSharingScreen],
+          }),
+          rtcMembers$: behavior("ab", {
+            a: [localRtcMember, aliceRtcMember, bobRtcMember],
+            b: [localRtcMember, aliceRtcMember],
+          }),
+          windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
+        },
+        (vm) => {
+          expectObservable(vm.gridMode$.pipe(distinctUntilChanged())).toBe(
+            "a",
+            { a: "grid" },
+          );
+        },
+        { orisoDesign: true, orisoCallType: "group" },
+      );
+    });
+  });
+
+  it("gives a two-person group's share the 1:1's layout, in grid mode (B11)", () => {
+    // Two people are a 1:1: the share sits beside the two of them in the
+    // 1:1's own layout. The mode stays grid, so InCallView has nothing to
+    // send back and nothing flashes.
+    withTestScheduler(({ behavior, expectObservable }) => {
+      withCallViewModel(
+        {
+          remoteParticipants$: constant([aliceSharingScreen]),
+          rtcMembers$: constant([localRtcMember, aliceRtcMember]),
+          windowSize$: behavior("a", { a: { width: 1200, height: 800 } }),
+        },
+        (vm) => {
+          expectObservable(vm.gridMode$).toBe("a", { a: "grid" });
+          expectObservable(
+            summarizeLayout$(vm.layout$).pipe(map((l) => l.type)),
+          ).toBe("a", { a: "spotlight-landscape" });
+        },
+        { orisoDesign: true, orisoCallType: "group" },
+      );
+    });
+  });
+
+  /*
    * Live test, 16 Nov (#2233): a screen share in a 1:1 is not a third
    * person. It used to make a third media tile, so the sharer got the Felder
    * and the viewer the Fokus, both with the view rail and the atmosphere.

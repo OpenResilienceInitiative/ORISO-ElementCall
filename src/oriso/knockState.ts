@@ -7,8 +7,10 @@ Please see LICENSE in the repository root for full details.
 
 /**
  * What the host tells the call about knocking (#108): how many people wait
- * on this call's link, and its "Anklopfen" setting. `knock: null` means the
- * host has no link to switch, so the call shows no switch.
+ * on this call's link, and its "Anklopfen" setting. The call shows only the
+ * count since #233 ("Anklopfen" is the host's share button's); `knock` is
+ * still parsed so a message with a malformed setting is rejected as a
+ * whole, as the host's protocol (`org.oriso.call.knock_state`) defines it.
  */
 export interface KnockState {
   waiting: number;

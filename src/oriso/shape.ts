@@ -12,6 +12,8 @@ Please see LICENSE in the repository root for full details.
  * that box is a grove blob, a field, or one half of a shared circle. This is
  * the one thing the layout has to hand over.
  */
+import { type NameLabel } from "./nameLabels";
+
 export interface TileShape {
   /** CSS `border-radius`. The Hain's eight-value blob, or a field's corner. */
   radius: string;
@@ -67,21 +69,12 @@ export interface TileShape {
    */
   lifted?: boolean;
   /**
-   * Where the name capsule hangs on the form.
-   *
-   * The capsule may be wider than its form — a 24-character pseudonym is
-   * wider than a listener's blob — so it is centred on the form and spills
-   * over both sides evenly, as the design's capsules do. A form too close to
-   * the stage's edge for that hangs it from its start or end instead, so it
-   * grows inward rather than off the stage. Absent: the start.
+   * Where this form's name goes and how much of it shows (variant B, #245):
+   * outside the Kreis, on the Hain's lower edge, inside a field at its
+   * lower left (`nameLabels`). Absent: the capsule at the form's top, as on
+   * the spotlight's single form.
    */
-  nameSide?: "start" | "centre" | "end";
-  /**
-   * The name's cap in px on this form (`--oriso-name-max`), where the layout
-   * has measured its neighbours: the Kreis at high counts (`kreisNames`).
-   * Absent: the stylesheet's cap.
-   */
-  nameMax?: number;
+  nameLabel?: NameLabel;
   /**
    * A circle, not an ellipse: the form is a centred square of the box's
    * shorter side rather than the whole box. My own circle on the video stage
@@ -105,32 +98,6 @@ export interface TileShape {
  * three-digit number and the space before it.
  */
 export const NAME_TAIL_CHARS = 4;
-
-/**
- * Half the widest capsule a form expects to carry, in pixels: a name at its
- * cap (`--oriso-name-max`, 184px; 112px on a phone) with its padding and the
- * raised hand beside it. Used to decide whether a centred capsule still fits
- * between a form and the stage's edge.
- */
-export const NAME_CAPSULE_HALF = 130;
-/** The name's cap in a capsule (`--oriso-name-max` in `MediaView.module.css`). */
-export const NAME_MAX = 184;
-export const NAME_MAX_PHONE = 112;
-export const NAME_CAPSULE_HALF_PHONE = 94;
-
-/** Where a form of this box hangs its name on a stage this wide. */
-export function nameSideFor(
-  x: number,
-  width: number,
-  stageWidth: number,
-  phone = false,
-): "start" | "centre" | "end" {
-  const half = phone ? NAME_CAPSULE_HALF_PHONE : NAME_CAPSULE_HALF;
-  const mid = x + width / 2;
-  if (mid - half < 0) return "start";
-  if (mid + half > stageWidth) return "end";
-  return "centre";
-}
 
 /** A display name split into the part that may be cut and the part that may not. */
 export function splitName(name: string): { head: string; tail: string } {

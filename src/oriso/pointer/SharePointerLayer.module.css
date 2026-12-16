@@ -11,12 +11,16 @@ Please see LICENSE in the repository root for full details.
   inset: 0;
   pointer-events: none;
   overflow: hidden;
+  /* The name's width follows the picture's: see .tag. */
+  container-type: inline-size;
   /* No z-index: the name tag (.fg) comes later and stays on top. */
 }
 
-/* Pointing: the tile shows a crosshair, so it is clear the mouse is seen. */
+/* Pointing: the tile shows a crosshair, so it is clear the mouse is seen.
+   On a phone a finger points: the tile must not scroll or zoom under it. */
 *:has(> .layer[data-pointing="true"]) {
   cursor: crosshair;
+  touch-action: none;
 }
 
 .pointer {
@@ -39,51 +43,94 @@ Please see LICENSE in the repository root for full details.
     opacity 400ms ease-in;
 }
 
-/* The dot is centred on the point; the label hangs off to its right. */
-.spot {
+/* Short of CPU: no easing between positions, a frame only per position. */
+.layer[data-jump="true"] .pointer {
+  transition: opacity 150ms ease-out;
+}
+
+/* A drop with a tip: its square corner is the exact point, the person's
+   icon sits inside. A white rim, then a thin dark one: the edge reads on
+   light and dark slides alike. */
+.drop {
   position: absolute;
-  left: -8px;
-  top: -8px;
-  inline-size: 16px;
-  block-size: 16px;
-  border-radius: 50%;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  inline-size: 34px;
+  block-size: 34px;
+  border-radius: 3px 50% 50% 50%;
   background: var(--oriso-pointer-bg);
-  /* A white ring and a soft glow: visible on dark and light screens alike. */
   box-shadow:
     0 0 0 2px #ffffff,
     0 0 0 3px rgb(0 0 0 / 0.35),
-    0 0 12px 4px color-mix(in srgb, var(--oriso-pointer-bg) 70%, transparent);
+    0 2px 8px rgb(0 0 0 / 0.35);
 }
 
-.label {
+.pointer[data-flip-x="true"] .drop {
+  left: auto;
+  right: 0;
+  border-radius: 50% 3px 50% 50%;
+}
+
+/* Who has the floor: the ring their form gets on the stage. */
+.pointer[data-named="true"] .drop {
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 5px var(--oriso-pointer-bg),
+    0 0 0 6px rgb(0 0 0 / 0.3),
+    0 2px 10px rgb(0 0 0 / 0.35);
+}
+
+/* The name, on the person's own colour. Shown for the speaker and for a
+   pointer that just started; otherwise hidden — compositor-only (opacity,
+   transform), so showing and hiding it paints nothing. */
+.tag {
   position: absolute;
-  left: 14px;
+  left: 40px;
   top: 6px;
-  max-inline-size: 16ch;
+  /* Never wider than half the picture less the drop: on a phone's narrow
+     share the side it hangs on always holds it, ending in "…". */
+  max-inline-size: min(22ch, calc(50cqi - 48px));
+  box-sizing: border-box;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 2px 8px;
+  padding: 3px 10px;
   border-radius: 999px;
   background: var(--oriso-pointer-bg);
   color: var(--oriso-pointer-ink);
-  font: var(--cpd-font-body-xs-semibold, 600 12px / 16px sans-serif);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+  font: var(--cpd-font-body-md-semibold, 600 14px / 20px sans-serif);
+  box-shadow:
+    0 0 0 2px #ffffff,
+    0 0 0 3px rgb(0 0 0 / 0.35),
+    0 2px 8px rgb(0 0 0 / 0.35);
+  transform-origin: 0 50%;
+  transition:
+    transform 140ms ease-out,
+    opacity 160ms ease-out;
 }
 
-.pointer[data-flip-x="true"] .label {
+.pointer:not([data-named]):not([data-fresh]) .tag {
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+.pointer[data-flip-x="true"] .tag {
   left: auto;
-  right: 14px;
+  right: 40px;
+  transform-origin: 100% 50%;
 }
 
-.pointer[data-flip-y="true"] .label {
+.pointer[data-flip-y="true"] .tag {
   top: auto;
   bottom: 6px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .pointer,
-  .pointer[data-idle="true"] {
+  .pointer[data-idle="true"],
+  .tag {
     transition: none;
   }
 }

@@ -73,23 +73,24 @@ curl --fail --silent --show-error --max-time 10 --cacert backend/dev_tls_local-c
   --resolve synapse.m.localhost:443:127.0.0.1 https://synapse.m.localhost/_matrix/client/versions \
   -o "$ORISO_MEDIA_RUN/matrix-versions.json"
 
-phase="check that only the dedicated job selects the media spec"
+phase="check that only the dedicated job selects the media specs"
+media_specs=(playwright/two-party-media.spec.ts playwright/two-party-e2ee-new-device.spec.ts)
 media_listed() {
   local listing
   listing=$(corepack yarn playwright test --list --reporter=list "$@")
-  grep -c 'two-party-media.spec.ts' <<<"$listing" || true
+  grep -cE 'two-party-(media|e2ee-new-device)\.spec\.ts' <<<"$listing" || true
 }
 ordinary=$(USE_DOCKER=1 media_listed)
 dedicated=$(unset USE_DOCKER; ORISO_TWO_PARTY_MEDIA=1 media_listed --project=chromium)
-if [ "$ordinary" != 0 ] || [ "$dedicated" != 1 ]; then
-  echo "The media spec must run only in the dedicated job (ordinary: $ordinary, dedicated: $dedicated)." >&2
+if [ "$ordinary" != 0 ] || [ "$dedicated" != "${#media_specs[@]}" ]; then
+  echo "The media specs must run only in the dedicated job (ordinary: $ordinary, dedicated: $dedicated)." >&2
   exit 1
 fi
 
-phase="run the two-browser call and rejoin in Chromium"
+phase="run the two-browser calls in Chromium"
 unset USE_DOCKER
 ORISO_TWO_PARTY_MEDIA=1 PLAYWRIGHT_JSON_OUTPUT_FILE="$ORISO_MEDIA_RUN/playwright-result.json" \
-  corepack yarn playwright test playwright/two-party-media.spec.ts \
+  corepack yarn playwright test "${media_specs[@]}" \
   --project=chromium --workers=1 --retries=0 --trace=off --reporter=line,json
 
 phase="verify the Chromium result"
@@ -101,8 +102,8 @@ const { stats, errors } = JSON.parse(
 );
 assert.deepEqual(
   { expected: stats.expected, skipped: stats.skipped, unexpected: stats.unexpected, flaky: stats.flaky, errors: errors.length },
-  { expected: 1, skipped: 0, unexpected: 0, flaky: 0, errors: 0 },
-  'The required Chromium call must execute and pass'
+  { expected: 2, skipped: 0, unexpected: 0, flaky: 0, errors: 0 },
+  'The required Chromium calls must execute and pass'
 );
 JS
 phase=complete

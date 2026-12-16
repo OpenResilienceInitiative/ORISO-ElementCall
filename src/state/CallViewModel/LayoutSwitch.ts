@@ -31,6 +31,12 @@ export function createLayoutModeSwitch(
   scope: ObservableScope,
   windowMode$: Behavior<WindowMode>,
   hasRemoteScreenShares$: Behavior<boolean>,
+  /**
+   * ORISO (B11): the group views draw a shared screen on their own stage,
+   * big, with the people close together beside it. While this is true a
+   * remote share does not push the call into the spotlight.
+   */
+  screenShareInGrid$: Behavior<boolean> = constant(false),
 ): {
   gridMode$: Behavior<GridMode>;
   setGridMode: (value: GridMode) => void;
@@ -47,14 +53,22 @@ export function createLayoutModeSwitch(
    */
   const naturalGridMode$ = scope.behavior<GridMode>(
     combineLatest(
-      [hasRemoteScreenShares$, windowMode$],
-      (hasRemoteScreenShares, windowMode) =>
+      [hasRemoteScreenShares$, windowMode$, screenShareInGrid$],
+      (hasRemoteScreenShares, windowMode, screenShareInGrid) =>
         // When there are screen shares or the window is flat (as with a phone
         // in landscape orientation), spotlight is a better experience.
         // We want screen shares to be big and readable, and we want flipping
         // your phone into landscape to be a quick way of maximising the
         // spotlight tile.
-        hasRemoteScreenShares || windowMode === "flat" ? "spotlight" : "grid",
+        //
+        // ORISO (B11): a group's own stage draws a remote share itself, also
+        // on a flat window (a phone on its side, which full screen locks it
+        // to), so while one runs neither rule applies.
+        hasRemoteScreenShares && screenShareInGrid
+          ? "grid"
+          : hasRemoteScreenShares || windowMode === "flat"
+            ? "spotlight"
+            : "grid",
     ),
   );
 

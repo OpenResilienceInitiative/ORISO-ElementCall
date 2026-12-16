@@ -8,6 +8,7 @@ Please see LICENSE in the repository root for full details.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type CallMembership } from "matrix-js-sdk/lib/matrixrtc";
 import { BehaviorSubject } from "rxjs";
+import { AutoDiscovery } from "matrix-js-sdk/lib/autodiscovery";
 
 import { mockConfig, flushPromises } from "../../../utils/test";
 import { createLocalTransport$ } from "./LocalTransport";
@@ -152,5 +153,70 @@ describe("LocalTransport", () => {
       livekit_service_url: "https://lk.example.org",
       type: "livekit",
     });
+  });
+
+  it("does not ask .well-known when config.json names the SFU (#188)", async () => {
+    mockConfig({
+      livekit: { livekit_service_url: "https://lk.example.org" },
+    });
+    const wellKnown = vi.spyOn(AutoDiscovery, "getRawClientConfig");
+    vi.spyOn(openIDSFU, "getSFUConfigWithOpenID").mockResolvedValue({
+      url: "https://lk.example.org",
+      jwt: "jwt",
+    });
+
+    const localTransport$ = createLocalTransport$({
+      scope,
+      roomId: "!room:example.org",
+      useOldestMember$: constant(false),
+      memberships$: constant(new Epoch<CallMembership[]>([])),
+      client: {
+        getDomain: () => "example.org",
+        getOpenIdToken: vi.fn(),
+        getDeviceId: vi.fn(),
+      },
+    });
+    await flushPromises();
+
+    expect(localTransport$.value?.livekit_service_url).toBe(
+      "https://lk.example.org",
+    );
+    expect(wellKnown).not.toHaveBeenCalled();
+  });
+
+  it("asks the gateway again once somebody new joins the call", async () => {
+    mockConfig({
+      livekit: { livekit_service_url: "https://lk.example.org" },
+    });
+    let waitForCounsellor: ((maxWaitMs: number) => Promise<void>) | undefined;
+    vi.spyOn(openIDSFU, "getSFUConfigWithOpenID").mockImplementation(
+      async (_client, _url, _room, options) => {
+        waitForCounsellor = options?.waitForCounsellor;
+        return Promise.resolve({ url: "https://lk.example.org", jwt: "jwt" });
+      },
+    );
+    const memberships$ = new BehaviorSubject(new Epoch<CallMembership[]>([]));
+    createLocalTransport$({
+      scope,
+      roomId: "!room:example.org",
+      useOldestMember$: constant(false),
+      memberships$,
+      client: {
+        getDomain: () => "",
+        getOpenIdToken: vi.fn(),
+        getDeviceId: () => "ASKER",
+      },
+    });
+    await flushPromises();
+
+    let asked = false;
+    void waitForCounsellor!(60_000).then(() => (asked = true));
+    await flushPromises();
+    expect(asked).toBe(false);
+    memberships$.next(
+      new Epoch([{ deviceId: "COUNSELLOR" } as unknown as CallMembership], 1),
+    );
+    await flushPromises();
+    expect(asked).toBe(true);
   });
 });

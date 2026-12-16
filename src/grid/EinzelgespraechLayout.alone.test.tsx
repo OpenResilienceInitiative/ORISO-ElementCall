@@ -11,10 +11,10 @@ Please see LICENSE in the repository root for full details.
  * waiting line, and the circle splitting when the other person arrives.
  */
 import { type FC, type Ref, useState } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { animated } from "@react-spring/web";
 import { BehaviorSubject } from "rxjs";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { Grid, type TileProps } from "./Grid";
 import { makeEinzelgespraechLayouts } from "./EinzelgespraechLayout";
@@ -113,9 +113,7 @@ const setup = (
   const shapes = new OrisoShapeStore();
   const { container } = render(
     <OrisoShapesContext value={shapes}>
-      <OrisoWaitingContext
-        value={{ video: false, since: null, inviteRequest: null, ...waiting }}
-      >
+      <OrisoWaitingContext value={{ video: false, since: null, ...waiting }}>
         <Stage />
       </OrisoWaitingContext>
     </OrisoShapesContext>,
@@ -211,17 +209,13 @@ describe("waiting alone in the Einzelgespräch (#210)", () => {
     );
   });
 
-  it("offers no link to somebody who may not hand it out", () => {
+  it("offers no link: the host's share button is its one place (#233)", () => {
+    const { container } = setup({ since: Date.now() });
+    expect(screen.getByTestId("oriso-waiting")).toBeTruthy();
     expect(
-      setup().container.querySelector("[data-testid=oriso-waiting-invite]"),
+      container.querySelector("[data-testid=oriso-waiting-invite]"),
     ).toBeNull();
-  });
-
-  it("asks the host for the link from the waiting line", () => {
-    const inviteRequest = vi.fn(async () => Promise.resolve({ error: "nope" }));
-    setup({ inviteRequest });
-    fireEvent.click(screen.getByTestId("oriso-waiting-invite"));
-    expect(inviteRequest).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("draws no rim light around the person waiting alone", () => {

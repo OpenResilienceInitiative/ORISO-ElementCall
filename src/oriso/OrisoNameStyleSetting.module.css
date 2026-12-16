@@ -78,3 +78,19 @@ Please see LICENSE in the repository root for full details.
     sans-serif;
   color: rgb(96 94 99);
 }
+
+/* The size cards (#245): three in a row, each sample in its own size. The
+   sample is one word: "Fuchs 432" at ×1.5 was wider than a card at 390px. */
+.cards[data-sizes] {
+  grid-template-columns: repeat(3, minmax(0, 108px));
+}
+
+.sizeSample {
+  padding-inline: 8px;
+  border-radius: 999px;
+  background: #4c555f;
+  color: #fff;
+  line-height: 1.6;
+  white-space: nowrap;
+  max-inline-size: 100%;
+}

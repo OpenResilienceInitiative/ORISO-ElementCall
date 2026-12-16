@@ -288,6 +288,24 @@ interface Props {
   style?: ComponentProps<typeof animated.div>["style"];
 }
 
+/**
+ * B11: on a phone, full screen turns a screen shared into a group view
+ * sideways, so the screen takes the phone's long edge and the last speakers
+ * sit beside it (Frank, 8 Dec 2026: "the shared screen matters more than
+ * the people"). Only where the group view draws the share
+ * (`data-oriso-share-stage`); the spotlight view is left as it is. Browsers
+ * without orientation lock (iOS Safari) simply stay upright.
+ */
+function turnSharedScreenSideways(): void {
+  if (document.querySelector('[data-oriso-share-stage="true"]') === null)
+    return;
+  if (!window.matchMedia?.("(pointer: coarse)").matches) return;
+  const orientation = screen.orientation as
+    | (ScreenOrientation & { lock?: (o: string) => Promise<void> })
+    | undefined;
+  orientation?.lock?.("landscape").catch(() => {});
+}
+
 export const SpotlightTile: FC<Props> = ({
   ref: theirRef,
   vm,
@@ -328,7 +346,7 @@ export const SpotlightTile: FC<Props> = ({
     if (isFullscreen()) {
       void document?.exitFullscreen();
     } else {
-      void rootElement.requestFullscreen();
+      void rootElement.requestFullscreen().then(turnSharedScreenSideways);
     }
   }, [isFullscreen]);
 

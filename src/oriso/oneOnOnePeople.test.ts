@@ -7,7 +7,8 @@ Please see LICENSE in the repository root for full details.
 
 import { describe, expect, it } from "vitest";
 
-import { oneOnOnePeople, waitingAlone } from "./oneOnOnePeople";
+import { oneOnOnePeople, peopleCount, waitingAlone } from "./oneOnOnePeople";
+import { isGroupPlan, stagePlan } from "./stageViews";
 
 const me = { id: "me", local: true };
 const other = { id: "other", local: false };
@@ -38,6 +39,31 @@ describe("oneOnOnePeople (#2233, D7)", () => {
 
   it("is no 1:1 for two remote people without me", () => {
     expect(oneOnOnePeople([other, third])).toBeNull();
+  });
+});
+
+describe("peopleCount (live circle, 4 Dec 2026)", () => {
+  it("counts my second device as me", () => {
+    expect(peopleCount([meAt, myPhone, otherAt])).toBe(2);
+  });
+
+  it("counts three people as three", () => {
+    expect(peopleCount([me, other, third])).toBe(3);
+  });
+
+  /*
+   * The view rail comes from the plan, the stage from the 1:1 pair. When
+   * they disagreed, the rail offered the group's views over a 1:1 stage and
+   * no click changed anything.
+   */
+  it.each([
+    [[meAt, myPhone, otherAt]],
+    [[me, other]],
+    [[me, other, third]],
+    [[meAt, myPhone, otherAt, { id: "third", local: false, userId: "@t:o" }]],
+  ])("gives the rail a group exactly when the stage has no 1:1 (%#)", (all) => {
+    const group = isGroupPlan(stagePlan({ people: peopleCount(all) }));
+    expect(group).toBe(oneOnOnePeople(all) === null);
   });
 });
 

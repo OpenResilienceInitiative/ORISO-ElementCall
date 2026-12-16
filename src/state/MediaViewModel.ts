@@ -43,6 +43,7 @@ import {
   switchMap,
   throttleTime,
   distinctUntilChanged,
+  take,
 } from "rxjs";
 
 import { alwaysShowSelf } from "../settings/settings";
@@ -121,56 +122,71 @@ export function observeOutboundRtpStreamStats$(
   );
 }
 
+/**
+ * What came in and what came out of the decoder so far. Video counts frames;
+ * audio has no frame counters in its inbound-rtp report, so it counts samples
+ * and leaves out the concealed ones (made up for audio that never decoded).
+ */
+function receivedAndDecoded(
+  stats: RTCInboundRtpStreamStats,
+): { received: number; decoded: number } | undefined {
+  if (
+    typeof stats.framesReceived === "number" &&
+    typeof stats.framesDecoded === "number"
+  )
+    return { received: stats.framesReceived, decoded: stats.framesDecoded };
+  if (
+    typeof stats.packetsReceived === "number" &&
+    typeof stats.totalSamplesReceived === "number"
+  )
+    return {
+      received: stats.packetsReceived,
+      decoded: stats.totalSamplesReceived - (stats.concealedSamples ?? 0),
+    };
+  return undefined;
+}
+
 function observeRemoteTrackReceivingOkay$(
   participant: Participant,
   source: Track.Source,
 ): Observable<boolean | undefined> {
-  let lastStats: {
-    framesDecoded: number | undefined;
-    framesDropped: number | undefined;
-    framesReceived: number | undefined;
-  } = {
-    framesDecoded: undefined,
-    framesDropped: undefined,
-    framesReceived: undefined,
-  };
+  let last: { received: number; decoded: number } | undefined;
 
   return observeInboundRtpStreamStats$(participant, source).pipe(
-    map((stats) => {
-      if (!stats) return undefined;
-      const { framesDecoded, framesDropped, framesReceived } = stats;
-      return {
-        framesDecoded,
-        framesDropped,
-        framesReceived,
-      };
-    }),
-    filter((newStats) => !!newStats),
-    map((newStats): boolean | undefined => {
-      const oldStats = lastStats;
-      lastStats = newStats;
-      if (
-        typeof newStats.framesReceived === "number" &&
-        typeof oldStats.framesReceived === "number" &&
-        typeof newStats.framesDecoded === "number" &&
-        typeof oldStats.framesDecoded === "number"
-      ) {
-        const framesReceivedDelta =
-          newStats.framesReceived - oldStats.framesReceived;
-        const framesDecodedDelta =
-          newStats.framesDecoded - oldStats.framesDecoded;
-
-        // if we received >0 frames and managed to decode >0 frames then we treat that as success
-
-        if (framesReceivedDelta > 0) {
-          return framesDecodedDelta > 0;
-        }
-      }
-
-      // no change
-      return undefined;
+    map((stats) => (stats ? receivedAndDecoded(stats) : undefined)),
+    filter((now) => !!now),
+    map((now): boolean | undefined => {
+      const before = last;
+      last = now;
+      // Something arrived since the last look and something came out of the
+      // decoder: that is success.
+      if (before && now.received > before.received)
+        return now.decoded > before.decoded;
+      return undefined; // no change
     }),
     filter((x) => typeof x === "boolean"),
+    startWith(undefined),
+  );
+}
+
+/**
+ * Whether the participant's audio or video has decoded a frame yet: true once,
+ * then complete, which ends the stats polling for both tracks. After that the
+ * status is "Okay" and only key errors, which arrive as events, can change
+ * it; polling on would cost a stats report per track and second for the rest
+ * of the call (#225).
+ */
+function observeRemoteReceivingOkay$(
+  participant: Participant,
+  audioSource: Track.Source,
+  videoSource: Track.Source,
+): Observable<boolean | undefined> {
+  return merge(
+    observeRemoteTrackReceivingOkay$(participant, audioSource),
+    observeRemoteTrackReceivingOkay$(participant, videoSource),
+  ).pipe(
+    filter((okay) => okay === true),
+    take(1),
     startWith(undefined),
   );
 }
@@ -308,13 +324,16 @@ abstract class BaseMediaViewModel {
                 encryptionSystem,
                 "InvalidKey",
               ),
-              observeRemoteTrackReceivingOkay$(participant, audioSource),
-              observeRemoteTrackReceivingOkay$(participant, videoSource),
+              observeRemoteReceivingOkay$(
+                participant,
+                audioSource,
+                videoSource,
+              ),
             ]).pipe(
-              map(([keyMissing, keyInvalid, audioOkay, videoOkay]) => {
+              map(([keyMissing, keyInvalid, receivingOkay]) => {
                 if (keyMissing) return EncryptionStatus.KeyMissing;
                 if (keyInvalid) return EncryptionStatus.KeyInvalid;
-                if (audioOkay || videoOkay) return EncryptionStatus.Okay;
+                if (receivingOkay) return EncryptionStatus.Okay;
                 return undefined; // no change
               }),
               filter((x) => !!x),
@@ -328,15 +347,16 @@ abstract class BaseMediaViewModel {
                 encryptionSystem,
                 "InvalidKey",
               ),
-              observeRemoteTrackReceivingOkay$(participant, audioSource),
-              observeRemoteTrackReceivingOkay$(participant, videoSource),
+              observeRemoteReceivingOkay$(
+                participant,
+                audioSource,
+                videoSource,
+              ),
             ]).pipe(
               map(
-                ([keyInvalid, audioOkay, videoOkay]):
-                  | EncryptionStatus
-                  | undefined => {
+                ([keyInvalid, receivingOkay]): EncryptionStatus | undefined => {
                   if (keyInvalid) return EncryptionStatus.PasswordInvalid;
-                  if (audioOkay || videoOkay) return EncryptionStatus.Okay;
+                  if (receivingOkay) return EncryptionStatus.Okay;
                   return undefined; // no change
                 },
               ),

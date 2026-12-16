@@ -172,6 +172,107 @@ export function packShapes(
   }));
 }
 
+/**
+ * The Hain on the whole stage (Frank, 9 Dec 2026).
+ *
+ * `packShapes` packs into a square, and `OrisoGroveLayout` centred that
+ * square in the stage, so on a laptop the grove sat in the middle third,
+ * "wie so ein Magnet", with both sides empty. This is the same packing in
+ * the stage's own rectangle: the forms are sized to fill it and pushed apart
+ * until they just touch, and the pull that holds them together pulls
+ * towards the middle line of the stage's longer side rather than to its
+ * centre point, so the grove spreads the way the stage does. The forms stay
+ * round; only the arrangement takes the stage's shape.
+ */
+export function packGrove(
+  names: readonly string[],
+  stage: { width: number; height: number },
+  weights: readonly number[],
+): Placement[] {
+  const n = names.length;
+  const { width: W, height: H } = stage;
+  if (n === 0 || W <= 0 || H <= 0) return [];
+  const shapes = names.map(ownShape);
+  const w = weights.map((x, i) => x * shapes[i].wobble);
+  const areaSum = w.reduce((a, b) => a + b * b, 0);
+  // Filling a rectangle leaves more gaps at its edges than a square does.
+  const k0 = Math.sqrt((0.66 * W * H) / (Math.PI * areaSum));
+  // Never a form wider than a third of the shorter side: two people would
+  // otherwise be two giants.
+  let k = Math.min(k0, Math.min(W, H) / 3 / Math.max(...w));
+  const golden = 137.507764 * (Math.PI / 180);
+  // Where the stage's edges keep forms from getting apart, smaller forms
+  // and a second try: a few people on a phone fill it less evenly.
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const placed = relax(k);
+    if (attempt === 11 || !crowded(placed)) return placed;
+    k *= 0.92;
+  }
+  return [];
+
+  function crowded(spots: Placement[]): boolean {
+    for (let i = 0; i < spots.length; i++)
+      for (let j = i + 1; j < spots.length; j++) {
+        const a = spots[i];
+        const b = spots[j];
+        const d = Math.hypot(
+          a.x + a.size / 2 - (b.x + b.size / 2),
+          a.y + a.size / 2 - (b.y + b.size / 2),
+        );
+        if (d < 0.96 * ((a.size + b.size) / 2)) return true;
+      }
+    return false;
+  }
+
+  function relax(k: number): Placement[] {
+    const pts = w.map((weight, i) => {
+      const a = i * golden + shapes[i].jitter[0] * 0.3;
+      const rr = Math.sqrt((i + 0.5) / n);
+      return {
+        x: W / 2 + W * 0.36 * rr * Math.cos(a),
+        y: H / 2 + H * 0.36 * rr * Math.sin(a),
+        r: k * weight,
+      };
+    });
+    const pad = 0.99;
+    for (let it = 0; it < 240; it++) {
+      for (let i = 0; i < n; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const a = pts[i],
+            b = pts[j];
+          const dx = b.x - a.x,
+            dy = b.y - a.y;
+          const d = Math.hypot(dx, dy) || 0.01;
+          const min = (a.r + b.r) * pad;
+          if (d < min) {
+            const push = (min - d) / d;
+            const sa = b.r / (a.r + b.r),
+              sb = a.r / (a.r + b.r);
+            a.x -= dx * push * sa;
+            a.y -= dy * push * sa;
+            b.x += dx * push * sb;
+            b.y += dy * push * sb;
+          }
+        }
+      }
+      for (const p of pts) {
+        // Towards the middle line of the longer side, not to one point.
+        if (W >= H) p.y += (H / 2 - p.y) * 0.006;
+        else p.x += (W / 2 - p.x) * 0.006;
+        p.x = Math.max(p.r + 3, Math.min(W - p.r - 3, p.x));
+        p.y = Math.max(p.r + 3, Math.min(H - p.r - 3, p.y));
+      }
+    }
+    return pts.map((p, i) => ({
+      size: Math.round(p.r * 2),
+      x: Math.round(p.x - p.r),
+      y: Math.round(p.y - p.r),
+      blob: shapes[i].blob,
+      tilt: shapes[i].tilt,
+    }));
+  }
+}
+
 export function organicSpots(
   names: readonly string[],
   box: number,

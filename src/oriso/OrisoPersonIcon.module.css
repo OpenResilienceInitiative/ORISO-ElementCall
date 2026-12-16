@@ -1,0 +1,25 @@
+/*
+Copyright 2026 Open Resilience Initiative
+
+SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
+Please see LICENSE in the repository root for full details.
+*/
+
+/* Size, colour and letter size come from the component (OrisoPersonIcon). */
+.icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  overflow: hidden;
+  font-family: Inter, sans-serif;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+
+.artwork {
+  display: block;
+  object-fit: contain;
+}

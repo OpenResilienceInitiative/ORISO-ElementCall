@@ -14,11 +14,13 @@ function testLayoutSwitch({
   windowMode = "n",
   hasScreenShares = "n",
   userSelection = "",
+  screenShareInGrid = "n",
   expectedGridMode,
 }: {
   windowMode?: string;
   hasScreenShares?: string;
   userSelection?: string;
+  screenShareInGrid?: string;
   expectedGridMode: string;
 }): void {
   withTestScheduler(({ behavior, schedule, expectObservable }) => {
@@ -26,6 +28,7 @@ function testLayoutSwitch({
       testScope(),
       behavior(windowMode, { n: "normal", N: "narrow", f: "flat" }),
       behavior(hasScreenShares, { y: true, n: false }),
+      behavior(screenShareInGrid, { y: true, n: false }),
     );
     schedule(userSelection, {
       g: () => setGridMode("grid"),
@@ -130,3 +133,37 @@ test("ignores end of screen share until window mode returns to normal", () =>
     hasScreenShares: " y-n",
     expectedGridMode: "s--g",
   }));
+
+describe("ORISO (B11): a group's own stage shows the shared screen", () => {
+  test("stays in grid when a remote share starts", () =>
+    testLayoutSwitch({
+      screenShareInGrid: "y",
+      hasScreenShares: " n--y",
+      expectedGridMode: "g",
+    }));
+
+  test("stays in grid when a phone turns flat during a share", () =>
+    // Full screen locks a phone to landscape: the window turns flat while
+    // the share runs, and the group's stage must stay (its sideways plan).
+    testLayoutSwitch({
+      screenShareInGrid: "y",
+      hasScreenShares: " y",
+      windowMode: "      n--f",
+      expectedGridMode: "g",
+    }));
+
+  test("still uses spotlight for a flat window without a share", () =>
+    testLayoutSwitch({
+      screenShareInGrid: "y",
+      windowMode: "      f",
+      expectedGridMode: "s",
+    }));
+
+  test("returns to spotlight on a flat window when the share ends", () =>
+    testLayoutSwitch({
+      screenShareInGrid: "y",
+      windowMode: "      f",
+      hasScreenShares: " y--n",
+      expectedGridMode: "g--s",
+    }));
+});

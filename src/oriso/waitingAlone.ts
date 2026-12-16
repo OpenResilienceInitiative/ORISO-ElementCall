@@ -7,8 +7,6 @@ Please see LICENSE in the repository root for full details.
 
 import { createContext, use } from "react";
 
-import { type InviteLinkReply } from "./inviteLink";
-
 /**
  * What the stage of the person waiting alone (#210) needs from the call
  * view, which the layout layer cannot know by itself.
@@ -22,14 +20,11 @@ export interface OrisoWaiting {
   video: boolean;
   /** Since when I am waiting, in ms since the epoch. Null: not waiting. */
   since: number | null;
-  /** "Link teilen" for whoever may hand out the call's link; else null. */
-  inviteRequest: (() => Promise<InviteLinkReply>) | null;
 }
 
 export const OrisoWaitingContext = createContext<OrisoWaiting>({
   video: false,
   since: null,
-  inviteRequest: null,
 });
 
 export function useOrisoWaiting(): OrisoWaiting {

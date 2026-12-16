@@ -11,7 +11,14 @@ import classNames from "classnames";
 import styles from "./OrisoFace.module.css";
 import { initialsOf, type OrisoIdentity } from "./identity";
 import { useArtwork } from "./artwork";
-import { HALO_LIFT_PX, SPEAKING_EASING, haloFor } from "./halo";
+import {
+  EMPHASIS_GROW_EASING,
+  EMPHASIS_SETTLE_EASING,
+  HALO_LIFT_PX,
+  SPEAKING_EASING,
+  haloFor,
+} from "./halo";
+import { type FormEmphasis } from "./emphasisStore";
 import { liftFor } from "./lift";
 import { coverScale, type TileShape } from "./shape";
 import { usePrefersReducedMotion } from "../usePrefersReducedMotion";
@@ -82,6 +89,12 @@ interface Props {
   shape?: TileShape;
   speaking?: boolean;
   /**
+   * How much bigger the form is drawn because of the conversation, and how
+   * fast it gets there (`speakerEmphasis.ts`). A `scale`, not a size: the
+   * compositor animates it, and the layout never hears of it (B15).
+   */
+  emphasis?: FormEmphasis;
+  /**
    * How much space the form has outside itself before its box clips it —
    * given for the shapeless form in a spotlight, whose tile clips. The
    * speaking halo is drawn to fit it (`haloFor`). Unset: the whole halo.
@@ -96,7 +109,8 @@ interface Props {
 }
 
 /**
- * One person's form on the call stage.
+ * One person's form on the call stage. Renderer 1 of a person's icon;
+ * `OrisoPersonIcon` is renderer 2, for small flat circles (ADR 0001).
  *
  * The same shape in all three arrangements — only its radius, its lean and
  * its size change, which is why there is one of these rather than three. It
@@ -115,6 +129,7 @@ export const OrisoFace: FC<Props> = ({
   contentSize,
   shape,
   speaking = false,
+  emphasis,
   haloRoom,
   parentUrl = null,
   video,
@@ -212,9 +227,33 @@ export const OrisoFace: FC<Props> = ({
        * one-layer stack for a three-layer one, which CSS cannot interpolate
        * and renders as a flicker.
        */
+      /*
+       * Grown by the conversation, in place (B15).
+       *
+       * `scale` is its own property, so it composes with the rise and the
+       * lean above without either knowing about it, and the form grows
+       * about its own centre. Growing decelerates into place; settling back
+       * eases in and out over the decay, so a recent speaker drifts back
+       * rather than snapping.
+       */
+      scale:
+        emphasis === undefined || emphasis.scale === 1
+          ? undefined
+          : String(emphasis.scale),
       transition: prefersReducedMotion
         ? undefined
-        : `transform ${SPEAKING_EASING}`,
+        : [
+            `transform ${SPEAKING_EASING}`,
+            emphasis === undefined
+              ? ""
+              : `scale ${emphasis.durationMs}ms ${
+                  emphasis.growing
+                    ? EMPHASIS_GROW_EASING
+                    : EMPHASIS_SETTLE_EASING
+                }`,
+          ]
+            .filter(Boolean)
+            .join(", "),
       background: identity.bg,
       // The lift scales with the form; the halo replaces it outright, because
       // the handoff gives the speaking state as a whole stack rather than as
@@ -232,6 +271,7 @@ export const OrisoFace: FC<Props> = ({
       tilt,
       identity.bg,
       speaking,
+      emphasis,
       size,
       lifted,
       prefersReducedMotion,

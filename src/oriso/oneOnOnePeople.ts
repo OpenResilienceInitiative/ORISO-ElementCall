@@ -46,6 +46,18 @@ export function oneOnOnePeople<T extends Person>(
 }
 
 /**
+ * How many PEOPLE are in the call, counted exactly as the 1:1 counts them:
+ * my own second device is still me. The view plan (`stagePlan`) and the
+ * stage must agree on this number — when the plan counted devices and the
+ * stage counted people, me on laptop and phone with one other person gave
+ * the group's view rail over a 1:1 stage, and no view on the rail changed
+ * anything (live circle, 4 Dec 2026).
+ */
+export function peopleCount<T extends Person>(all: readonly T[]): number {
+  return withoutMyOtherDevices(all).length;
+}
+
+/**
  * Whether I am the only person in the call, waiting for the other one (#210).
  *
  * People again, not tiles: my own shared screen does not keep me company.

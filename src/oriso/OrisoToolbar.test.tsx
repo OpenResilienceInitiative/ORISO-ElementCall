@@ -6,11 +6,13 @@ Please see LICENSE in the repository root for full details.
 */
 
 import { type ComponentProps } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 
-import { OrisoMobileMenu, OrisoToolbar } from "./OrisoToolbar";
+import { LONG_PRESS_MS, OrisoMobileMenu, OrisoToolbar } from "./OrisoToolbar";
+import { SHEET_SWIPE_CLOSE_PX } from "./Sheet";
+import { ReactionSet, ReactionsRowSize } from "../reactions";
 
 const props = (
   overrides: Partial<ComponentProps<typeof OrisoToolbar>> = {},
@@ -348,45 +350,264 @@ describe("knocking in the call (#108)", () => {
   });
 });
 
-describe("the laser pointer switch (#2233)", () => {
-  it("is not there while nobody else shares a screen", () => {
-    render(<OrisoToolbar {...props()} />);
-    fireEvent.click(screen.getByTestId("incall_menu"));
-    expect(screen.queryByTestId("oriso-pointer-switch")).toBeNull();
+/** Opens "Interagieren im Call" the way a mouse does: a right click. */
+const openInteractions = (): HTMLElement => {
+  fireEvent.contextMenu(screen.getByTestId("incall_raise_hand"));
+  return screen.getByTestId("oriso-interactions");
+};
+
+/*
+ * #234 (Frank, 8 Dec 2026): the hand is "Interagieren im Call". A tap raises
+ * it as before; press and hold (or a right click) opens upstream's reactions
+ * and the laser pointer, which left the ⋮.
+ */
+describe("Interagieren im Call, behind the hand (#234)", () => {
+  const react = (): ReturnType<typeof vi.fn> =>
+    vi.fn(async () => Promise.resolve());
+
+  it("raises the hand on a tap, as before", () => {
+    const onToggleHand = vi.fn();
+    render(<OrisoToolbar {...props({ onToggleHand, onReact: react() })} />);
+    fireEvent.click(screen.getByTestId("incall_raise_hand"));
+    expect(onToggleHand).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("oriso-interactions")).toBeNull();
   });
 
-  it("turns pointing on, says what it does, and closes the menu", () => {
+  it("opens on press and hold, and the press does not also raise the hand", () => {
+    vi.useFakeTimers();
+    try {
+      const onToggleHand = vi.fn();
+      render(<OrisoToolbar {...props({ onToggleHand, onReact: react() })} />);
+      const hand = screen.getByTestId("incall_raise_hand");
+      // jsdom has no PointerEvent; a MouseEvent of that type carries the button.
+      fireEvent(
+        hand,
+        new MouseEvent("pointerdown", { bubbles: true, button: 0 }),
+      );
+      act(() => {
+        vi.advanceTimersByTime(LONG_PRESS_MS);
+      });
+      fireEvent.pointerUp(hand);
+      fireEvent.click(hand, { detail: 1 });
+      expect(screen.getByTestId("oriso-interactions")).toBeTruthy();
+      expect(onToggleHand).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens from the keyboard with ↑, a dialog as the hand announces", () => {
+    render(<OrisoToolbar {...props({ onReact: react() })} />);
+    const hand = screen.getByTestId("incall_raise_hand");
+    expect(hand.getAttribute("aria-haspopup")).toBe("dialog");
+    // The hand's state is "pressed" (raised); it carries no second state.
+    expect(hand.hasAttribute("aria-expanded")).toBe(false);
+    fireEvent.keyDown(hand, { key: "ArrowUp" });
+    const panel = screen.getByRole("dialog", { name: "Interact in the call" });
+    expect(hand.getAttribute("aria-controls")).toBe(panel.id);
+  });
+
+  it("holds upstream's reactions: a row with shortcuts, the rest behind more", () => {
+    render(<OrisoToolbar {...props({ onReact: react() })} />);
+    const panel = openInteractions();
+    const row = within(panel).getAllByRole("button", {
+      name: (n) => ReactionSet.some((r) => r.name === n),
+    });
+    expect(row).toHaveLength(ReactionsRowSize);
+    expect(row[0].getAttribute("aria-keyshortcuts")).toBe("1");
+    fireEvent.click(within(panel).getByTestId("oriso-reactions-more"));
+    // Upstream's bell (element-hq/element-call#4274) is among them.
+    expect(within(panel).getByTestId("oriso-reaction-bell").textContent).toBe(
+      "🛎️",
+    );
+  });
+
+  it("sends a reaction and closes; keeps an error in view", async () => {
+    const onReact = react();
+    render(<OrisoToolbar {...props({ onReact })} />);
+    fireEvent.click(
+      within(openInteractions()).getByTestId(
+        `oriso-reaction-${ReactionSet[0].name}`,
+      ),
+    );
+    expect(onReact).toHaveBeenCalledWith(ReactionSet[0]);
+    await act(async () => Promise.resolve());
+    expect(screen.queryByTestId("oriso-interactions")).toBeNull();
+
+    onReact.mockRejectedValueOnce(new Error("Not sent"));
+    fireEvent.click(
+      within(openInteractions()).getByTestId(
+        `oriso-reaction-${ReactionSet[1].name}`,
+      ),
+    );
+    await act(async () => Promise.resolve());
+    // Our words, not the error's (#240 review).
+    expect(screen.getByRole("alert").textContent).toBe(
+      "The reaction could not be sent. Please try again.",
+    );
+  });
+
+  it("gives focus back to the hand however it closes (#240 review)", async () => {
+    const onReact = react();
+    render(
+      <OrisoToolbar
+        {...props({ onReact, pointing: false, onPointingChange: vi.fn() })}
+      />,
+    );
+    const hand = screen.getByTestId("incall_raise_hand");
+    // A reaction sent.
+    fireEvent.click(
+      within(openInteractions()).getByTestId(
+        `oriso-reaction-${ReactionSet[0].name}`,
+      ),
+    );
+    await act(async () => Promise.resolve());
+    expect(document.activeElement).toBe(hand);
+    // The hand raised from the strip.
+    fireEvent.click(
+      within(openInteractions()).getByTestId("oriso-interactions-hand"),
+    );
+    expect(document.activeElement).toBe(hand);
+    // The pointer switched on.
+    fireEvent.click(
+      within(openInteractions()).getByTestId("oriso-pointer-toggle"),
+    );
+    expect(document.activeElement).toBe(hand);
+  });
+
+  it("allows one reaction at a time", () => {
+    render(<OrisoToolbar {...props({ onReact: react(), canReact: false })} />);
+    const first = within(openInteractions()).getByTestId(
+      `oriso-reaction-${ReactionSet[0].name}`,
+    );
+    expect((first as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("has no laser pointer while nobody else shares a screen", () => {
+    render(<OrisoToolbar {...props({ onReact: react() })} />);
+    expect(
+      within(openInteractions()).queryByTestId("oriso-pointer-toggle"),
+    ).toBeNull();
+  });
+
+  it("turns pointing on, says what it does, and closes", () => {
     const onPointingChange = vi.fn();
     render(<OrisoToolbar {...props({ pointing: false, onPointingChange })} />);
-    fireEvent.click(screen.getByTestId("incall_menu"));
-    const pointer = screen.getByRole("switch", { name: "Laser pointer" });
-    expect(pointer.getAttribute("aria-checked")).toBe("false");
-    expect(pointer.getAttribute("aria-describedby")).toBeTruthy();
+    // An icon toggle beside the hand, not a switch row (Frank, 9 Dec 2026).
+    const pointer = within(openInteractions()).getByRole("button", {
+      name: "Laser pointer",
+    });
+    expect(pointer.getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(pointer);
     expect(onPointingChange).toHaveBeenCalledWith(true);
     // Closed: the next thing the person does is point at the screen.
-    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+    expect(screen.queryByTestId("oriso-interactions")).toBeNull();
   });
 
-  it("says that nothing can be clicked while it is on", () => {
+  it("says that nothing can be clicked, and marks the hand, while it is on", () => {
     render(
       <OrisoToolbar
         {...props({ pointing: true, onPointingChange: vi.fn() })}
       />,
     );
-    fireEvent.click(screen.getByTestId("incall_menu"));
-    expect(screen.getByTestId("oriso-call-menu").textContent).toContain(
-      "Nothing can be clicked.",
-    );
+    expect(screen.getByTestId("oriso-pointer-on")).toBeTruthy();
+    expect(openInteractions().textContent).toContain("Nothing can be clicked.");
   });
 
-  it("has no accessibility violations", async () => {
-    const { container } = render(
+  it("waits, greyed out, while three others point", () => {
+    render(
+      <OrisoToolbar
+        {...props({
+          pointing: false,
+          onPointingChange: vi.fn(),
+          pointerFull: true,
+        })}
+      />,
+    );
+    const panel = openInteractions();
+    const pointer = within(panel).getByRole("button", {
+      name: "Laser pointer",
+    }) as HTMLButtonElement;
+    expect(pointer.disabled).toBe(true);
+    expect(panel.textContent).toContain("3 people are pointing already.");
+  });
+
+  it("no longer puts the laser pointer in the ⋮", () => {
+    render(
       <OrisoToolbar
         {...props({ pointing: false, onPointingChange: vi.fn() })}
       />,
     );
     fireEvent.click(screen.getByTestId("incall_menu"));
+    expect(
+      within(screen.getByTestId("oriso-call-menu")).queryByTestId(
+        "oriso-pointer-toggle",
+      ),
+    ).toBeNull();
+  });
+
+  it("closes on Escape and gives focus back to the hand", () => {
+    render(<OrisoToolbar {...props({ onReact: react() })} />);
+    fireEvent.keyDown(openInteractions(), { key: "Escape" });
+    expect(screen.queryByTestId("oriso-interactions")).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByTestId("incall_raise_hand"),
+    );
+  });
+
+  it("is one strip: the hand and the pointer first, then the reactions", () => {
+    render(
+      <OrisoToolbar
+        {...props({
+          onReact: react(),
+          pointing: false,
+          onPointingChange: vi.fn(),
+        })}
+      />,
+    );
+    const ids = within(openInteractions())
+      .getAllByRole("button")
+      .map((b) => b.dataset.testid);
+    expect(ids.slice(0, 3)).toEqual([
+      "oriso-interactions-hand",
+      "oriso-pointer-toggle",
+      `oriso-reaction-${ReactionSet[0].name}`,
+    ]);
+    expect(ids.at(-1)).toBe("oriso-reactions-more");
+  });
+
+  it("comes up as a sheet on a phone, a strip on a desktop (#250)", () => {
+    const { unmount } = render(
+      <OrisoToolbar {...props({ onReact: react(), compact: true })} />,
+    );
+    expect(openInteractions().dataset.sheet).toBe("true");
+    unmount();
+    render(<OrisoToolbar {...props({ onReact: react() })} />);
+    expect(openInteractions().dataset.sheet).toBeUndefined();
+  });
+
+  // #253 review: portalled out of the bar, the sheet would outlive a bar
+  // that hid itself, and the bar's touch handler would cancel its taps.
+  it("closes the phone sheet when the bar hides", () => {
+    const p = props({ onReact: react(), compact: true });
+    const { rerender } = render(<OrisoToolbar {...p} />);
+    openInteractions();
+    rerender(<OrisoToolbar {...p} hidden />);
+    expect(screen.queryByTestId("oriso-interactions")).toBeNull();
+    expect(screen.queryByTestId("oriso-sheet-scrim")).toBeNull();
+  });
+
+  it("has no accessibility violations, open", async () => {
+    const { container } = render(
+      <OrisoToolbar
+        {...props({
+          onReact: react(),
+          pointing: false,
+          onPointingChange: vi.fn(),
+        })}
+      />,
+    );
+    openInteractions();
     expect(await axe(container)).toHaveNoViolations();
   });
 });
@@ -484,87 +705,143 @@ describe("the call menu in a phone's header (S9)", () => {
     );
     fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
     const menu = screen.getByTestId("oriso-call-menu");
-    expect(menu.dataset.placement).toBe("header");
+    expect(menu.dataset.placement).toBe("sheet");
     const rail = within(menu).getByTestId("view-switcher");
     fireEvent.click(within(rail).getAllByRole("radio")[1]);
     expect(onChange).toHaveBeenCalledWith("hain");
     expect(menu.querySelector('[data-entry="leave"]')).not.toBeNull();
   });
 
-  it("stays on a narrow phone's screen beside the host's buttons (#145 review)", () => {
-    // jsdom lays nothing out: a 320px phone, the ⋮ ending 112px in from the
-    // right edge, a 288px panel. Hung from the ⋮ it would start at -80px.
-    const width = window.innerWidth;
-    window.innerWidth = 320;
-    try {
-      render(<OrisoMobileMenu {...menuProps()} />);
-      const trigger = screen.getByTestId("oriso-mobile-menu");
-      fireEvent.click(trigger);
-      const menu = screen.getByTestId("oriso-call-menu");
-      let triggerRight = 208;
-      trigger.getBoundingClientRect = (): DOMRect =>
-        ({ right: triggerRight, bottom: 60 }) as DOMRect;
-      fireEvent(window, new Event("resize"));
-      // The panel ends 16px from the same edge while the header holds the trigger.
-      expect(menu.style.getPropertyValue("--oriso-menu-inline-offset")).toBe(
-        "-96px",
-      );
-      expect(menu.style.getPropertyValue("--oriso-menu-anchor-bottom")).toBe(
-        "60px",
-      );
-      triggerRight = 390 - 112;
-      window.innerWidth = 390;
-      fireEvent(window, new Event("resize"));
-      expect(menu.style.getPropertyValue("--oriso-menu-inline-offset")).toBe(
-        "-96px",
-      );
-    } finally {
-      window.innerWidth = width;
-    }
+  /*
+   * #250 (Frank, 9 Dec 2026): on a phone the menus come up from the bottom
+   * as glass sheets instead of hanging from the header's ⋮. They mount at
+   * the call's root, so no header with a backdrop filter places them.
+   */
+  it("opens as a sheet from the bottom, mounted at the call's root", () => {
+    render(
+      <div data-oriso="true" data-testid="call-root">
+        <header>
+          <OrisoMobileMenu {...menuProps()} />
+        </header>
+      </div>,
+    );
+    fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
+    const menu = screen.getByTestId("oriso-call-menu");
+    expect(menu.dataset.sheet).toBe("true");
+    expect(menu.parentElement).toBe(screen.getByTestId("call-root"));
+    expect(within(menu).getByTestId("oriso-sheet-grip")).toBeTruthy();
+    expect(screen.getByTestId("oriso-sheet-scrim")).toBeTruthy();
   });
 
-  it("slides Teilnehmende back on screen as it does the menu (#2233 review)", () => {
-    // The same phone as above: the panel hangs from the same ⋮ with the
-    // same width, so it would start at -80px just the same.
-    const width = window.innerWidth;
-    window.innerWidth = 320;
-    try {
-      render(
-        <OrisoMobileMenu
-          {...menuProps({
-            participants: [{ userId: "@a:oriso.org", displayName: "Anna" }],
-          })}
-        />,
-      );
-      const trigger = screen.getByTestId("oriso-mobile-menu");
-      fireEvent.click(trigger);
-      fireEvent.click(
-        screen
-          .getByTestId("oriso-call-menu")
-          .querySelector<HTMLElement>('[data-entry="participants"]')!,
-      );
-      const panel = screen.getByTestId("oriso-participants-panel");
-      expect(panel.dataset.placement).toBe("header");
-      let triggerRight = 208;
-      trigger.getBoundingClientRect = (): DOMRect =>
-        ({ right: triggerRight, bottom: 60 }) as DOMRect;
-      fireEvent(window, new Event("resize"));
-      // The panel ends 16px from the same edge while the header holds the trigger.
-      expect(panel.style.getPropertyValue("--oriso-menu-inline-offset")).toBe(
-        "-96px",
-      );
-      expect(panel.style.getPropertyValue("--oriso-menu-anchor-bottom")).toBe(
-        "60px",
-      );
-      triggerRight = 390 - 112;
-      window.innerWidth = 390;
-      fireEvent(window, new Event("resize"));
-      expect(panel.style.getPropertyValue("--oriso-menu-inline-offset")).toBe(
-        "-96px",
-      );
-    } finally {
-      window.innerWidth = width;
-    }
+  it("closes the sheet on a tap on the scrim, and when the grip is pulled down", () => {
+    render(<OrisoMobileMenu {...menuProps()} />);
+    const trigger = screen.getByTestId("oriso-mobile-menu");
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByTestId("oriso-sheet-scrim"));
+    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+    // Focus was inside the sheet: it goes back to the ⋮, not to the body.
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.click(trigger);
+    const grip = screen.getByTestId("oriso-sheet-grip");
+    fireEvent(
+      grip,
+      new MouseEvent("pointerdown", { bubbles: true, clientY: 10 }),
+    );
+    fireEvent(
+      grip,
+      new MouseEvent("pointermove", {
+        bubbles: true,
+        clientY: 10 + SHEET_SWIPE_CLOSE_PX,
+      }),
+    );
+    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+  });
+
+  /*
+   * #253 review: closed on `pointerdown`, the scrim was gone before the
+   * tap's `click`, which then landed on the call under it. The scrim now
+   * stays through `pointerdown` and takes the `click` itself.
+   */
+  it("keeps the scrim through pointerdown, and its click never reaches the call", () => {
+    const callClick = vi.fn();
+    render(
+      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+      <div data-oriso="true" onClick={callClick}>
+        <OrisoMobileMenu {...menuProps()} />
+      </div>,
+    );
+    fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
+    callClick.mockClear();
+    const scrim = screen.getByTestId("oriso-sheet-scrim");
+    fireEvent.pointerDown(scrim);
+    expect(screen.getByTestId("oriso-call-menu")).toBeInTheDocument();
+    expect(screen.getByTestId("oriso-sheet-scrim")).toBe(scrim);
+    fireEvent.pointerUp(scrim);
+    fireEvent.click(scrim);
+    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+    expect(screen.queryByTestId("oriso-sheet-scrim")).toBeNull();
+    expect(callClick).not.toHaveBeenCalled();
+  });
+
+  it("keeps a touch on the scrim from reaching the call as a tap on the screen", () => {
+    const callTouch = vi.fn();
+    render(
+      <div data-oriso="true" onTouchEnd={callTouch}>
+        <OrisoMobileMenu {...menuProps()} />
+      </div>,
+    );
+    fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
+    const scrim = screen.getByTestId("oriso-sheet-scrim");
+    fireEvent.touchStart(scrim);
+    fireEvent.touchEnd(scrim);
+    expect(callTouch).not.toHaveBeenCalled();
+  });
+
+  /*
+   * #253 review, decided: the sheet is not modal (no aria-modal, no focus
+   * trap), like the desktop popovers; focus never stays behind the scrim,
+   * because the sheet closes when focus leaves it for the call.
+   */
+  it("is not modal, and closes when focus leaves it for the call", () => {
+    render(
+      <div data-oriso="true">
+        <button type="button">behind</button>
+        <OrisoMobileMenu {...menuProps()} />
+      </div>,
+    );
+    const trigger = screen.getByTestId("oriso-mobile-menu");
+    fireEvent.click(trigger);
+    const menu = screen.getByTestId("oriso-call-menu");
+    expect(menu).not.toHaveAttribute("aria-modal");
+    // Focus on the trigger or inside the sheet keeps it open.
+    act(() => trigger.focus());
+    act(() => menu.querySelector<HTMLElement>("button")!.focus());
+    expect(screen.getByTestId("oriso-call-menu")).toBeInTheDocument();
+    act(() => screen.getByRole("button", { name: "behind" }).focus());
+    expect(screen.queryByTestId("oriso-call-menu")).toBeNull();
+  });
+
+  it("opens Teilnehmende as a sheet too", () => {
+    render(
+      <OrisoMobileMenu
+        {...menuProps({
+          participants: [{ userId: "@a:oriso.org", displayName: "Anna" }],
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("oriso-mobile-menu"));
+    fireEvent.click(
+      screen
+        .getByTestId("oriso-call-menu")
+        .querySelector<HTMLElement>('[data-entry="participants"]')!,
+    );
+    const panel = screen.getByTestId("oriso-participants-panel");
+    expect(panel.dataset.sheet).toBe("true");
+    expect(within(panel).getByTestId("oriso-sheet-grip")).toBeTruthy();
+    fireEvent.keyDown(panel, { key: "Escape" });
+    expect(screen.queryByTestId("oriso-participants-panel")).toBeNull();
+    expect(screen.getByTestId("oriso-mobile-menu")).toHaveFocus();
   });
 
   it("sends Schweben while full screen and Vollbild while floating", () => {

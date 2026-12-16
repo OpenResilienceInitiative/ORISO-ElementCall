@@ -46,16 +46,15 @@ describe("knocking between call and host (#108)", () => {
     forgetKnockState();
   });
 
-  it("has no switch until the host sends its link's state", () => {
+  it("counts nobody until the host sends its link's state", () => {
     const { result } = renderHook(() => useOrisoKnock());
-    expect(result.current).toEqual({ waiting: 0, knock: null, setKnock: null });
+    expect(result.current).toEqual({ waiting: 0 });
   });
 
-  it("shows what the host sends and answers it", () => {
+  it("shows how many wait, as the host sends it, and answers it", () => {
     const { result } = renderHook(() => useOrisoKnock());
     fromHost({ waiting: 2, knock: true });
     expect(result.current.waiting).toBe(2);
-    expect(result.current.knock).toBe(true);
     expect(host.reply).toHaveBeenCalledOnce();
   });
 
@@ -66,48 +65,10 @@ describe("knocking between call and host (#108)", () => {
     expect(result.current.waiting).toBe(1);
   });
 
-  it("asks the host to flip Anklopfen", async () => {
-    host.send.mockResolvedValue({});
-    const { result } = renderHook(() => useOrisoKnock());
+  it("never asks the host to flip Anklopfen: that is the host's button (#233)", () => {
+    renderHook(() => useOrisoKnock());
     fromHost({ waiting: 0, knock: true });
-    await act(async () => {
-      result.current.setKnock!(false);
-      await Promise.resolve();
-    });
-    expect(host.send).toHaveBeenCalledWith("org.oriso.call.set_knock", {
-      knock: false,
-    });
-    expect(result.current.knock).toBe(false);
-  });
-
-  it("flips back when the host did not take it", async () => {
-    host.send.mockRejectedValue(new Error("no"));
-    const { result } = renderHook(() => useOrisoKnock());
-    fromHost({ waiting: 0, knock: true });
-    await act(async () => {
-      result.current.setKnock!(false);
-      await Promise.resolve();
-    });
-    expect(result.current.knock).toBe(true);
-  });
-
-  it("falls back to what the host has when overlapping changes both fail", async () => {
-    const failures: Array<(e: Error) => void> = [];
-    host.send.mockImplementation(
-      async () =>
-        new Promise((_, reject) => {
-          failures.push(reject);
-        }),
-    );
-    const { result } = renderHook(() => useOrisoKnock());
-    fromHost({ waiting: 0, knock: true });
-    act(() => result.current.setKnock!(false));
-    act(() => result.current.setKnock!(true));
-    await act(async () => {
-      failures.forEach((fail) => fail(new Error("no")));
-      await Promise.resolve();
-    });
-    expect(result.current.knock).toBe(true);
+    expect(host.send).not.toHaveBeenCalled();
   });
 
   it("keeps the host's last state when the call view remounts", () => {
@@ -118,7 +79,5 @@ describe("knocking between call and host (#108)", () => {
 
     const { result } = renderHook(() => useOrisoKnock());
     expect(result.current.waiting).toBe(2);
-    expect(result.current.knock).toBe(true);
-    expect(result.current.setKnock).not.toBeNull();
   });
 });

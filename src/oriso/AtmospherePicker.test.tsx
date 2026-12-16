@@ -5,14 +5,12 @@ SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial
 Please see LICENSE in the repository root for full details.
 */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { type FC, useState } from "react";
 
 import { AtmospherePicker } from "./AtmospherePicker";
-import { ATMOSPHERE_NAMES } from "./Atmosphere";
+import { ATMOSPHERE_LOOKS, ATMOSPHERE_NAMES } from "./Atmosphere";
 import {
   type AtmosphereChoice,
   DARK_ATMOSPHERES,
@@ -25,39 +23,49 @@ describe("the atmosphere a person chooses (S5)", () => {
   it("defaults to the carrier's motif", () => {
     expect(readAtmosphereChoice(null)).toBe("traeger");
     expect(readAtmosphereChoice("not-a-motif")).toBe("traeger");
-    expect(resolveAtmosphere("traeger", "lichtung")).toBe("lichtung");
+    expect(resolveAtmosphere("traeger", "wolken")).toBe("wolken");
   });
 
-  it("falls back to the handoff's default when the carrier set nothing usable", () => {
-    expect(resolveAtmosphere("traeger", null)).toBe("fluss");
-    expect(resolveAtmosphere("traeger", "nonsense")).toBe("fluss");
+  it("falls back to the clearing when the carrier set nothing usable", () => {
+    expect(resolveAtmosphere("traeger", null)).toBe("lichtung");
+    expect(resolveAtmosphere("traeger", "nonsense")).toBe("lichtung");
   });
 
   it("lets the person's own choice win over the carrier's", () => {
-    expect(readAtmosphereChoice("glut")).toBe("glut");
-    expect(resolveAtmosphere("glut", "lichtung")).toBe("glut");
+    expect(readAtmosphereChoice("sterne")).toBe("sterne");
+    expect(resolveAtmosphere("sterne", "lichtung")).toBe("sterne");
   });
 
-  it("gives the carrier's light motif its dark counterpart in dark mode (FE#1134)", () => {
-    expect(resolveAtmosphere("traeger", "fluss", "dark")).toBe("nacht");
-    expect(resolveAtmosphere("traeger", null, "dark")).toBe("nacht");
-    expect(resolveAtmosphere("traeger", "fluss", "light")).toBe("fluss");
-    expect(resolveAtmosphere("traeger", "fluss")).toBe("fluss");
+  it("gives the carrier's light motif the same place by night in dark mode (FE#1134)", () => {
+    expect(resolveAtmosphere("traeger", "lichtung", "dark")).toBe("lagerfeuer");
+    expect(resolveAtmosphere("traeger", "wolken", "dark")).toBe("sterne");
+    expect(resolveAtmosphere("traeger", null, "dark")).toBe("lagerfeuer");
+    expect(resolveAtmosphere("traeger", "wolken", "light")).toBe("wolken");
+    expect(resolveAtmosphere("traeger", "wolken")).toBe("wolken");
   });
 
   it("keeps a dark carrier motif and the person's own choice in dark mode", () => {
-    expect(resolveAtmosphere("traeger", "lagerfeuer", "dark")).toBe(
-      "lagerfeuer",
-    );
-    expect(resolveAtmosphere("glut", "fluss", "dark")).toBe("glut");
+    expect(resolveAtmosphere("traeger", "sterne", "dark")).toBe("sterne");
+    expect(resolveAtmosphere("wolken", "lichtung", "dark")).toBe("wolken");
   });
 
-  it("lists exactly the motifs pond.js marks as dark", () => {
-    const pond = readFileSync(resolve(__dirname, "pond.js"), "utf8");
-    const dark = ATMOSPHERE_NAMES.filter((name) =>
-      new RegExp(`\\n\\t${name}: \\{[^}]*?dark: true`).test(pond),
+  it("keeps a retired dark pond preset dark and lets light ones fall back", () => {
+    // Stored by somebody, or set by a carrier, before the two places.
+    expect(readAtmosphereChoice("nacht")).toBe("sterne");
+    expect(readAtmosphereChoice("spirale")).toBe("sterne");
+    expect(readAtmosphereChoice("fluss")).toBe("traeger");
+    expect(resolveAtmosphere("traeger", "nacht")).toBe("sterne");
+    expect(resolveAtmosphere("traeger", "fluss")).toBe("lichtung");
+    expect(resolveAtmosphere("traeger", "lagerfeuer")).toBe("lagerfeuer");
+  });
+
+  it("lists exactly the motifs drawn by night as dark", () => {
+    expect([...DARK_ATMOSPHERES].sort()).toEqual(
+      ATMOSPHERE_NAMES.filter(
+        (n) => ATMOSPHERE_LOOKS[n].tone === "dark",
+      ).sort(),
     );
-    expect([...DARK_ATMOSPHERES].sort()).toEqual([...dark].sort());
+    expect([...DARK_ATMOSPHERES].sort()).toEqual(["lagerfeuer", "sterne"]);
   });
 
   it("reads the name style, capsule by default", () => {
@@ -75,7 +83,7 @@ const Harness: FC<{ onChoose: (c: AtmosphereChoice) => void }> = ({
   return (
     <AtmospherePicker
       choice={choice}
-      current={resolveAtmosphere(choice, "fluss")}
+      current={resolveAtmosphere(choice, "lichtung")}
       onChoose={(c) => {
         setChoice(c);
         onChoose(c);
@@ -109,13 +117,13 @@ describe("the atmosphere popover", () => {
     fireEvent.click(
       screen
         .getByTestId("oriso-atmosphere-popover")
-        .querySelector('[data-motif="nacht"]')!,
+        .querySelector('[data-motif="sterne"]')!,
     );
-    expect(onChoose).toHaveBeenCalledWith("nacht");
+    expect(onChoose).toHaveBeenCalledWith("sterne");
     expect(
       screen
         .getByTestId("oriso-atmosphere-popover")
-        .querySelector('[data-motif="nacht"]')
+        .querySelector('[data-motif="sterne"]')
         ?.getAttribute("aria-pressed"),
     ).toBe("true");
   });

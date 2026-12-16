@@ -14,7 +14,12 @@ import {
   type Mock,
   vi,
 } from "vitest";
-import { ConnectionState as LivekitConenctionState } from "livekit-client";
+import {
+  ConnectionState as LivekitConenctionState,
+  type LocalTrackPublication,
+  type LocalVideoTrack,
+  ParticipantEvent,
+} from "livekit-client";
 import { type BehaviorSubject } from "rxjs";
 import { logger } from "matrix-js-sdk/lib/logger";
 
@@ -30,6 +35,7 @@ import { LocalMediaEncryptionError } from "../../../utils/errors";
 import { Publisher } from "./Publisher";
 import { type Connection } from "../remoteMembers/Connection";
 import { type MuteStates } from "../../MuteStates";
+import { cpuConstrained$ } from "../../cpuPressure";
 
 describe("Publisher", () => {
   let scope: ObservableScope;
@@ -58,6 +64,33 @@ describe("Publisher", () => {
   });
 
   afterEach(() => scope.end());
+
+  it("stills the backdrop for this call only once the encoder runs out of CPU", () => {
+    const localParticipant = mockLocalParticipant({});
+    connection = {
+      state$: constant(LivekitConenctionState.Connected),
+      livekitRoom: mockLivekitRoom({ localParticipant }),
+    } as unknown as Connection;
+    const call = new ObservableScope();
+    new Publisher(
+      call,
+      connection,
+      mockMediaDevices({}),
+      muteStates,
+      constant({ supported: false, processor: undefined }),
+      logger,
+    );
+    expect(cpuConstrained$.value).toBe(false);
+    localParticipant.emit(
+      ParticipantEvent.LocalTrackCpuConstrained,
+      {} as LocalVideoTrack,
+      {} as LocalTrackPublication,
+    );
+    expect(cpuConstrained$.value).toBe(true);
+    // The next call starts with a moving backdrop again.
+    call.end();
+    expect(cpuConstrained$.value).toBe(false);
+  });
 
   it("enables E2EE when the LiveKit room has E2EE configured", () => {
     const livekitRoom = mockLivekitRoom({
@@ -305,15 +338,11 @@ describe("Publisher", () => {
       new Error("testError"),
     );
 
-    // does not try other conenction after the first one failed
+    // Microphone and camera are published together (#188), so both were
+    // tried, and the failure is still reported.
     expect(
       connection.livekitRoom.localParticipant.publishTrack,
-    ).toHaveBeenCalledTimes(1);
-
-    // does not try other conenction after the first one failed
-    expect(
-      connection.livekitRoom.localParticipant.publishTrack,
-    ).toHaveBeenCalledTimes(1);
+    ).toHaveBeenCalledTimes(2);
 
     // success case
     (
@@ -324,7 +353,40 @@ describe("Publisher", () => {
 
     expect(
       connection.livekitRoom.localParticipant.publishTrack,
-    ).toHaveBeenCalledTimes(3);
+    ).toHaveBeenCalledTimes(4);
+  });
+
+  it("takes the camera off air again when the microphone fails to publish (#188)", async () => {
+    const mic = { kind: "audio", id: "mic" };
+    const camera = { kind: "video", id: "camera" };
+    (muteStates.audio.enabled$ as BehaviorSubject<boolean>).next(true);
+    const localParticipant = connection.livekitRoom
+      .localParticipant as unknown as {
+      createTracks: Mock;
+      publishTrack: Mock;
+      unpublishTrack?: Mock;
+    };
+    localParticipant.createTracks.mockResolvedValue([mic, camera]);
+    localParticipant.publishTrack.mockImplementation(async (track) =>
+      track === mic ? Promise.reject(Error("mic failed")) : Promise.resolve({}),
+    );
+    localParticipant.unpublishTrack = vi.fn().mockResolvedValue(undefined);
+    const publisher = new Publisher(
+      scope,
+      connection,
+      mockMediaDevices({}),
+      muteStates,
+      constant({ supported: false, processor: undefined }),
+      logger,
+    );
+    await publisher.createAndSetupTracks();
+
+    await expect(publisher.startPublishing()).rejects.toThrow("mic failed");
+
+    expect(localParticipant.publishTrack).toHaveBeenCalledTimes(2);
+    expect(localParticipant.unpublishTrack).toHaveBeenCalledExactlyOnceWith(
+      camera,
+    );
   });
 
   it("joins with microphone and camera both off: a muted microphone, no camera (#116)", async () => {
