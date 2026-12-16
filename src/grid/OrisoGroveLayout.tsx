@@ -294,6 +294,9 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       [tiles],
     );
     const unpinned = useObservableEagerState(seats$);
+    // The seat stream can still hold the previous grid during a join or leave.
+    // Plan from the same list that will be placed into the resulting slots.
+    const seatCount = unpinned.length;
 
     /*
      * S6, design 2a: the room's sound in the middle, everybody around it.
@@ -309,12 +312,12 @@ export const makeOrisoGroveLayout: CallLayout<GridLayoutModel> = ({
       () =>
         view === "kreis" && !sharing
           ? // One ring, or for a larger group rows around the centre (#245).
-            kreisSeats(tiles.length, stage, new Set(), {
+            kreisSeats(seatCount, stage, new Set(), {
               emphasis: EMPHASIS_DEFAULTS.growFactor,
               reserve: true,
             })
           : null,
-      [view, sharing, tiles.length, stage],
+      [view, sharing, seatCount, stage],
     );
     /*
      * Who is drawn bigger, from the conversation rather than the microphone

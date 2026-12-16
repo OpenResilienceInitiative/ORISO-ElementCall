@@ -136,6 +136,7 @@ interface Stage {
   layouts: () => number;
   /** The slots' ids in page order: reading and tab order. */
   order: () => string[];
+  setPeople: (count: number) => void;
   /**
    * Hands the layout a new `grid` array with the same tiles in it, as
    * upstream does whenever its own speaker sorting re-bins somebody.
@@ -149,7 +150,8 @@ function stage(
   {
     sharing = false,
     pinned = [],
-  }: { sharing?: boolean; pinned?: string[] } = {},
+    initialPeople = people,
+  }: { sharing?: boolean; pinned?: string[]; initialPeople?: number } = {},
 ): Stage {
   const speaking = new Map<string, BehaviorSubject<boolean>>();
   let listening = 0;
@@ -227,7 +229,7 @@ function stage(
       </OrisoPinsContext>
     </OrisoShapesContext>
   );
-  const { rerender, container } = render(view$(tiles));
+  const { rerender, container } = render(view$(tiles.slice(0, initialPeople)));
   counts.renders = 0;
   counts.plans = 0;
   counts.packs = 0;
@@ -246,6 +248,7 @@ function stage(
       [...container.querySelectorAll("[data-slot]")].map(
         (el) => el.getAttribute("data-slot")!,
       ),
+    setPeople: (count): void => rerender(view$(tiles.slice(0, count))),
     rebin: (): void => rerender(view$([...tiles])),
   };
 }
@@ -269,6 +272,20 @@ function play(s: Stage, people: number, core = people): void {
     vi.advanceTimersByTime(5000);
   });
 }
+
+it("keeps the Kreis visible as the third person joins, leaves and rejoins", () => {
+  const s = stage("kreis", 3, { initialPeople: 2 });
+  const firstTwo = scriptIds(2);
+  const allThree = scriptIds(3);
+
+  expect(new Set(s.order())).toEqual(new Set(firstTwo));
+  s.setPeople(3);
+  expect(new Set(s.order())).toEqual(new Set(allThree));
+  s.setPeople(2);
+  expect(new Set(s.order())).toEqual(new Set(firstTwo));
+  s.setPeople(3);
+  expect(new Set(s.order())).toEqual(new Set(allThree));
+});
 
 describe("a scripted conversation", () => {
   describe.each([4, 6])("with %i people", (people) => {
