@@ -13,6 +13,8 @@ import {
   type LocalTrackPublication,
   ConnectionState as LivekitConnectionState,
   ParticipantEvent,
+  type Participant,
+  RoomEvent,
 } from "livekit-client";
 import {
   BehaviorSubject,
@@ -51,6 +53,7 @@ import { clearCpuConstrained, markCpuConstrained } from "../../cpuPressure";
 export class Publisher {
   private muteStatesObserved = false;
   private retired = false;
+  private activationRequestCompleted = false;
   private activationRevision = 0;
   private readonly activationState$ =
     new BehaviorSubject<LocalMediaEncryptionState>("pending");
@@ -94,8 +97,13 @@ export class Publisher {
         }),
       ),
     );
-    if (localMediaKey || room.hasE2EESetup) void this.enableEncryption();
-    else this.activationState$.next("ready");
+    if (localMediaKey || room.hasE2EESetup) {
+      room.on(
+        RoomEvent.ParticipantEncryptionStatusChanged,
+        this.onEncryptionStatus,
+      );
+      void this.enableEncryption();
+    } else this.activationState$.next("ready");
 
     // Setup track processor syncing (blur)
     this.observeTrackProcessors(scope, room, trackerProcessorState$);
@@ -141,13 +149,43 @@ export class Publisher {
     // );
   }
 
+  // LiveKit posts to the worker only once an identity exists (on
+  // SignalConnected for early requests). A resolved setter alone is not
+  // confirmation. Ignore remote participants and pre-activation events.
+  private readonly onEncryptionStatus = (
+    enabled: boolean,
+    participant?: Participant,
+  ): void => {
+    const room = this.connection.livekitRoom;
+    if (
+      this.retired ||
+      participant !== room.localParticipant ||
+      !this.activationRequestCompleted
+    )
+      return;
+    if (enabled && room.isE2EEEnabled) {
+      this.activationState$.next("ready");
+    } else if (this.activationState$.value === "ready") {
+      this.activationRequestCompleted = false;
+      this.activationState$.next(
+        new LocalMediaEncryptionError(
+          new Error("Local media encryption disabled"),
+        ),
+      );
+    }
+  };
+
   private async enableEncryption(): Promise<void> {
     const revision = ++this.activationRevision;
+    this.activationRequestCompleted = false;
     this.activationState$.next("pending");
     try {
       await this.connection.livekitRoom.setE2EEEnabled(true);
       if (!this.retired && revision === this.activationRevision) {
-        this.activationState$.next("ready");
+        this.activationRequestCompleted = true;
+        // The worker may have acknowledged before the setter resolved.
+        if (this.connection.livekitRoom.isE2EEEnabled)
+          this.activationState$.next("ready");
       }
     } catch (error) {
       if (this.retired || revision !== this.activationRevision) return;
@@ -170,6 +208,10 @@ export class Publisher {
 
   public retire(): void {
     this.retired = true;
+    this.connection.livekitRoom.off(
+      RoomEvent.ParticipantEncryptionStatusChanged,
+      this.onEncryptionStatus,
+    );
   }
 
   private get canPublishMedia(): boolean {
@@ -290,15 +332,15 @@ export class Publisher {
     tracks.forEach((track) =>
       this.logger.info("published track ", track.kind, track.id),
     );
-    if (this.retired) {
+    if (!this.canPublishMedia) {
       await Promise.all(
         tracks.map(async (track) =>
-          lkRoom.localParticipant.unpublishTrack(track),
+          // Preserve capture for retry unless the publisher was retired.
+          lkRoom.localParticipant.unpublishTrack(track, this.retired),
         ),
       );
       return [];
     }
-    if (!this.canPublishMedia) return [];
     this._publishing$.next(true);
     return this.tracks$.value;
   }

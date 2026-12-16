@@ -19,6 +19,7 @@ import {
   type LocalTrackPublication,
   type LocalVideoTrack,
   ParticipantEvent,
+  RoomEvent,
 } from "livekit-client";
 import { type BehaviorSubject } from "rxjs";
 import { logger } from "matrix-js-sdk/lib/logger";
@@ -95,6 +96,7 @@ describe("Publisher", () => {
   it("enables E2EE when the LiveKit room has E2EE configured", () => {
     const livekitRoom = mockLivekitRoom({
       hasE2EESetup: true,
+      isE2EEEnabled: true,
       localParticipant: mockLocalParticipant({}),
       setE2EEEnabled: vi.fn().mockResolvedValue(undefined),
     });
@@ -126,6 +128,7 @@ describe("Publisher", () => {
     });
     const livekitRoom = mockLivekitRoom({
       hasE2EESetup: true,
+      isE2EEEnabled: false,
       localParticipant,
       setE2EEEnabled: vi.fn().mockReturnValue(activation.promise),
     });
@@ -144,7 +147,65 @@ describe("Publisher", () => {
     activation.resolve();
     await flushPromises();
     await publisher.startPublishing();
+    expect(localParticipant.publishTrack).not.toHaveBeenCalled();
+    expect(publisher.encryptionState$.value).toBe("pending");
+
+    const status = RoomEvent.ParticipantEncryptionStatusChanged;
+    livekitRoom.emit(status, true, mockLocalParticipant({}));
+    expect(publisher.encryptionState$.value).toBe("pending");
+
+    // SignalConnected provides the identity even when activation ran before connect.
+    localParticipant.identity = "local";
+    livekitRoom.isE2EEEnabled = true;
+    livekitRoom.emit(status, true, localParticipant);
+    await publisher.startPublishing();
     expect(localParticipant.publishTrack).toHaveBeenCalledOnce();
+
+    livekitRoom.emit(status, false, mockLocalParticipant({}));
+    expect(publisher.encryptionState$.value).toBe("ready");
+    livekitRoom.isE2EEEnabled = false;
+    livekitRoom.emit(status, false, localParticipant);
+    expect(publisher.encryptionState$.value).toBeInstanceOf(
+      LocalMediaEncryptionError,
+    );
+    await publisher.startPublishing();
+    expect(localParticipant.publishTrack).toHaveBeenCalledOnce();
+  });
+
+  it("withdraws a late publication if the local cryptor was disabled during negotiation", async () => {
+    const negotiation = Promise.withResolvers<void>();
+    const track = { kind: "audio", mute: vi.fn() };
+    const localParticipant = mockLocalParticipant({
+      createTracks: vi.fn().mockResolvedValue([track]),
+      publishTrack: vi.fn().mockReturnValue(negotiation.promise),
+      unpublishTrack: vi.fn().mockResolvedValue(undefined),
+    });
+    const livekitRoom = mockLivekitRoom({
+      hasE2EESetup: true,
+      isE2EEEnabled: true,
+      localParticipant,
+    });
+    const publisher = new Publisher(
+      scope,
+      { livekitRoom, state$: connection.state$ },
+      mockMediaDevices({}),
+      muteStates,
+      constant({ supported: false, processor: undefined }),
+      logger,
+    );
+    await publisher.createAndSetupTracks();
+    const publishing = publisher.startPublishing();
+    expect(localParticipant.publishTrack).toHaveBeenCalledOnce();
+    livekitRoom.isE2EEEnabled = false;
+    livekitRoom.emit(
+      RoomEvent.ParticipantEncryptionStatusChanged,
+      false,
+      localParticipant,
+    );
+    negotiation.resolve();
+    await expect(publishing).resolves.toEqual([]);
+    expect(localParticipant.unpublishTrack).toHaveBeenCalledWith(track, false);
+    expect(publisher.publishing$.value).toBe(false);
   });
 
   it("blocks the mic and camera from starting before encryption but still allows muting", async () => {
@@ -158,6 +219,7 @@ describe("Publisher", () => {
     });
     const livekitRoom = mockLivekitRoom({
       hasE2EESetup: true,
+      isE2EEEnabled: true,
       localParticipant,
       setE2EEEnabled: vi.fn().mockReturnValue(activation.promise),
     });
@@ -207,6 +269,7 @@ describe("Publisher", () => {
       .mockResolvedValueOnce(undefined);
     const livekitRoom = mockLivekitRoom({
       hasE2EESetup: true,
+      isE2EEEnabled: true,
       localParticipant: mockLocalParticipant({}),
       setE2EEEnabled: activation,
     });
@@ -237,6 +300,7 @@ describe("Publisher", () => {
       .mockResolvedValueOnce(undefined);
     const livekitRoom = mockLivekitRoom({
       hasE2EESetup: true,
+      isE2EEEnabled: true,
       localParticipant: mockLocalParticipant({}),
       setE2EEEnabled: activation,
     });
@@ -261,6 +325,7 @@ describe("Publisher", () => {
     const localParticipant = mockLocalParticipant({});
     const livekitRoom = mockLivekitRoom({
       hasE2EESetup: true,
+      isE2EEEnabled: true,
       localParticipant,
       setE2EEEnabled: vi.fn().mockReturnValue(activation.promise),
     });

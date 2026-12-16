@@ -178,6 +178,7 @@ export function withCallViewModel(mode: MatrixRTCMode) {
           mockLivekitRoom({
             localParticipant,
             disconnect: async () => Promise.resolve(),
+            isE2EEEnabled: true,
             setE2EEEnabled: async () => Promise.resolve(),
           }),
         connectionState$,
