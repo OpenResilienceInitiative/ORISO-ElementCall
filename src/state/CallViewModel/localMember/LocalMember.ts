@@ -189,6 +189,7 @@ export const createLocalMembership$ = ({
   localMemberState$: Behavior<LocalMemberState>;
   /** A non-fatal media capture, encryption, or publishing error. */
   mediaError$: Behavior<ElementCallError | null>;
+  encryptionState$: Behavior<LocalMediaEncryptionState>;
   retryMedia: () => void;
   sharingScreen$: Behavior<boolean>;
   /**
@@ -816,6 +817,7 @@ export const createLocalMembership$ = ({
   const screenShareFailure$ = new BehaviorSubject<ScreenShareFailure | null>(
     null,
   );
+  let pendingShare: AbortController | undefined;
   let screenSharingActive = true;
   scope.onEnd(() => {
     screenSharingActive = false;
@@ -826,48 +828,43 @@ export const createLocalMembership$ = ({
     !getUrlParams().hideScreensharing
   ) {
     toggleScreenSharing = (): void => {
-      const screenshareSettings: ScreenShareCaptureOptions = {
-        audio: true,
-        selfBrowserSurface: "include",
-        surfaceSwitching: "include",
-        systemAudio: "include",
-      };
-      const targetScreenshareState = !sharingScreen$.value;
-      logger.info(
-        `toggleScreenSharing called. Switching ${
-          targetScreenshareState ? "On" : "Off"
-        }`,
-      );
-      // The browser picker needs the click's transient activation.
-      // Block a start synchronously and always allow stopping a running share.
-      if (targetScreenshareState && encryptionState$.value !== "ready") return;
       const participant = participant$.value;
       if (!screenSharingActive || !participant) return;
+      if (sharingScreen$.value) {
+        pendingShare?.abort();
+        void participant
+          .setScreenShareEnabled(false)
+          .catch(() => logger.error("Failed to stop screen sharing"));
+        return;
+      }
+      if (pendingShare || encryptionState$.value !== "ready") return;
       screenShareFailure$.next(null);
-      void participant
-        .setScreenShareEnabled(targetScreenshareState, screenshareSettings)
-        .then(async () => {
-          // A screen picker may outlive the transport or encryption state.
-          if (
-            targetScreenshareState &&
-            (!screenSharingActive ||
-              participant$.value !== participant ||
-              encryptionState$.value !== "ready")
-          ) {
-            await participant.setScreenShareEnabled(false);
-          }
-        })
+      const request = new AbortController();
+      pendingShare = request;
+      // Open the picker in the click handler. LiveKit's combined enable
+      // method would publish before we could recheck the selected tracks.
+      void startScreenShare(
+        participant,
+        () =>
+          !request.signal.aborted &&
+          screenSharingActive &&
+          participant$.value === participant &&
+          encryptionState$.value === "ready",
+      )
         .catch((error: unknown) => {
-          logger.error("Failed to toggle screen sharing", error);
-          // ORISO (#2233, R8): tell the person why the share did not start,
-          // unless the picker was dismissed or belonged to an old connection.
           if (
-            targetScreenshareState &&
+            !request.signal.aborted &&
             screenSharingActive &&
             participant$.value === participant
           ) {
-            screenShareFailure$.next(screenShareFailure(error));
+            const failure = screenShareFailure(error);
+            if (failure)
+              logger.error("Failed to start screen sharing", failure);
+            screenShareFailure$.next(failure);
           }
+        })
+        .finally(() => {
+          pendingShare = undefined;
         });
     };
   }
@@ -878,6 +875,7 @@ export const createLocalMembership$ = ({
     requestDisconnect,
     localMemberState$,
     mediaError$,
+    encryptionState$,
     retryMedia,
     tracks$,
     participant$,
@@ -973,4 +971,34 @@ export function enterRTCSession(
       unstableSendStickyEvents: matrixRTCMode === MatrixRTCMode.Matrix_2_0,
     },
   );
+}
+
+async function startScreenShare(
+  participant: LocalParticipant,
+  canPublish: () => boolean,
+): Promise<void> {
+  const options: ScreenShareCaptureOptions = {
+    audio: true,
+    selfBrowserSurface: "include",
+    surfaceSwitching: "include",
+    systemAudio: "include",
+  };
+  const tracks = await participant.createScreenTracks(options);
+  const published: LocalTrack[] = [];
+  let complete = false;
+  try {
+    for (const track of tracks) {
+      if (!canPublish()) return;
+      await participant.publishTrack(track);
+      published.push(track);
+    }
+    complete = canPublish();
+  } finally {
+    if (!complete) {
+      for (const track of tracks) track.stop();
+      await Promise.allSettled(
+        published.map(async (track) => participant.unpublishTrack(track)),
+      );
+    }
+  }
 }

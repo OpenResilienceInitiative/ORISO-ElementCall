@@ -641,6 +641,8 @@ describe("LocalMembership", () => {
     const participant = mockLocalParticipant({
       isScreenShareEnabled: false,
       setScreenShareEnabled: vi.fn().mockResolvedValue(undefined),
+      createScreenTracks: vi.fn().mockResolvedValue([]),
+      publishTrack: vi.fn().mockResolvedValue({}),
       unpublishTrack: vi.fn().mockResolvedValue(undefined),
     });
     const replacement = mockLocalParticipant({
@@ -744,7 +746,7 @@ describe("LocalMembership", () => {
       expect(fixture.joinMatrixRTC).toHaveBeenCalledOnce();
       expect(fixture.startPublishing).not.toHaveBeenCalled();
       localMembership.toggleScreenSharing?.();
-      expect(participant.setScreenShareEnabled).not.toHaveBeenCalled();
+      expect(participant.createScreenTracks).not.toHaveBeenCalled();
 
       const error = new LocalMediaEncryptionError(
         new Error("key import failure"),
@@ -757,10 +759,10 @@ describe("LocalMembership", () => {
       expect(localMembership.mediaError$.value).toBeNull();
       expect(fixture.startPublishing).toHaveBeenCalledOnce();
       localMembership.toggleScreenSharing?.();
-      expect(participant.setScreenShareEnabled).toHaveBeenLastCalledWith(
-        true,
-        expect.anything(),
+      expect(participant.createScreenTracks).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ audio: true }),
       );
+      await flushPromises();
 
       const track = {
         ...mockEmitter(),
@@ -777,10 +779,7 @@ describe("LocalMembership", () => {
       encryptionState$.next("pending");
       expect(track.pauseUpstream).toHaveBeenCalledOnce();
       localMembership.toggleScreenSharing?.();
-      expect(participant.setScreenShareEnabled).toHaveBeenLastCalledWith(
-        false,
-        expect.anything(),
-      );
+      expect(participant.setScreenShareEnabled).toHaveBeenLastCalledWith(false);
     } finally {
       fixture.end();
     }
@@ -977,33 +976,88 @@ describe("LocalMembership", () => {
     }
   });
 
-  it("stops a late screen picker on its original participant after the transport switches", async () => {
-    const fixture = setupEncryptedMembership("ready");
-    const { localMembership, localTransport$, participant, replacement } =
-      fixture;
-    const picker = Promise.withResolvers<LocalTrackPublication | undefined>();
-    vi.mocked(participant.setScreenShareEnabled).mockReturnValueOnce(
-      picker.promise,
-    );
-    try {
-      localMembership.requestJoinAndPublish();
-      await flushPromises();
-      localMembership.toggleScreenSharing?.();
-      expect(participant.setScreenShareEnabled).toHaveBeenCalledExactlyOnceWith(
-        true,
-        expect.anything(),
-      );
+  const screenTracks = (): LocalTrack[] => [
+    { stop: vi.fn() } as unknown as LocalTrack,
+    { stop: vi.fn() } as unknown as LocalTrack,
+  ];
 
-      localTransport$.next(bTransport);
-      await flushPromises();
-      picker.resolve(undefined);
-      await flushPromises();
-      expect(participant.setScreenShareEnabled).toHaveBeenLastCalledWith(false);
-      expect(replacement.setScreenShareEnabled).not.toHaveBeenCalled();
-    } finally {
-      fixture.end();
-    }
-  });
+  it.each(["transport", "encryption", "leave"])(
+    "discards both captures before publication when %s changes during the picker",
+    async (change) => {
+      const fixture = setupEncryptedMembership("ready");
+      const { localMembership, localTransport$, participant, replacement } =
+        fixture;
+      const picker = Promise.withResolvers<LocalTrack[]>();
+      const tracks = screenTracks();
+      vi.mocked(participant.createScreenTracks).mockReturnValueOnce(
+        picker.promise,
+      );
+      try {
+        localMembership.requestJoinAndPublish();
+        await flushPromises();
+        localMembership.toggleScreenSharing?.();
+        localMembership.toggleScreenSharing?.();
+        expect(participant.createScreenTracks).toHaveBeenCalledOnce();
+        if (change === "transport") localTransport$.next(bTransport);
+        if (change === "encryption") fixture.encryptionState$.next("pending");
+        if (change === "leave") fixture.end();
+        await flushPromises();
+        picker.resolve(tracks);
+        await flushPromises();
+        for (const track of tracks) expect(track.stop).toHaveBeenCalledOnce();
+        expect(participant.publishTrack).not.toHaveBeenCalled();
+        expect(replacement.setScreenShareEnabled).not.toHaveBeenCalled();
+      } finally {
+        if (change !== "leave") fixture.end();
+      }
+    },
+  );
+
+  it.each(["success", "pending", "audio failure"])(
+    "checks encryption between screen video and audio and cleans up partial publication (%s)",
+    async (result) => {
+      const fixture = setupEncryptedMembership("ready");
+      const { localMembership, participant } = fixture;
+      const tracks = screenTracks();
+      vi.mocked(participant.createScreenTracks).mockResolvedValueOnce(tracks);
+      const video = Promise.withResolvers<LocalTrackPublication>();
+      vi.mocked(participant.publishTrack).mockReturnValueOnce(video.promise);
+      if (result === "audio failure")
+        vi.mocked(participant.publishTrack).mockRejectedValueOnce(
+          new Error("audio"),
+        );
+      try {
+        localMembership.requestJoinAndPublish();
+        await flushPromises();
+        localMembership.toggleScreenSharing?.();
+        await flushPromises();
+        expect(participant.publishTrack).toHaveBeenCalledExactlyOnceWith(
+          tracks[0],
+        );
+        if (result === "pending") fixture.encryptionState$.next("pending");
+        video.resolve({} as LocalTrackPublication);
+        await flushPromises();
+        if (result === "pending")
+          expect(participant.publishTrack).toHaveBeenCalledOnce();
+        else
+          expect(participant.publishTrack).toHaveBeenNthCalledWith(
+            2,
+            tracks[1],
+          );
+        if (result === "success") {
+          for (const track of tracks) expect(track.stop).not.toHaveBeenCalled();
+          expect(participant.unpublishTrack).not.toHaveBeenCalled();
+        } else {
+          for (const track of tracks) expect(track.stop).toHaveBeenCalledOnce();
+          expect(participant.unpublishTrack).toHaveBeenCalledExactlyOnceWith(
+            tracks[0],
+          );
+        }
+      } finally {
+        fixture.end();
+      }
+    },
+  );
   // TODO add an integration test combining publisher and localMembership
   //
   it("tracks livekit state correctly", async () => {
