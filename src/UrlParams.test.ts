@@ -590,24 +590,15 @@ describe("UrlParams", () => {
   });
   describe("getUrlParams", () => {
     it("uses cached values", () => {
-      const spy = vi.spyOn(logger, "info");
-      // call get once
       const params = getUrlParams("?header=app_bar&hideHeader=true", "");
-      // call get twice
       expect(getUrlParams("?header=app_bar&hideHeader=true", "")).toBe(params);
-      // expect compute to only be called once
-      // it will only log when it is computing the values
-      expect(spy).toHaveBeenCalledExactlyOnceWith(
-        "UrlParams: final set of url params\n",
-        "intent:",
-        "unknown",
-        "\nproperties:",
-        expect.any(Object),
-        "configuration:",
-        expect.any(Object),
-        "intentAndPlatformDerivedConfiguration:",
-        {},
-      );
+    });
+
+    it("does not log call parameters", () => {
+      const spy = vi.spyOn(logger, "info");
+      onTestFinished(() => spy.mockRestore());
+      computeUrlParams("", "#?password=private&orisoTopic=confidential");
+      expect(spy).not.toHaveBeenCalled();
     });
   });
 });

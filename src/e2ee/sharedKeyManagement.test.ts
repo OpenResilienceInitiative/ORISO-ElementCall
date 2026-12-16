@@ -24,19 +24,24 @@ const setup = ({
   password = null,
   roomExists = true,
   widgetMode = true,
+  widgetId = "generic-widget",
+  orisoDesign = false,
   perParticipantE2EE = undefined,
 }: {
   encrypted: boolean;
   password?: string | null;
   roomExists?: boolean;
   widgetMode?: boolean;
+  widgetId?: string;
+  orisoDesign?: boolean;
   perParticipantE2EE?: boolean;
 }): void => {
   getUrlParamsMock.mockReturnValue({
     roomId: ROOM_ID,
     password,
+    orisoDesign,
     perParticipantE2EE,
-    widgetId: widgetMode ? "oriso-call" : null,
+    widgetId: widgetMode ? widgetId : null,
     parentUrl: widgetMode ? "https://app.oriso.example" : null,
   });
   useClientMock.mockReturnValue({
@@ -60,6 +65,30 @@ afterEach(() => {
 });
 
 describe("useRoomEncryptionSystem", () => {
+  it.each([undefined, false, true])(
+    "requires per-participant encryption throughout ORISO room sync with flag %s",
+    (perParticipantE2EE) => {
+      const host = { widgetId: "oriso-call-abc", perParticipantE2EE };
+      setup({ ...host, encrypted: false, roomExists: false });
+      const { result, rerender } = renderHook(() =>
+        useRoomEncryptionSystem(ROOM_ID),
+      );
+      expect(result.current.kind).toBe(E2eeType.PER_PARTICIPANT);
+
+      for (const encrypted of [false, true]) {
+        setup({ ...host, encrypted });
+        rerender();
+        expect(result.current.kind).toBe(E2eeType.PER_PARTICIPANT);
+      }
+    },
+  );
+
+  it("also protects ORISO widgets without the usual widget ID prefix", () => {
+    setup({ encrypted: true, orisoDesign: true, perParticipantE2EE: false });
+    const { result } = renderHook(() => useRoomEncryptionSystem(ROOM_ID));
+    expect(result.current.kind).toBe(E2eeType.PER_PARTICIPANT);
+  });
+
   it("uses per-participant media encryption when the host asks for it", () => {
     setup({ encrypted: true, perParticipantE2EE: true });
 

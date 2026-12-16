@@ -78,8 +78,14 @@ export type EncryptionSystem = Unencrypted | SharedSecret | PerParticipantE2EE;
 
 export function useRoomEncryptionSystem(roomId: string): EncryptionSystem {
   const { client } = useClient();
-  const { widgetId, parentUrl, perParticipantE2EE } = getUrlParams();
+  const { widgetId, parentUrl, perParticipantE2EE, orisoDesign } =
+    getUrlParams();
   const isWidget = !!widgetId && !!parentUrl;
+
+  // ORISO-Frontend's widgetIdForRoom uses the oriso-call- prefix even
+  // when the optional ORISO design is disabled.
+  const isOrisoWidget =
+    isWidget && (orisoDesign || /^oriso-call(?:-|$)/.test(widgetId));
 
   // NOTE: the first argument is the *room id*, not the storage key —
   // `useRoomSharedKey` prefixes it itself. Passing an already-prefixed key here
@@ -92,10 +98,13 @@ export function useRoomEncryptionSystem(roomId: string): EncryptionSystem {
 
   const room = client?.getRoom(roomId);
   const e2eeSystem = <EncryptionSystem>useMemo(() => {
+    // Select the key provider before the initial Matrix sync. Publisher
+    // waits for LiveKit activation and the local key before sending tracks.
+    if (isOrisoWidget) return { kind: E2eeType.PER_PARTICIPANT };
     if (!room) return { kind: E2eeType.NONE };
     if (!isWidget && storedPassword)
       return { kind: E2eeType.SHARED_KEY, secret: storedPassword };
-    // In widget mode the embedding host owns Matrix crypto, so it also decides
+    // In other widgets the embedding host owns Matrix crypto, so it also decides
     // whether media is end-to-end encrypted — it is the only side that knows
     // whether its own key distribution is working. Deriving this from the room
     // state alone turned media E2EE on for every encrypted room the moment the
@@ -109,6 +118,6 @@ export function useRoomEncryptionSystem(roomId: string): EncryptionSystem {
     if (room.hasEncryptionStateEvent())
       return { kind: E2eeType.PER_PARTICIPANT };
     return { kind: E2eeType.NONE };
-  }, [isWidget, perParticipantE2EE, room, storedPassword]);
+  }, [isOrisoWidget, isWidget, perParticipantE2EE, room, storedPassword]);
   return e2eeSystem;
 }
