@@ -102,6 +102,8 @@
     "notes_notice_skipped": "{{n}} ignoré(s) (max. {{max}})",
     "notes_notice_truncated": "{{n}} raccourci(s)",
     "notes_notice_unavailable": "Presse-papiers indisponible",
+    "notes_notice_reading": "Si le navigateur vous le demande, autorisez l’accès au presse-papiers.",
+    "notes_notice_retry": "Rien n’a été importé. Si vous avez autorisé l’accès au presse-papiers, sélectionnez à nouveau « {{action}} ».",
     "notes_placeholder": "Écrire une note…",
     "notes_send_as": "Envoyer comme {{kind}}",
     "notes_send_group": "Envoyer directement comme",
