@@ -163,6 +163,7 @@ function createInCallView(
   const retryMedia = vi.fn();
   Object.assign(vm, {
     mediaError$: new BehaviorSubject(mediaError),
+    encryptionState$: new BehaviorSubject("ready"),
     reconnecting$: new BehaviorSubject(reconnecting),
     retryMedia,
   });

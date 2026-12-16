@@ -312,6 +312,7 @@ export interface CallViewModel {
   fatalError$: Behavior<ElementCallError | null>;
   /** A non-fatal local media capture or publishing error. */
   mediaError$: Behavior<ElementCallError | null>;
+  encryptionState$: Behavior<LocalMediaEncryptionState>;
   /** Retry local microphone and camera capture after a media error. */
   retryMedia: () => void;
 
@@ -1832,6 +1833,7 @@ export function createCallViewModel$(
       null,
     ),
     mediaError$: localMembership.mediaError$,
+    encryptionState$: localMembership.encryptionState$,
     retryMedia: localMembership.retryMedia,
 
     participantCount$: participantCount$,

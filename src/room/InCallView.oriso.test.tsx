@@ -315,6 +315,7 @@ function createInCallView({
   callType,
   scheme = "dark",
   encrypted = false,
+  encryptionState$ = new BehaviorSubject<string>("ready"),
   orisoLogo,
   cameraOn = false,
   solo = false,
@@ -339,6 +340,7 @@ function createInCallView({
   callType?: "group" | "circle" | "single";
   scheme?: "light" | "dark";
   encrypted?: boolean;
+  encryptionState$?: BehaviorSubject<string>;
   /** The Träger's logo, as the app puts it into the call address. */
   orisoLogo?: string;
   /** Whether either camera in a 1:1 is on (#2233 D1/D5). */
@@ -449,6 +451,7 @@ function createInCallView({
   const retryMedia = vi.fn();
   Object.assign(vm, {
     mediaError$: new BehaviorSubject(mediaError),
+    encryptionState$,
     retryMedia,
     orisoCameraOn$: new BehaviorSubject(cameraOn),
     screenShareFailure$: new BehaviorSubject(shareFailure),
@@ -612,6 +615,24 @@ describe("the call, in the ORISO design", () => {
     expect(within(toolbar).getByTestId("incall_leave")).toHaveTextContent(
       "Hang up",
     );
+  });
+
+  it("shows encryption only while the local key and media worker are ready", async () => {
+    const encryptionState$ = new BehaviorSubject("pending");
+    createInCallView({
+      callIntent: "audio",
+      published: {},
+      encrypted: true,
+      encryptionState$,
+    });
+    const header = await screen.findByTestId("oriso-header");
+    const badge = (): HTMLElement | null =>
+      within(header).queryByTestId("oriso-header-e2ee");
+    expect(badge()).toBeNull();
+    act(() => encryptionState$.next("ready"));
+    expect(badge()).toBeInTheDocument();
+    act(() => encryptionState$.next("pending"));
+    expect(badge()).toBeNull();
   });
 
   it("hides the call encryption badge while local encryption is unavailable", async () => {

@@ -398,6 +398,7 @@ export const InCallView: FC<InCallViewProps> = ({
   const ringOverlay = useBehavior(vm.ringOverlay$);
   const fatalCallError = useBehavior(vm.fatalError$);
   const mediaError = useBehavior(vm.mediaError$);
+  const encryptionState = useBehavior(vm.encryptionState$);
   const isPopupMode = windowMode === "pip" || windowMode === "flat";
   // Stop the rendering and throw for the error boundary
   if (fatalCallError) {
@@ -1144,6 +1145,7 @@ export const InCallView: FC<InCallViewProps> = ({
         title={orisoTitle}
         encrypted={
           matrixInfo.e2eeSystem.kind !== E2eeType.NONE &&
+          encryptionState === "ready" &&
           !(mediaError instanceof LocalMediaEncryptionError)
         }
         meta={
