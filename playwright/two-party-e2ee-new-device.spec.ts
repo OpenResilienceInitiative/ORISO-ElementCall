@@ -92,15 +92,17 @@ test("encrypted media survives a slow host key query and a third caller leaving 
   let host: Account;
   let guest: Account;
   let third: Account;
+  let fourth: Account;
   let roomId: string;
   try {
     [host, guest] = [await register("host"), await register("guest")];
     third = await register("third");
+    fourth = await register("fourth");
     ({ room_id: roomId } = await cs<{ room_id: string }>(
       "/_matrix/client/v3/createRoom",
       {
         preset: "private_chat",
-        invite: [guest.user_id, third.user_id],
+        invite: [guest.user_id, third.user_id, fourth.user_id],
         power_level_content_override: {
           events: { "org.matrix.msc3401.call.member": 0 },
         },
@@ -114,7 +116,7 @@ test("encrypted media survives a slow host key query and a third caller leaving 
       },
       host.access_token,
     ));
-    for (const account of [guest, third])
+    for (const account of [guest, third, fourth])
       await cs(
         `/_matrix/client/v3/join/${encodeURIComponent(roomId)}`,
         {},
@@ -135,19 +137,21 @@ test("encrypted media survives a slow host key query and a third caller leaving 
     browser.newContext({ reducedMotion: "reduce" }),
     browser.newContext({ reducedMotion: "reduce" }),
     browser.newContext({ reducedMotion: "reduce" }),
+    browser.newContext({ reducedMotion: "reduce" }),
   ]);
   try {
-    const [hostContext, guestContext, thirdContext] = contexts;
+    const [hostContext, guestContext, thirdContext, fourthContext] = contexts;
     await signIn(hostContext, host);
     await signIn(guestContext, guest);
     await signIn(thirdContext, third);
+    await signIn(fourthContext, fourth);
     let slow = false;
     await hostContext.route("**/keys/query", async (route) => {
       if (slow)
         await new Promise((resolve) => setTimeout(resolve, SLOW_KEYS_QUERY_MS));
       await route.continue().catch(() => {});
     });
-    const [hostPage, guestPage, thirdPage] = await Promise.all(
+    const [hostPage, guestPage, thirdPage, fourthPage] = await Promise.all(
       contexts.map(async (context) => context.newPage()),
     );
 
@@ -193,7 +197,7 @@ test("encrypted media survives a slow host key query and a third caller leaving 
       const remote = pages.length - 1;
       await Promise.all(
         pages.map(async (page) => {
-          if (page === thirdPage) {
+          if (page === thirdPage || page === fourthPage) {
             await expect(page.getByTestId("oriso-grove")).toHaveAttribute(
               "data-view",
               "kreis",
@@ -225,6 +229,10 @@ test("encrypted media survives a slow host key query and a third caller leaving 
       await thirdPage.goto("about:blank");
       await thirdPage.goto(circleUrl);
       await expectPlayback([hostPage, guestPage, thirdPage]);
+    });
+    await test.step("The host and three guests each play all three remote feeds", async () => {
+      await fourthPage.goto(circleUrl);
+      await expectPlayback([hostPage, guestPage, thirdPage, fourthPage]);
     });
   } finally {
     await Promise.allSettled(contexts.map(async (context) => context.close()));
