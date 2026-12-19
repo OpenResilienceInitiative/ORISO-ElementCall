@@ -517,3 +517,13 @@ describe("a name on the lower edge", () => {
     expect(body).toMatch(/left:\s*calc\(50% \+ var\(--oriso-name-dx, 0px\)\)/);
   });
 });
+
+it("keeps the muted microphone in the capsule's own foreground across CSS modules", () => {
+  // GridTile owns the icon class, MediaView owns the capsule.
+  expect(css).not.toContain(".muteIcon");
+  const ink = bodiesWhere(
+    (selector) =>
+      selector.trim() === '.media.oriso .nameTag > svg[data-muted="true"]',
+  );
+  expect(ink.join(" ")).toMatch(/color:\s*inherit\s*;/);
+});

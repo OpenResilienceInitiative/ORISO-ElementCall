@@ -542,17 +542,6 @@ unconditionally select the container so we can use cqmin units */
   text-shadow: 0 0 6px rgb(255 255 255 / 90%);
 }
 
-[data-oriso-names="dezent"]
-  .media.oriso:not(
-    [data-oriso-camera="true"],
-    [data-oriso-rectangular="true"],
-    [data-oriso-half="true"]
-  )
-  .nameTag
-  .muteIcon {
-  color: rgb(45 44 40);
-}
-
 /* S6, design 2a: the status stands in the name's own dark capsule — the
    microphone only when it is off, the raised hand with how long it has been
    up. A live microphone says nothing worth a symbol. */
@@ -595,8 +584,10 @@ unconditionally select the container so we can use cqmin units */
   block-size: calc(14px * var(--oriso-name-scale, 1));
 }
 
-.media.oriso .nameTag .muteIcon {
-  color: #fff;
+/* GridTile owns the icon's scoped class. Match its public attribute and
+   follow the capsule ink, including plain names on a light background. */
+.media.oriso .nameTag > svg[data-muted="true"] {
+  color: inherit;
 }
 
 /* The head gives way; the tail never does. An ORISO pseudonym is identified

@@ -20,9 +20,13 @@ Please see LICENSE in the repository root for full details.
  * password, which is how ORISO's host provisions call rooms; a room made on
  * the standalone home page uses a shared password key instead.
  */
-import { expect, test, type BrowserContext } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 
-import { installReceiverObserver, observeMedia } from "./fixtures/rtc-observer";
+import {
+  installReceiverObserver,
+  observeMedia,
+  observePlaybackCounts,
+} from "./fixtures/rtc-observer";
 
 const app = "https://localhost:3000";
 const matrix = "https://synapse.m.localhost";
@@ -77,24 +81,28 @@ async function signIn(
   await context.addInitScript(installReceiverObserver, app);
 }
 
-test("a guest on a new device gets and gives media keys while the host's key query is slow", async ({
+test("encrypted media survives a slow host key query and a third caller leaving and rejoining", async ({
   browser,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   // The setup requests go to the local stack's self-signed certificate.
   // Allowed only while this test creates its accounts and room, then restored.
   const tlsSetting = process.env.NODE_TLS_REJECT_UNAUTHORIZED;
   process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
   let host: Account;
   let guest: Account;
+  let third: Account;
+  let fourth: Account;
   let roomId: string;
   try {
     [host, guest] = [await register("host"), await register("guest")];
+    third = await register("third");
+    fourth = await register("fourth");
     ({ room_id: roomId } = await cs<{ room_id: string }>(
       "/_matrix/client/v3/createRoom",
       {
         preset: "private_chat",
-        invite: [guest.user_id],
+        invite: [guest.user_id, third.user_id, fourth.user_id],
         power_level_content_override: {
           events: { "org.matrix.msc3401.call.member": 0 },
         },
@@ -108,11 +116,12 @@ test("a guest on a new device gets and gives media keys while the host's key que
       },
       host.access_token,
     ));
-    await cs(
-      `/_matrix/client/v3/join/${encodeURIComponent(roomId)}`,
-      {},
-      guest.access_token,
-    );
+    for (const account of [guest, third, fourth])
+      await cs(
+        `/_matrix/client/v3/join/${encodeURIComponent(roomId)}`,
+        {},
+        account.access_token,
+      );
   } finally {
     if (tlsSetting === undefined)
       delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
@@ -120,21 +129,29 @@ test("a guest on a new device gets and gives media keys while the host's key que
   }
   const callUrl = `${app}/room/#?roomId=${encodeURIComponent(roomId)}&skipLobby=true`;
 
+  // Reproduce the third seat in the actual circle layout. The generic
+  // Element Call grid never executes the Kreis placement code.
+  const circleUrl =
+    callUrl + "&orisoDesign=true&orisoCallType=circle&callIntent=video";
   const contexts = await Promise.all([
+    browser.newContext({ reducedMotion: "reduce" }),
+    browser.newContext({ reducedMotion: "reduce" }),
     browser.newContext({ reducedMotion: "reduce" }),
     browser.newContext({ reducedMotion: "reduce" }),
   ]);
   try {
-    const [hostContext, guestContext] = contexts;
+    const [hostContext, guestContext, thirdContext, fourthContext] = contexts;
     await signIn(hostContext, host);
     await signIn(guestContext, guest);
+    await signIn(thirdContext, third);
+    await signIn(fourthContext, fourth);
     let slow = false;
     await hostContext.route("**/keys/query", async (route) => {
       if (slow)
         await new Promise((resolve) => setTimeout(resolve, SLOW_KEYS_QUERY_MS));
       await route.continue().catch(() => {});
     });
-    const [hostPage, guestPage] = await Promise.all(
+    const [hostPage, guestPage, thirdPage, fourthPage] = await Promise.all(
       contexts.map(async (context) => context.newPage()),
     );
 
@@ -174,6 +191,48 @@ test("a guest on a new device gets and gives media keys while the host's key que
           { received: playing, played: playing },
           { received: playing, played: playing },
         ]);
+    });
+
+    const expectPlayback = async (pages: Page[]): Promise<void> => {
+      const remote = pages.length - 1;
+      await Promise.all(
+        pages.map(async (page) => {
+          if (page === thirdPage || page === fourthPage) {
+            await expect(page.getByTestId("oriso-grove")).toHaveAttribute(
+              "data-view",
+              "kreis",
+              { timeout: 30_000 },
+            );
+          } else {
+            await expect(
+              page.getByTestId("roomHeader_participants_count"),
+            ).toHaveText(String(pages.length), { timeout: 30_000 });
+          }
+          await expect
+            .poll(async () => observePlaybackCounts(page), {
+              timeout: 30_000,
+              intervals: [1000],
+            })
+            .toEqual({ audio: remote, video: remote });
+        }),
+      );
+    };
+    await test.step("Each participant plays both remote cameras and microphones", async () => {
+      await thirdPage.goto(circleUrl);
+      await expectPlayback([hostPage, guestPage, thirdPage]);
+    });
+    await test.step("The remaining pair still plays after the third participant leaves", async () => {
+      await thirdPage.getByTestId("incall_leave").click();
+      await expectPlayback([hostPage, guestPage]);
+    });
+    await test.step("All six directions play after the same device rejoins", async () => {
+      await thirdPage.goto("about:blank");
+      await thirdPage.goto(circleUrl);
+      await expectPlayback([hostPage, guestPage, thirdPage]);
+    });
+    await test.step("The host and three guests each play all three remote feeds", async () => {
+      await fourthPage.goto(circleUrl);
+      await expectPlayback([hostPage, guestPage, thirdPage, fourthPage]);
     });
   } finally {
     await Promise.allSettled(contexts.map(async (context) => context.close()));

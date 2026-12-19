@@ -363,6 +363,36 @@ test("Should not close widget when auto leave due to error", async () => {
   expect(widgetSendMock).not.toHaveBeenCalledOnce();
 });
 
+test("an error before joining releases always-on-screen in widget mode", async () => {
+  (ActiveCall as MockedFunction<typeof ActiveCall>).mockImplementation(() => {
+    const [error, setError] = useState<Error | null>(null);
+    if (error !== null) throw error;
+    return (
+      <div>
+        <button onClick={() => setError(new Error())}>Panic!</button>
+      </div>
+    );
+  });
+  const widget = {
+    api: {
+      setAlwaysOnScreen: vi.fn().mockResolvedValue(true),
+      transport: {
+        send: vi.fn().mockResolvedValue(undefined),
+        reply: vi.fn().mockResolvedValue(undefined),
+        stop: vi.fn().mockResolvedValue(undefined),
+      } as unknown as ITransport,
+    } as Partial<WidgetHelpers["api"]>,
+    lazyActions: new LazyEventEmitter(),
+  };
+  const user = userEvent.setup();
+  createGroupCallView(widget as WidgetHelpers, false);
+  await user.click(screen.getByRole("button", { name: "Panic!" }));
+  screen.getByText("Something went wrong");
+  // Not joined, so onLeft does not run; the error screen must still be
+  // closable by the host.
+  expect(widget.api.setAlwaysOnScreen).toHaveBeenCalledWith(false);
+});
+
 test.skip("GroupCallView leaves the session when an error occurs", async () => {
   (ActiveCall as MockedFunction<typeof ActiveCall>).mockImplementation(() => {
     const [error, setError] = useState<Error | null>(null);
