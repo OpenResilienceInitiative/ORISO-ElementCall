@@ -28,7 +28,7 @@ export interface PointerMessage {
 const VERSION = 1;
 const round = (n: number): number => Math.round(n * 10_000) / 10_000;
 
-export function encodePointer(msg: PointerMessage): Uint8Array {
+export function encodePointer(msg: PointerMessage): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(
     JSON.stringify({
       v: VERSION,

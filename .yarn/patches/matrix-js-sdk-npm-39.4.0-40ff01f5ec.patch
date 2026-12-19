@@ -1,3 +1,16 @@
+diff --git a/lib/client.js b/lib/client.js
+index 3848625ebd5039399c1c432d2cf5ffddb3acdf84..baab22d9bc1f954a4b33dbd5f07b9f60db50fb89 100644
+--- a/lib/client.js
++++ b/lib/client.js
+@@ -2512,7 +2512,7 @@ export class MatrixClient extends TypedEventEmitter {
+           $delayId: delayId,
+           $action: action
+         });
+-        return yield _this25.http.request(Method.Post, path, undefined, undefined, _objectSpread(_objectSpread({}, requestOptions), {}, {
++        return yield _this25.http.authedRequest(Method.Post, path, undefined, undefined, _objectSpread(_objectSpread({}, requestOptions), {}, {
+           prefix: "".concat(ClientPrefix.Unstable, "/").concat(UNSTABLE_MSC4140_DELAYED_EVENTS)
+         }));
+       } catch (e) {
 diff --git a/lib/matrixrtc/MatrixRTCSession.d.ts b/lib/matrixrtc/MatrixRTCSession.d.ts
 index 8edfc458a7e821db3810346635471033971bdcb1..90b706b5d3db1aae13622dac299d962b51b87e39 100644
 --- a/lib/matrixrtc/MatrixRTCSession.d.ts
@@ -330,6 +343,20 @@ index e56b206ef7c19a486dd864f2f0e8b775c7a10d63..9109306f7e29547b940a4e0f4a6dab33
    createNewOutboundSession() {
      var _this$logger15;
      var newOutboundKey = {
+diff --git a/src/client.ts b/src/client.ts
+index 62dbe4ec2471cc4f5663175601ce6b66e4bcb3c6..d47e35ac41eecef33bfb42361e878b3b4c5b287f 100644
+--- a/src/client.ts
++++ b/src/client.ts
+@@ -3660,7 +3660,8 @@ export class MatrixClient extends TypedEventEmitter<EmittedEvents, ClientEventHa
+                 $delayId: delayId,
+                 $action: action,
+             });
+-            return await this.http.request(Method.Post, path, undefined, undefined, {
++            // ORISO backport of matrix-js-sdk#5340 (41.7.0): authenticate, Synapse >= 1.164 requires it.
++            return await this.http.authedRequest(Method.Post, path, undefined, undefined, {
+                 ...requestOptions,
+                 prefix: `${ClientPrefix.Unstable}/${UNSTABLE_MSC4140_DELAYED_EVENTS}`,
+             });
 diff --git a/src/matrixrtc/MatrixRTCSession.ts b/src/matrixrtc/MatrixRTCSession.ts
 index 4e7b2b30067c76182c6d845ef215d6b61ca39d70..b9390e243c5501bd57ec91d1d1e6e81eee3c0e0f 100644
 --- a/src/matrixrtc/MatrixRTCSession.ts

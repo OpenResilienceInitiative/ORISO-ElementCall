@@ -104,6 +104,7 @@ import {
   type SpotlightExpandedLayoutMedia,
   type SpotlightLandscapeLayoutMedia,
   type SpotlightPortraitLayoutMedia,
+  layoutShallowEquals,
 } from "../layout-types.ts";
 import {
   ElementCallError,
@@ -1514,7 +1515,11 @@ export function createCallViewModel$(
    * The layout of tiles in the call interface.
    */
   const layout$ = scope.behavior<Layout>(
-    layoutInternals$.pipe(map(({ layout }) => layout)),
+    layoutInternals$.pipe(
+      map(({ layout }) => layout),
+      // Drop redundant layout updates before they would hit React (upstream #4177).
+      distinctUntilChanged<Layout>(layoutShallowEquals),
+    ),
   );
 
   /**

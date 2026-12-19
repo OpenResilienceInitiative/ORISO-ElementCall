@@ -20,6 +20,7 @@ import {
   useState,
 } from "react";
 import { type LocalVideoTrack } from "livekit-client";
+import { logger as rootLogger } from "matrix-js-sdk/lib/logger";
 import { combineLatest, map, type Observable } from "rxjs";
 import { useObservable } from "observable-hooks";
 
@@ -36,6 +37,17 @@ import { type ObservableScope } from "../state/ObservableScope";
 //TODO-MULTI-SFU: This is not yet fully there.
 // it is a combination of exposing observable and react hooks.
 // preferably we should not make this a context anymore and instead just a vm?
+
+const logger = rootLogger.getChild("[TrackProcessor]");
+
+/**
+ * livekit-client >= 2.25 rejects setProcessor on a track that has already
+ * been stopped (for example when the camera is switched off while the blur
+ * model is still loading). That is harmless, but must not surface as an
+ * unhandled rejection.
+ */
+const logProcessorError = (error: unknown): void =>
+  logger.warn("Could not update the video processor", error);
 
 export type ProcessorState = {
   supported: boolean | undefined;
@@ -82,10 +94,10 @@ export const trackProcessorSync = (
       if (!videoTrack) return;
       const { processor } = processorState;
       if (processor && !videoTrack.getProcessor()) {
-        void videoTrack.setProcessor(processor);
+        videoTrack.setProcessor(processor).catch(logProcessorError);
       }
       if (!processor && videoTrack.getProcessor()) {
-        void videoTrack.stopProcessor();
+        videoTrack.stopProcessor().catch(logProcessorError);
       }
     });
 };
@@ -97,10 +109,10 @@ export const useTrackProcessorSync = (
   useEffect(() => {
     if (!videoTrack) return;
     if (processor && !videoTrack.getProcessor()) {
-      void videoTrack.setProcessor(processor);
+      videoTrack.setProcessor(processor).catch(logProcessorError);
     }
     if (!processor && videoTrack.getProcessor()) {
-      void videoTrack.stopProcessor();
+      videoTrack.stopProcessor().catch(logProcessorError);
     }
   }, [processor, videoTrack]);
 };
