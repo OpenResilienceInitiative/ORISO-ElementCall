@@ -47,6 +47,26 @@ export type RecoveryActionHandler = (
 // about each error once.
 const reportedToHost = new WeakSet<ElementCallError>();
 
+// The wrapper made for each caught non-call error. The fallback renderer runs
+// again whenever its parent re-renders; reusing the wrapper keeps the error
+// the same object, so the host is not told about it again.
+const wrappedErrors = new WeakMap<object, ElementCallError>();
+
+function toCallError(error: unknown): ElementCallError {
+  if (error instanceof ElementCallError) return error;
+  if (typeof error !== "object" || error === null) {
+    return new UnknownCallError(new Error());
+  }
+  let wrapped = wrappedErrors.get(error);
+  if (!wrapped) {
+    wrapped = new UnknownCallError(
+      error instanceof Error ? error : new Error(),
+    );
+    wrappedErrors.set(error, wrapped);
+  }
+  return wrapped;
+}
+
 interface ErrorPageProps {
   error: ElementCallError;
   recoveryActionHandler: RecoveryActionHandler;
@@ -146,10 +166,7 @@ export const GroupCallErrorBoundary = ({
 }: BoundaryProps): ReactElement => {
   const fallbackRenderer: FallbackRender = useCallback(
     ({ error, resetError }): ReactElement => {
-      const callError =
-        error instanceof ElementCallError
-          ? error
-          : new UnknownCallError(error instanceof Error ? error : new Error());
+      const callError = toCallError(error);
       return (
         <ErrorPage
           widget={widget ?? null}

@@ -331,3 +331,43 @@ test("a host that does not know the error action does not break the error page",
   );
   await screen.findByRole("button", { name: "Close" });
 });
+
+test("tells the host about a plain error once, however often the page re-renders", async () => {
+  // A plain Error is wrapped for the error page. A parent that re-renders
+  // with a new recovery handler builds a new fallback renderer; the host
+  // must still hear about the one failure only once.
+  const error = new Error("boom");
+  const TestComponent = (): ReactNode => {
+    throw error;
+  };
+  const mockWidget = {
+    api: {
+      transport: { send: vi.fn().mockResolvedValue(undefined), stop: vi.fn() },
+    },
+  } as unknown as WidgetHelpers;
+  const renderBoundary = (): ReactElement => (
+    <BrowserRouter>
+      <GroupCallErrorBoundary
+        widget={mockWidget}
+        recoveryActionHandler={vi.fn()}
+      >
+        <TestComponent />
+      </GroupCallErrorBoundary>
+    </BrowserRouter>
+  );
+
+  const { rerender } = render(renderBoundary());
+  await screen.findByRole("button", { name: "Close" });
+  rerender(renderBoundary());
+  rerender(renderBoundary());
+
+  const sent = vi
+    .mocked(mockWidget.api.transport.send)
+    .mock.calls.filter(([action]) => action === OrisoWidgetActions.CallError);
+  expect(sent).toEqual([
+    [
+      OrisoWidgetActions.CallError,
+      { code: "UNKNOWN_ERROR", category: "UNKNOWN" },
+    ],
+  ]);
+});
