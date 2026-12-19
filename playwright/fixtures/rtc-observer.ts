@@ -16,6 +16,7 @@ type TrackSample = {
   id: string;
   kind: "audio" | "video";
   bytes: number;
+  audioEnergy: number;
   elapsed: number;
   frames: number;
 };
@@ -53,12 +54,14 @@ async function sample(page: Page): Promise<TrackSample[]> {
 
         const stats = await receiver.getStats();
         let bytes = 0;
+        let audioEnergy = 0;
         for (const entry of stats.values()) {
           if (
             entry.type === "inbound-rtp" &&
             typeof entry.bytesReceived === "number"
           ) {
             bytes += entry.bytesReceived;
+            audioEnergy += entry.totalAudioEnergy ?? 0;
           }
         }
         const element = elements.find((media) => {
@@ -90,6 +93,7 @@ async function sample(page: Page): Promise<TrackSample[]> {
           id: track.id,
           kind,
           bytes,
+          audioEnergy,
           elapsed: element?.currentTime ?? 0,
           frames: quality
             ? quality.totalVideoFrames - quality.droppedVideoFrames
@@ -101,13 +105,18 @@ async function sample(page: Page): Promise<TrackSample[]> {
   });
 }
 
-export async function observeMedia(page: Page): Promise<MediaObservation> {
+type PlaybackCounts = { audio: number; video: number };
+
+async function observeTracks(
+  page: Page,
+): Promise<MediaObservation & { counts: PlaybackCounts }> {
   const before = new Map(
     (await sample(page)).map((track) => [track.id, track]),
   );
   await new Promise((resolve) => setTimeout(resolve, 350));
   const received = { audio: false, video: false };
   const played = { audio: false, video: false };
+  const counts = { audio: 0, video: 0 };
   for (const track of await sample(page)) {
     const previous = before.get(track.id);
     if (!previous || track.bytes <= previous.bytes) continue;
@@ -117,7 +126,22 @@ export async function observeMedia(page: Page): Promise<MediaObservation> {
       (track.kind === "audio" || track.frames > previous.frames)
     ) {
       played[track.kind] = true;
+      // The audio clock advances even for silence. Require energy from
+      // Chromium's synthetic microphone on every remote audio receiver.
+      if (track.kind === "video" || track.audioEnergy > previous.audioEnergy)
+        counts[track.kind]++;
     }
   }
+  return { received, played, counts };
+}
+
+export async function observeMedia(page: Page): Promise<MediaObservation> {
+  const { received, played } = await observeTracks(page);
   return { received, played };
+}
+
+export async function observePlaybackCounts(
+  page: Page,
+): Promise<PlaybackCounts> {
+  return (await observeTracks(page)).counts;
 }
