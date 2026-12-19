@@ -169,6 +169,8 @@
     "notes_notice_skipped": "Не добавлено: {{n}} (макс. {{max}})",
     "notes_notice_truncated": "Сокращено: {{n}}",
     "notes_notice_unavailable": "Буфер обмена недоступен",
+    "notes_notice_reading": "Если браузер запросит разрешение, предоставьте доступ к буферу обмена.",
+    "notes_notice_retry": "Ничего не импортировано. Если вы разрешили доступ к буферу обмена, снова выберите «{{action}}».",
     "notes_placeholder": "Написать заметку…",
     "notes_send_as": "Отправить как «{{kind}}»",
     "notes_send_group": "Сразу отправить как",

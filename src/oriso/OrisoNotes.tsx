@@ -111,6 +111,7 @@ export const OrisoNotes: FC<Props> = ({
   const [unfolded, setUnfolded] = useState<ReadonlySet<number>>(new Set());
   const copiedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const noticeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const importPending = useRef(false);
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const listRef = useRef<HTMLDivElement>(null);
@@ -250,17 +251,29 @@ export const OrisoNotes: FC<Props> = ({
     flash(parts.join(" · "));
   };
 
-  const pasteImport = (): void => {
+  const pasteImport = async (): Promise<void> => {
     setMenuOpen(false);
-    // No fallback field: when the browser says no, nothing is imported.
+    menuButtonRef.current?.focus();
+    if (importPending.current) return;
     const clipboard = navigator.clipboard as Clipboard | undefined;
     if (!clipboard?.readText) {
       flash(t("oriso.notes_notice_unavailable"));
       return;
     }
-    clipboard
-      .readText()
-      .then(applyImport, () => flash(t("oriso.notes_notice_unavailable")));
+
+    importPending.current = true;
+    clearTimeout(noticeTimer.current);
+    setNotice(t("oriso.notes_notice_reading"));
+    try {
+      applyImport(await clipboard.readText());
+    } catch {
+      clearTimeout(noticeTimer.current);
+      setNotice(
+        t("oriso.notes_notice_retry", { action: t("oriso.notes_import") }),
+      );
+    } finally {
+      importPending.current = false;
+    }
   };
 
   const closeMenu = useCallback((refocus: boolean): void => {
@@ -594,7 +607,7 @@ export const OrisoNotes: FC<Props> = ({
               description={t("oriso.notes_import_hint", {
                 max: IMPORT_MAX_ENTRIES,
               })}
-              onClick={pasteImport}
+              onClick={() => void pasteImport()}
             />
           </ChatMenuDropdown>
         )}

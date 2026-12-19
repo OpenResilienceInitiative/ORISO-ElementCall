@@ -532,13 +532,15 @@ describe("copying Markdown", () => {
 });
 
 describe("pasting Markdown", () => {
+  const chooseImport = (): void => {
+    fireEvent.click(
+      within(openMenu()).getByRole("button", { name: /Paste from clipboard/ }),
+    );
+  };
+
   const paste = async (clipboardText: string): Promise<void> => {
     setClipboard({ readText: vi.fn().mockResolvedValue(clipboardText) });
-    fireEvent.click(
-      within(openMenu()).getByRole("button", {
-        name: /Paste from clipboard/,
-      }),
-    );
+    chooseImport();
     await act(async () => {
       await Promise.resolve();
     });
@@ -599,26 +601,73 @@ describe("pasting Markdown", () => {
     expect(cards()).toHaveLength(0);
   });
 
-  it("only says 'not available' when the browser will not read: no fallback field", async () => {
-    setClipboard({ readText: vi.fn().mockRejectedValue(new Error("denied")) });
+  it("waits for approval and imports once when the clipboard read succeeds", async () => {
+    let allow!: (value: string) => void;
+    const pending = new Promise<string>((resolve) => {
+      allow = resolve;
+    });
+    const readText = vi.fn().mockReturnValue(pending);
+    setClipboard({ readText });
     render(<OrisoNotes {...props()} />);
-    const inputsBefore = document.querySelectorAll("input,textarea").length;
-    fireEvent.click(
-      within(openMenu()).getByRole("button", {
-        name: /Paste from clipboard/,
-      }),
-    );
+    type("Unsent draft");
+
+    chooseImport();
+    screen.getByText("If your browser asks, allow clipboard access.");
+    expect(screen.getByRole("button", { name: "Filter notes" })).toHaveFocus();
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    screen.getByText("If your browser asks, allow clipboard access.");
+    expect(cards()).toHaveLength(0);
+    chooseImport();
+    expect(readText).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      allow("## Notes\n- After permission");
+      await pending;
+    });
+    screen.getByText("1 imported");
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]).toHaveTextContent("After permission");
+    expect(field()).toHaveValue("Unsent draft");
+  });
+
+  it("explains how to retry a failed clipboard read without importing anything", async () => {
+    const readText = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("denied", "NotAllowedError"))
+      .mockResolvedValueOnce("## Notes\n- After retry");
+    setClipboard({ readText });
+    render(<OrisoNotes {...props()} />);
+    write("Existing note");
+    type("Unsent draft");
+
+    chooseImport();
     await act(async () => {
       await Promise.resolve();
     });
-    screen.getByText("Clipboard not available");
-    expect(document.querySelectorAll("input,textarea").length).toBe(
-      inputsBefore,
-    );
-    expect(cards()).toHaveLength(0);
+    const retryMessage =
+      "Nothing was imported. If you have allowed clipboard access, choose “Paste from clipboard” again.";
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    screen.getByText(retryMessage);
+    expect(readText).toHaveBeenCalledTimes(1);
+    expect(cards()).toHaveLength(1);
+    expect(field()).toHaveValue("Unsent draft");
+
+    chooseImport();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(readText).toHaveBeenCalledTimes(2);
+    expect(cards()).toHaveLength(2);
+    expect(cards()[0]).toHaveTextContent("Existing note");
+    expect(cards()[1]).toHaveTextContent("After retry");
+    screen.getByText("1 imported");
   });
 
-  it("says the same when there is no clipboard API at all", () => {
+  it("says the clipboard is unavailable when there is no clipboard API", () => {
     setClipboard(undefined);
     render(<OrisoNotes {...props()} />);
     fireEvent.click(

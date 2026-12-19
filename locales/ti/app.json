@@ -33,6 +33,8 @@
     "notes_notice_skipped": "{{n}} ኣይተወሰኸን (ዝለዓለ {{max}})",
     "notes_notice_truncated": "{{n}} ተሓጺሩ",
     "notes_notice_unavailable": "ክሊፕቦርድ የለን",
+    "notes_notice_reading": "መርበብ መዳህሰሲ እንተሓቲቱ፣ ናብ ክሊፕቦርድ ምብጻሕ ፍቐዱ።",
+    "notes_notice_retry": "ዝተኣተወ ንጥፈት የለን። ናብ ክሊፕቦርድ ምብጻሕ እንተፈቒድኩም፣ «{{action}}» እንደገና ምረጹ።",
     "notes_placeholder": "መዘኻኸሪ ጽሓፍ…",
     "notes_send_as": "ከም {{kind}} ስደድ",
     "notes_send_group": "ብቕጽበት ከም ስደድ",
