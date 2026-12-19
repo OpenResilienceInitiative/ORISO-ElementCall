@@ -38,12 +38,12 @@ services:
     image: ghcr.io/element-hq/element-web@sha256:11fc308519f7611f83401eb44b3fd9f484b89b7789bd43f3fe97ebefd04d170c
     ports: !reset []
   synapse:
-    image: matrixdotorg/synapse@sha256:5f868df1f5772907c6dbe973a9b69ab530a5d6bb317c011a3788f7ad78eb1292
+    image: matrixdotorg/synapse@sha256:7349ce7195d8154b9aa1ba683cbae695d94b8eae172819bd3b372b94f2eb0550
     volumes: !override
       - "${ORISO_MEDIA_RUN}/primary:/data:Z"
       - "${ORISO_MEDIA_RUN}/homeserver.yaml:/data/cfg/homeserver.yaml:ro,Z"
   synapse-1:
-    image: matrixdotorg/synapse@sha256:5f868df1f5772907c6dbe973a9b69ab530a5d6bb317c011a3788f7ad78eb1292
+    image: matrixdotorg/synapse@sha256:7349ce7195d8154b9aa1ba683cbae695d94b8eae172819bd3b372b94f2eb0550
     volumes: !override
       - "${ORISO_MEDIA_RUN}/secondary:/data:Z"
       - "./backend/playwright_homeserver-othersite.yaml:/data/cfg/homeserver.yaml:ro,Z"

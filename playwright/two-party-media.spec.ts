@@ -72,7 +72,7 @@ async function expectTwoWayPlayback(creator: Page, guest: Page): Promise<void> {
 test("two standalone callers exchange audio and video and rejoin a version 12 room", async ({
   browser,
 }) => {
-  test.setTimeout(80_000);
+  test.setTimeout(180_000);
   const contexts = await Promise.all([
     browser.newContext({ reducedMotion: "reduce" }),
     browser.newContext({ reducedMotion: "reduce" }),
@@ -86,6 +86,21 @@ test("two standalone callers exchange audio and video and rejoin a version 12 ro
     const [creator, guest] = await Promise.all(
       contexts.map(async (context) => context.newPage()),
     );
+    // Synapse >= 1.164 requires authentication for delayed leave renewals.
+    const renewals = [creator, guest].map((page) => {
+      const statuses: number[] = [];
+      page.on("response", (response) => {
+        const url = new URL(response.url());
+        if (
+          url.origin === matrix &&
+          response.request().method() === "POST" &&
+          /\/delayed_events\/[^/]+\/restart$/u.test(url.pathname)
+        ) {
+          statuses.push(response.status());
+        }
+      });
+      return statuses;
+    });
     const guestSession = authenticationEvidence(guest);
 
     const inviteLink =
@@ -128,6 +143,18 @@ test("two standalone callers exchange audio and video and rejoin a version 12 ro
       await guest.getByTestId("joincall_joincall").click();
       await guest.getByTestId("lobby_joinCall").click();
       await expectTwoWayPlayback(creator, guest);
+    });
+
+    await test.step("Keep both directions playing across 80 seconds of renewals", async () => {
+      const start = Date.now();
+      do {
+        await new Promise((resolve) => setTimeout(resolve, 10_000));
+        await expectTwoWayPlayback(creator, guest);
+      } while (Date.now() - start < 80_000);
+      for (const statuses of renewals) {
+        expect(statuses.length).toBeGreaterThan(1);
+        expect(statuses.every((code) => code >= 200 && code < 300)).toBe(true);
+      }
     });
 
     await test.step("Reject muted audio and hidden video while packets still arrive", async () => {
