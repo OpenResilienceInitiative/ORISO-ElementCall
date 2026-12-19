@@ -88,6 +88,13 @@ export enum OrisoWidgetActions {
   //   header (12px from the top, see `.hostShareSlot`); "corner": the top
   //   left corner. Sent once the host said it draws one, and on every change.
   HostSharePlace = "org.oriso.call.host_share_place",
+  // fromWidget: the call ended on an error page: { code, category }, the
+  //   `ErrorCode` and `ErrorCategory` only, never the error's text (it can
+  //   hold server names or raw LiveKit messages), response {}. Sent once per
+  //   error shown. The host reports it to its error intake so operators see
+  //   failed calls (ORISO-Frontend#2926). A host that does not know the
+  //   action answers with an error, which changes nothing here.
+  CallError = "org.oriso.call.error",
 }
 
 export interface JoinCallData {

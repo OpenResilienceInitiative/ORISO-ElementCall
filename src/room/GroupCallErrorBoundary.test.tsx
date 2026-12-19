@@ -25,12 +25,17 @@ import {
   ConnectionLostError,
   E2EENotSupportedError,
   type ElementCallError,
+  FailToStartLivekitConnection,
   InsufficientCapacityError,
   MatrixRTCTransportMissingError,
   UnknownCallError,
 } from "../utils/errors.ts";
 import { mockConfig } from "../utils/test.ts";
-import { ElementWidgetActions, type WidgetHelpers } from "../widget.ts";
+import {
+  ElementWidgetActions,
+  OrisoWidgetActions,
+  type WidgetHelpers,
+} from "../widget.ts";
 
 test.each([
   {
@@ -251,4 +256,78 @@ test("should have a close button in widget mode", async () => {
     expect.anything(),
   );
   expect(mockWidget.api.transport.stop).toHaveBeenCalled();
+});
+
+test("tells the host which error ended the call, without its text (ORISO-Frontend#2926)", async () => {
+  // The text of this error is the raw LiveKit message; only the code and
+  // the category may leave the call.
+  const error = new FailToStartLivekitConnection(
+    "could not establish pc connection",
+  );
+  const TestComponent = (): ReactNode => {
+    throw error;
+  };
+  const mockWidget = {
+    api: {
+      transport: { send: vi.fn().mockResolvedValue(undefined), stop: vi.fn() },
+    },
+  } as unknown as WidgetHelpers;
+
+  const { rerender } = render(
+    <BrowserRouter>
+      <GroupCallErrorBoundary
+        widget={mockWidget}
+        recoveryActionHandler={vi.fn()}
+      >
+        <TestComponent />
+      </GroupCallErrorBoundary>
+    </BrowserRouter>,
+  );
+  await screen.findByRole("button", { name: "Close" });
+  rerender(
+    <BrowserRouter>
+      <GroupCallErrorBoundary
+        widget={mockWidget}
+        recoveryActionHandler={vi.fn()}
+      >
+        <TestComponent />
+      </GroupCallErrorBoundary>
+    </BrowserRouter>,
+  );
+
+  const sent = vi
+    .mocked(mockWidget.api.transport.send)
+    .mock.calls.filter(([action]) => action === OrisoWidgetActions.CallError);
+  expect(sent).toEqual([
+    [
+      OrisoWidgetActions.CallError,
+      { code: "FAILED_TO_START_LIVEKIT", category: "NETWORK_CONNECTIVITY" },
+    ],
+  ]);
+});
+
+test("a host that does not know the error action does not break the error page", async () => {
+  const TestComponent = (): ReactNode => {
+    throw new FailToStartLivekitConnection();
+  };
+  const mockWidget = {
+    api: {
+      transport: {
+        send: vi.fn().mockRejectedValue(new Error("Unknown action")),
+        stop: vi.fn(),
+      },
+    },
+  } as unknown as WidgetHelpers;
+
+  render(
+    <BrowserRouter>
+      <GroupCallErrorBoundary
+        widget={mockWidget}
+        recoveryActionHandler={vi.fn()}
+      >
+        <TestComponent />
+      </GroupCallErrorBoundary>
+    </BrowserRouter>,
+  );
+  await screen.findByRole("button", { name: "Close" });
 });
