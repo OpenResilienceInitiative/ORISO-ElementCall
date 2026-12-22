@@ -19,7 +19,6 @@ import {
   type CallMembership,
   type LivekitTransport,
 } from "matrix-js-sdk/lib/matrixrtc";
-import { getParticipantId } from "matrix-js-sdk/lib/matrixrtc/utils";
 import { combineLatest, map, type Observable } from "rxjs";
 
 import { type IConnectionManager } from "./ConnectionManager.ts";
@@ -56,10 +55,10 @@ const transportB: LivekitTransport = {
   livekit_alias: "!alias:sample.com",
 };
 
-const bobMembership = mockCallMembership(
-  "@bob:example.org",
-  "DEV000",
-  transportA,
+// The RTC backend identity need not contain the Matrix user or device ID.
+const bobMembership = Object.assign(
+  mockCallMembership("@bob:example.org", "DEV000", transportA),
+  { rtcBackendIdentity: "opaque-bob-participant" },
 );
 const carlMembership = mockCallMembership(
   "@carl:sample.com",
@@ -129,7 +128,7 @@ test("should signal participant not yet connected to livekit", () => {
     });
   });
   expect(info).toHaveBeenCalledWith(
-    "@bob:example.org:DEV000: LiveKit participant missing",
+    `${bobMembership.rtcBackendIdentity}: LiveKit participant missing`,
   );
 });
 
@@ -161,10 +160,7 @@ function fromMemberships$(m$: Observable<CallMembership[]>): {
 
 test("should signal participant on a connection that is publishing", () => {
   withTestScheduler(({ behavior, expectObservable }) => {
-    const bobParticipantId = getParticipantId(
-      bobMembership.userId,
-      bobMembership.deviceId,
-    );
+    const bobParticipantId = bobMembership.rtcBackendIdentity;
 
     const { memberships$, membershipsWithTransport$ } = fromMemberships$(
       behavior("a", {
@@ -217,11 +213,8 @@ test("should signal participant on a connection that is publishing", () => {
   });
 });
 
-test("matches the LiveKit participant identity generated from Matrix membership", () => {
-  const participantId = getParticipantId(
-    bobMembership.userId,
-    bobMembership.deviceId,
-  );
+test("matches the LiveKit participant identity supplied by Matrix membership", () => {
+  const participantId = bobMembership.rtcBackendIdentity;
   const connection = {
     transport: bobMembership.getTransport(bobMembership),
   } as unknown as Connection;
@@ -301,10 +294,7 @@ describe("Publication edge case", () => {
       );
 
       const connectionWithPublisher = new ConnectionManagerData();
-      const bobParticipantId = getParticipantId(
-        bobMembership.userId,
-        bobMembership.deviceId,
-      );
+      const bobParticipantId = bobMembership.rtcBackendIdentity;
       const connectionA = {
         transport: transportA,
       } as unknown as Connection;
@@ -371,10 +361,7 @@ describe("Publication edge case", () => {
       );
 
       const connectionWithPublisher = new ConnectionManagerData();
-      const bobParticipantId = getParticipantId(
-        bobMembership.userId,
-        bobMembership.deviceId,
-      );
+      const bobParticipantId = bobMembership.rtcBackendIdentity;
       const connectionA = { transport: transportA } as unknown as Connection;
       const connectionB = { transport: transportB } as unknown as Connection;
 

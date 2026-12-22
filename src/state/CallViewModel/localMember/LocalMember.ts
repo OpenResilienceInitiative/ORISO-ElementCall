@@ -955,8 +955,6 @@ export function enterRTCSession(
     multiSFU ? transport : undefined,
     {
       notificationType,
-      // The ORISO widget only has permission to send the modern event.
-      ...(widget && { sendLegacyNotification: false }),
       callIntent,
       manageMediaKeys: encryptMedia,
       ...(useDeviceSessionMemberEvents !== undefined && {
@@ -977,7 +975,6 @@ export function enterRTCSession(
         matrixRtcSessionConfig?.wait_for_key_rotation_ms,
       membershipEventExpiryMs:
         matrixRtcSessionConfig?.membership_event_expiry_ms,
-      useExperimentalToDeviceTransport: true,
       unstableSendStickyEvents: matrixRTCMode === MatrixRTCMode.Matrix_2_0,
     },
   );

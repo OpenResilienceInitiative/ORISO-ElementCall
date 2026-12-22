@@ -7,7 +7,7 @@ Please see LICENSE in the repository root for full details.
 
 /*
  * Guards the ORISO patch to matrix-js-sdk's MembershipManager
- * (.yarn/patches/matrix-js-sdk-npm-39.4.0-*.patch).
+ * (.yarn/patches/matrix-js-sdk-npm-43.0.0-*.patch).
  *
  * In a call of three, one of the people already talking could vanish for
  * everyone, camera off and microphone silent, without touching anything.
@@ -106,7 +106,7 @@ function setup(): {
     },
     { roomId: "!room:x", getVersion: (): string => "10" },
     client as never,
-    { application: "m.call", id: "" },
+    { application: "m.call", id: "ROOM" },
   );
   return {
     manager,
