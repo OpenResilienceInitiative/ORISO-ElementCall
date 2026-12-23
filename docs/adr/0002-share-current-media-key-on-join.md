@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 8 December 2026
 - Decided by: the ORISO product owner
-- Applies to: the matrix-js-sdk patch in `.yarn/patches/matrix-js-sdk-npm-39.4.0-*.patch` (`RTCEncryptionManager`)
+- Applies to: the `keyRotationGracePeriodMs` join option in `enterRTCSession` (`src/state/CallViewModel/localMember/LocalMember.ts`) and the key re-sends in `.yarn/patches/matrix-js-sdk-npm-43.0.0-oriso.patch` (`RTCEncryptionManager`)
 
 ## Context
 
@@ -42,7 +42,7 @@ Worse, and accepted:
 - A newcomer receives the key that has been in use since the last leave. Anyone who had recorded the encrypted media since that leave, for example from the media server, and then joins, can decrypt that recording. Media from before the last leave stays protected, because every leave changes the key.
 - The person who left can read media for up to `use_key_delay_ms` (3 s) after their leave, as before. This decision does not change that.
 - More key messages per leave: each person sends the new key again three times to everybody who stays.
-- This differs from upstream Element Call. The rule lives in the yarn patch and has to be carried over on every matrix-js-sdk upgrade. The tests in `src/e2ee/rtcKeyReshare.test.ts` fail if it is lost.
+- This differs from upstream Element Call. Since matrix-js-sdk 43 the join rule needs no patch: the app passes an unlimited `keyRotationGracePeriodMs`, and the SDK handles a leave before it looks at this value. The key re-sends still live in the yarn patch and have to be carried over on every matrix-js-sdk upgrade. `src/state/CallViewModel/localMember/LocalMember.test.ts` fails if the option is lost, and `src/e2ee/rtcKeyReshare.test.ts` fails if the SDK stops honouring it or the re-sends are lost.
 
 ## Alternatives considered
 

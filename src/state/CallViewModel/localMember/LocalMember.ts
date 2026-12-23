@@ -957,6 +957,8 @@ export function enterRTCSession(
       notificationType,
       callIntent,
       manageMediaKeys: encryptMedia,
+      // ADR 0002: a join never changes the key; every leave still does.
+      keyRotationGracePeriodMs: Number.POSITIVE_INFINITY,
       ...(useDeviceSessionMemberEvents !== undefined && {
         useLegacyMemberEvents: !useDeviceSessionMemberEvents,
       }),
