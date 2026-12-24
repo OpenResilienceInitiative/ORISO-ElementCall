@@ -41,10 +41,10 @@ Please see LICENSE in the repository root for full details.
      "subtle" critical background was magenta on magenta in the ORISO theme
      (#b1005e on #de0077, contrast 1.4): nobody could read why the camera
      was blocked (Frank, 4 Dec, on an iPhone).
-     Following a Träger's look, this fill is --m3-error, so the ink has to be
-     --m3-on-error: on-solid-primary is then the brand's ink, which is dark
-     for a light brand and unreadable on the error colour. */
-  color: var(--m3-on-error, var(--cpd-color-text-on-solid-primary));
+     The fill follows the Träger's signal colour, so the ink is the one the
+     engine made for that fill (brandTheme.ts); on-solid-primary is the
+     brand's ink, dark for a light brand. */
+  color: var(--oriso-on-critical, var(--cpd-color-text-on-solid-primary));
   background: var(--cpd-color-bg-critical-primary);
   text-align: start;
 }

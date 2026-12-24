@@ -60,10 +60,6 @@ describe("glass on a phone", () => {
     expect(body(toolbar, ".interactions")).toMatch(
       /--oriso-reaction-px:\s*44px/,
     );
-    // Only the popover may shrink; the sheet wraps instead.
-    expect(body(toolbar, ".interactions:not([data-sheet])")).not.toBe("");
-    expect(strip(toolbar)).not.toMatch(
-      /\.interactions\s*\{\s*--oriso-reaction-px:\s*38px/,
-    );
+    expect(strip(toolbar)).not.toMatch(/--oriso-reaction-px:\s*(?!44px)\d/);
   });
 });

@@ -159,6 +159,10 @@ const block = (
         tokens,
       );
     })
+    // The ink made for the error fill (`bg-critical-primary`, --m3-error).
+    // Compound has no role for it, and on-solid-primary is the brand's ink,
+    // which is dark for a light Träger colour (#216).
+    .concat(`\t--oriso-on-critical: ${tokens["--m3-on-error"]};`)
     .join("\n");
   // Match Compound's two-class specificity in its override layer. Medium
   // keeps the normal Compound theme and uses an ORISO marker for this block.
