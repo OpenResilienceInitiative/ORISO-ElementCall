@@ -6,8 +6,9 @@ Please see LICENSE in the repository root for full details.
 */
 
 import { EventType, MatrixClient, MatrixEvent, Room } from "matrix-js-sdk";
+import { UnsupportedStickyEventsEndpointError } from "matrix-js-sdk/lib/errors";
 import {
-  MatrixRTCSession,
+  type MatrixRTCSession,
   MatrixRTCSessionEvent,
   type JoinSessionConfig,
 } from "matrix-js-sdk/lib/matrixrtc";
@@ -22,7 +23,6 @@ const membershipEventId = "$own-membership";
 const widgetJoinConfig = {
   notificationType: "ring",
   callIntent: "video",
-  sendLegacyNotification: false,
 } as const;
 
 describe("MatrixRTC call notifications", () => {
@@ -36,6 +36,12 @@ describe("MatrixRTC call notifications", () => {
       userId,
       deviceId,
     });
+    vi.spyOn(client, "_unstable_sendStickyEvent").mockRejectedValue(
+      new UnsupportedStickyEventsEndpointError(
+        "unsupported",
+        "sendStickyEvent",
+      ),
+    );
     room = new Room(roomId, client, userId);
     room.currentState.setStateEvents([
       new MatrixEvent({
@@ -53,10 +59,7 @@ describe("MatrixRTC call notifications", () => {
         content: { membership: "join" },
       }),
     ]);
-    session = MatrixRTCSession.sessionForSlot(client, room, {
-      id: "",
-      application: "m.call",
-    });
+    session = client.matrixRTC.getRoomSession(room);
     vi.spyOn(client, "_unstable_sendDelayedStateEvent").mockResolvedValue({
       delay_id: "delayed-leave",
     });
@@ -95,7 +98,7 @@ describe("MatrixRTC call notifications", () => {
 
     session.joinRoomSession([], undefined, config);
     room.currentState.setStateEvents([await membershipSent.promise]);
-    session.onRTCSessionMemberUpdate();
+    await session.ensureRecalculateSessionMembers();
     await flushPromises();
   }
 
@@ -123,11 +126,10 @@ describe("MatrixRTC call notifications", () => {
         event_id: "$notification",
         notification_type: "ring",
       }),
-      undefined,
     );
   });
 
-  it("preserves both notifications for standalone callers", async () => {
+  it("sends one modern notification for standalone callers when sticky events are unsupported", async () => {
     const sendEvent = vi.spyOn(client, "sendEvent").mockResolvedValue({
       event_id: "$notification",
     });
@@ -137,12 +139,38 @@ describe("MatrixRTC call notifications", () => {
     await joinAsFirstMember({ notificationType: "ring", callIntent: "video" });
 
     expect(sendEvent.mock.calls.map(([, type]) => type)).toEqual([
-      EventType.CallNotify,
       EventType.RTCNotification,
     ]);
     expect(didSend).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ notification_type: "ring" }),
-      expect.objectContaining({ notify_type: "ring" }),
+    );
+  });
+
+  it("does not duplicate a sticky notification as a timeline event", async () => {
+    const sticky = vi
+      .mocked(client._unstable_sendStickyEvent)
+      .mockResolvedValue({
+        event_id: "$sticky",
+      });
+    const sendEvent = vi
+      .spyOn(client, "sendEvent")
+      .mockResolvedValue({ event_id: "$unexpected" });
+    const didSend = vi.fn();
+    session.on(MatrixRTCSessionEvent.DidSendCallNotification, didSend);
+    await joinAsFirstMember(widgetJoinConfig);
+    expect(sticky).toHaveBeenCalledExactlyOnceWith(
+      roomId,
+      expect.any(Number),
+      null,
+      EventType.RTCNotification,
+      expect.objectContaining({ notification_type: "ring" }),
+    );
+    expect(sendEvent).not.toHaveBeenCalled();
+    expect(didSend).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        event_id: "$sticky",
+        notification_type: "ring",
+      }),
     );
   });
 

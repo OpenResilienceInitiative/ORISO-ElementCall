@@ -46,7 +46,6 @@ import {
   type MatrixRTCSession,
 } from "matrix-js-sdk/lib/matrixrtc";
 import { type IWidgetApiRequest } from "matrix-widget-api";
-import { getParticipantId } from "matrix-js-sdk/lib/matrixrtc/utils";
 
 import {
   LocalUserMediaViewModel,
@@ -86,6 +85,7 @@ import { type Behavior, constant } from "../Behavior";
 import { E2eeType } from "../../e2ee/e2eeType";
 import {
   MatrixKeyProvider,
+  type LocalMatrixDevice,
   type LocalMediaEncryptionState,
   type LocalMediaKey,
 } from "../../e2ee/matrixKeyProvider";
@@ -492,7 +492,7 @@ export function createCallViewModel$(
   const encryption = getE2eeKeyProvider(
     options.encryptionSystem,
     matrixRTCSession,
-    getParticipantId(userId, deviceId),
+    { userId, deviceId },
     scope,
   );
   const livekitKeyProvider = encryption?.provider;
@@ -1922,13 +1922,13 @@ export function createCallViewModel$(
 function getE2eeKeyProvider(
   e2eeSystem: EncryptionSystem,
   rtcSession: MatrixRTCSession,
-  localParticipantId: string,
+  localDevice: LocalMatrixDevice,
   scope: ObservableScope,
 ): { provider: BaseKeyProvider; localKey: LocalMediaKey } | undefined {
   if (e2eeSystem.kind === E2eeType.NONE) return undefined;
 
   if (e2eeSystem.kind === E2eeType.PER_PARTICIPANT) {
-    const provider = new MatrixKeyProvider(localParticipantId);
+    const provider = new MatrixKeyProvider(localDevice);
     provider.setRTCSession(rtcSession);
     scope.onEnd(() => provider.setRTCSession());
     return { provider, localKey: provider };

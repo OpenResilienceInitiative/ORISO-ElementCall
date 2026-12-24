@@ -8,6 +8,7 @@ Please see LICENSE in the repository root for full details.
 import { describe, expect, test, vi } from "vitest";
 import {
   type MatrixRTCSession,
+  type MatrixRTCSessionEventHandlerMap,
   MatrixRTCSessionEvent,
 } from "matrix-js-sdk/lib/matrixrtc";
 import { KeyProviderEvent } from "livekit-client";
@@ -25,21 +26,31 @@ function mockRTCSession(): MatrixRTCSession {
   } as unknown as MatrixRTCSession;
 }
 
-const LOCAL_PARTICIPANT = "@alice:example.org:ALICE_DEVICE";
-const OTHER_DEVICE = "@alice:example.org:OTHER_DEVICE";
+const LOCAL_PARTICIPANT = {
+  userId: "@alice:example.org",
+  deviceId: "ALICE_DEVICE",
+};
+const OTHER_DEVICE = { ...LOCAL_PARTICIPANT, deviceId: "OTHER_DEVICE" };
+const LOCAL_IDENTITY = "@alice:example.org:ALICE_DEVICE";
 
 const emitKey = (
   session: MatrixRTCSession,
-  participantId: string,
+  device: typeof LOCAL_PARTICIPANT,
   index: number,
+  rtcBackendIdentity = `${device.userId}:${device.deviceId}`,
 ): void => {
   const [, onKey] = vi.mocked(session.on).mock.calls.at(-1)!;
-  const callback = onKey as (
-    key: Uint8Array,
-    index: number,
-    participantId: string,
-  ) => void;
-  callback(Uint8Array.of(index), index, participantId);
+  const callback =
+    onKey as MatrixRTCSessionEventHandlerMap[MatrixRTCSessionEvent.EncryptionKeyChanged];
+  callback(
+    Uint8Array.of(index),
+    index,
+    {
+      ...device,
+      memberId: `${device.userId}:${device.deviceId}`,
+    },
+    rtcBackendIdentity,
+  );
 };
 
 describe("matrixKeyProvider", () => {
@@ -105,7 +116,7 @@ describe("matrixKeyProvider", () => {
       await flushPromises();
       expect(provider.localKeyState$.value).toBe("pending");
 
-      emitKey(session, LOCAL_PARTICIPANT, 5);
+      emitKey(session, LOCAL_PARTICIPANT, 5, "opaque-local-identity");
       await flushPromises();
       expect(provider.localKeyState$.value).toBeInstanceOf(
         LocalMediaEncryptionError,
@@ -118,7 +129,7 @@ describe("matrixKeyProvider", () => {
       expect(provider.getKeys()).toEqual([
         {
           key: importedKey,
-          participantIdentity: LOCAL_PARTICIPANT,
+          participantIdentity: "opaque-local-identity",
           keyIndex: 5,
         },
       ]);
@@ -153,7 +164,7 @@ describe("matrixKeyProvider", () => {
       expect(onSetKey).toHaveBeenCalledExactlyOnceWith(
         {
           key: currentKey,
-          participantIdentity: LOCAL_PARTICIPANT,
+          participantIdentity: LOCAL_IDENTITY,
           keyIndex: 0,
         },
         true,
@@ -193,6 +204,27 @@ describe("matrixKeyProvider", () => {
     emitKey(session, OTHER_DEVICE, 5);
     await flushPromises();
     expect(provider.getLatestManuallySetKeyIndex()).toBe(2);
+  });
+
+  test("does not mark a second user with the same device name as ready", async () => {
+    const provider = new MatrixKeyProvider(LOCAL_PARTICIPANT);
+    const session = mockRTCSession();
+    provider.setRTCSession(session);
+    emitKey(
+      session,
+      { ...LOCAL_PARTICIPANT, userId: "@bob:example.org" },
+      6,
+      "opaque-remote",
+    );
+    await flushPromises();
+    expect(provider.localKeyState$.value).toBe("pending");
+    expect(provider.getLatestManuallySetKeyIndex()).toBe(0);
+    expect(provider.getKeys()).toEqual([
+      expect.objectContaining({
+        participantIdentity: "opaque-remote",
+        keyIndex: 6,
+      }),
+    ]);
   });
 
   test("asks Matrix to replay keys when an initial local key has not arrived", () => {

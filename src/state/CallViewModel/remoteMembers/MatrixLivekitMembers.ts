@@ -12,7 +12,6 @@ import {
 } from "matrix-js-sdk/lib/matrixrtc";
 import { combineLatest, filter, map } from "rxjs";
 import { logger as rootLogger } from "matrix-js-sdk/lib/logger";
-import { getParticipantId } from "matrix-js-sdk/lib/matrixrtc/utils";
 
 import { type Behavior } from "../../Behavior";
 import { type IConnectionManager } from "./ConnectionManager";
@@ -110,10 +109,7 @@ export function createMatrixLivekitMembers$({
         // Each change in the keys (new key, missing key) will result in a call to the factory function.
         function* ([membershipsWithTransports, managerData]) {
           for (const { membership, transport } of membershipsWithTransports) {
-            const participantId = getParticipantId(
-              membership.userId,
-              membership.deviceId,
-            );
+            const participantId = membership.rtcBackendIdentity;
 
             const participants = transport
               ? managerData.getParticipantForTransport(transport)

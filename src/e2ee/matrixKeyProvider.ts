@@ -8,7 +8,9 @@ Please see LICENSE in the repository root for full details.
 import { BaseKeyProvider } from "livekit-client";
 import { logger } from "matrix-js-sdk/lib/logger";
 import {
+  type CallMembership,
   type MatrixRTCSession,
+  type MatrixRTCSessionEventHandlerMap,
   MatrixRTCSessionEvent,
 } from "matrix-js-sdk/lib/matrixrtc";
 import { BehaviorSubject } from "rxjs";
@@ -26,7 +28,10 @@ export interface LocalMediaKey {
   retryLocalKey: (retryPending?: boolean) => void;
 }
 
+export type LocalMatrixDevice = Pick<CallMembership, "userId" | "deviceId">;
+
 type MatrixMediaKey = {
+  participantId: string;
   bytes: Uint8Array;
   index: number;
 };
@@ -45,7 +50,7 @@ export class MatrixKeyProvider
   public readonly localKeyState$: Behavior<LocalMediaEncryptionState> =
     this.localKeyStateSubject$;
 
-  public constructor(private readonly localParticipantId: string) {
+  public constructor(private readonly localDevice: LocalMatrixDevice) {
     super({ ratchetWindowSize: 10, keyringSize: 256 });
   }
 
@@ -78,21 +83,23 @@ export class MatrixKeyProvider
     const revision = ++this.localImportRevision;
     this.pendingLocalKey = key;
     this.localKeyStateSubject$.next("pending");
-    void this.importKey(key, this.localParticipantId, revision);
+    void this.importKey(key, revision);
   }
 
-  private onEncryptionKeyChanged = (
-    bytes: Uint8Array,
-    index: number,
-    participantId: string,
-  ): void => {
-    const key: MatrixMediaKey = { bytes, index };
-    if (participantId === this.localParticipantId) {
-      this.importLocalKey(key);
-    } else {
-      void this.importKey(key, participantId);
-    }
-  };
+  // The backend identity is opaque. Decide which device is local using Matrix,
+  // then keep the SDK's LiveKit identity intact, including across retries.
+  private readonly onEncryptionKeyChanged: MatrixRTCSessionEventHandlerMap[MatrixRTCSessionEvent.EncryptionKeyChanged] =
+    (bytes, index, membership, participantId) => {
+      const key: MatrixMediaKey = { bytes, index, participantId };
+      if (
+        membership.userId === this.localDevice.userId &&
+        membership.deviceId === this.localDevice.deviceId
+      ) {
+        this.importLocalKey(key);
+      } else {
+        void this.importKey(key);
+      }
+    };
 
   /**
    * When a LiveKit room (re)connects, livekit-client >= 2.17.3 makes a stored
@@ -108,8 +115,7 @@ export class MatrixKeyProvider
   }
 
   private async importKey(
-    { bytes, index }: MatrixMediaKey,
-    participantId: string,
+    { bytes, index, participantId }: MatrixMediaKey,
     localRevision?: number,
   ): Promise<void> {
     const session = this.rtcSession;
@@ -128,7 +134,7 @@ export class MatrixKeyProvider
       );
       // A late import must never replace the current sender key in LiveKit.
       if (!isCurrent()) return;
-      if (participantId === this.localParticipantId) {
+      if (localRevision !== undefined) {
         this.latestLocalKeyIndex = index;
       }
       this.onSetEncryptionKey(keyMaterial, participantId, index);
@@ -138,10 +144,7 @@ export class MatrixKeyProvider
       }
     } catch (error) {
       if (!isCurrent()) return;
-      logger.error(
-        `Failed to create key material for livekit room=${session?.room.roomId} participantId=${participantId} encryptionKeyIndex=${index}`,
-        error,
-      );
+      logger.error("Failed to prepare a media key for LiveKit");
       if (localRevision !== undefined) {
         this.localKeyStateSubject$.next(new LocalMediaEncryptionError(error));
       }
