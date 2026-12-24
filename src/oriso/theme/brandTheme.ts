@@ -22,6 +22,7 @@ import {
   type OrisoSeeds,
   computeOrisoPalette,
 } from "./orisoScheme";
+import { wcagContrast } from "./wcagContrast";
 
 /** The ORISO default tenant; the shipped `src/oriso-theme.css` is this seed. */
 export const DEFAULT_SEED = "#a5000a";
@@ -142,6 +143,20 @@ export const resolveBrandSeeds = (input: BrandSeedInput): OrisoSeeds | null => {
   return resolved;
 };
 
+/**
+ * The ink for the error fill: the engine's own where it is legible. For a
+ * mid-toned signal colour neither of the engine's two choices reaches 4.5:1
+ * in light, so take black or white, one of which always does (#216).
+ */
+const inkOnError = (tokens: Record<string, string>): string => {
+  const fill = tokens["--m3-error"];
+  const ink = tokens["--m3-on-error"];
+  if (wcagContrast(ink, fill) >= 4.5) return ink;
+  return wcagContrast("#000000", fill) > wcagContrast("#ffffff", fill)
+    ? "#000000"
+    : "#ffffff";
+};
+
 const block = (
   scheme: CallScheme,
   seeds: OrisoSeeds,
@@ -162,7 +177,7 @@ const block = (
     // The ink made for the error fill (`bg-critical-primary`, --m3-error).
     // Compound has no role for it, and on-solid-primary is the brand's ink,
     // which is dark for a light Träger colour (#216).
-    .concat(`\t--oriso-on-critical: ${tokens["--m3-on-error"]};`)
+    .concat(`\t--oriso-on-critical: ${inkOnError(tokens)};`)
     .join("\n");
   // Match Compound's two-class specificity in its override layer. Medium
   // keeps the normal Compound theme and uses an ORISO marker for this block.

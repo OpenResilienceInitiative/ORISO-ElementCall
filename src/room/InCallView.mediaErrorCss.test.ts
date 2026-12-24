@@ -65,6 +65,9 @@ describe("the media error banner", () => {
     { primary: "#7bd389" },
     { primary: "#a5000a", signal: "#ffee00" },
     { primary: "#ffcc00", signal: "#003366" },
+    // Mid tones: neither of the engine's own inks reaches 4.5 on these.
+    { primary: "#a5000a", signal: "#777777" },
+    { primary: "#a5000a", signal: "#808080" },
   ])("is readable in the Träger stylesheet for %o", (seeds) => {
     const css = strip(buildBrandThemeCss(seeds));
     const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
