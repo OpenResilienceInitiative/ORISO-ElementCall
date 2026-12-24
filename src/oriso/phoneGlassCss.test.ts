@@ -26,6 +26,7 @@ const body = (css: string, selector: string): string =>
 
 const toolbar = readFileSync("src/oriso/OrisoToolbar.module.css", "utf8");
 const inCall = readFileSync("src/room/InCallView.module.css", "utf8");
+const glass = readFileSync("src/oriso/glass.css", "utf8");
 
 describe("glass on a phone", () => {
   it("the compact (phone) bar has no backdrop blur and an opaque surface", () => {
@@ -35,7 +36,13 @@ describe("glass on a phone", () => {
   });
 
   it("the desktop bar keeps its glass", () => {
-    expect(body(toolbar, ".toolbar")).toMatch(
+    // The blur is the shared token (glass.css); only the compact bar turns
+    // it off.
+    expect(body(toolbar, ".toolbar")).not.toMatch(/--oriso-glass-filter/);
+    expect(body(toolbar, ".bar,\n.mobileTrigger")).toMatch(
+      /backdrop-filter:\s*var\(--oriso-glass-filter\)/,
+    );
+    expect(body(glass, ":root")).toMatch(
       /--oriso-glass-filter:\s*blur\(24px\)/,
     );
   });
@@ -47,5 +54,16 @@ describe("glass on a phone", () => {
     );
     expect(header).not.toMatch(/backdrop-filter:\s*blur/);
     expect(header).toMatch(/background:\s*rgb\(250 247 245\)/);
+  });
+
+  it("the phone's reaction sheet keeps the 44px touch target (#250)", () => {
+    expect(body(toolbar, ".interactions")).toMatch(
+      /--oriso-reaction-px:\s*44px/,
+    );
+    // Only the popover may shrink; the sheet wraps instead.
+    expect(body(toolbar, ".interactions:not([data-sheet])")).not.toBe("");
+    expect(strip(toolbar)).not.toMatch(
+      /\.interactions\s*\{\s*--oriso-reaction-px:\s*38px/,
+    );
   });
 });

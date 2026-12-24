@@ -811,9 +811,10 @@ body[data-oriso-contrast-level="high"] .toggle[data-state="live"] .pointerDot {
     sans-serif;
 }
 
-/* A phone: eight icons in 358px. */
+/* A narrow window with a mouse: eight icons in 358px. Not the phone sheet:
+   it wraps and keeps the 44px touch target (docs/design/call-glass.md). */
 @media (max-width: 420px) {
-  .interactions {
+  .interactions:not([data-sheet]) {
     --oriso-reaction-px: 38px;
   }
 }
