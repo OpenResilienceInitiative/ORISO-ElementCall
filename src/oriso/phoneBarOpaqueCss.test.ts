@@ -17,9 +17,9 @@ import { describe, expect, it } from "vitest";
 const toolbar = readFileSync("src/oriso/OrisoToolbar.module.css", "utf8");
 
 describe("the phone's call bar", () => {
-  it("takes the solid surface colour as its background", () => {
+  it("takes the solid surface colour, unless more contrast is asked for", () => {
     expect(toolbar).toMatch(
-      /\.toolbar\[data-compact\]\s*\{\s*--oriso-glass-bg:\s*var\(--oriso-glass-surface\);/,
+      /@media not \(prefers-contrast: more\) \{\s*body:not\(\[data-oriso-contrast-level\]\) \.toolbar\[data-compact\] \{\s*--oriso-glass-bg:\s*var\(--oriso-glass-surface\);/,
     );
   });
 });
