@@ -184,6 +184,8 @@ import ringtoneOgg from "../sound/ringtone.ogg?url";
 import { useTrackProcessorObservable$ } from "../livekit/TrackProcessorContext.tsx";
 import { type Layout } from "../state/layout-types.ts";
 import { ObservableScope } from "../state/ObservableScope.ts";
+import { useKeyExchange } from "../e2ee/useKeyExchange";
+import { KeyExchangeNotice } from "../e2ee/KeyExchangeNotice";
 
 const logger = rootLogger.getChild("[InCallView]");
 
@@ -563,11 +565,20 @@ export const InCallView: FC<InCallViewProps> = ({
     orisoLogo,
     orisoHostChrome,
     orisoCallType,
+    orisoKeyRotation,
+    orisoKeyRotationJoinLimit,
     orisoTopic,
     orisoInvite,
     callIntent,
   } = useUrlParams();
   const orisoEnabled = orisoDesign;
+  const exchangingKeys = useKeyExchange(
+    rtcSession,
+    client.getUserId(),
+    client.getDeviceId(),
+    orisoKeyRotation,
+    orisoKeyRotationJoinLimit,
+  );
   const orisoAudioOnly = orisoEnabled && callIntent === "audio";
   const orisoVideoCall = orisoEnabled && callIntent === "video";
   const alone = useBehavior(vm.orisoOneOnOne$);
@@ -1786,6 +1797,7 @@ export const InCallView: FC<InCallViewProps> = ({
                 <CallEventAudioRenderer vm={vm} muted={muteAllAudio} />
                 <ReactionsAudioRenderer vm={vm} muted={muteAllAudio} />
                 {reconnectingToast}
+                {orisoEnabled && <KeyExchangeNotice show={exchangingKeys} />}
                 {orisoEnabled && shareFailureToast}
                 <InitialDeviceNotice />
                 {earpieceOverlay}
