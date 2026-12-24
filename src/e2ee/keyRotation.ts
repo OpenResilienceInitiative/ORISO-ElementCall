@@ -33,22 +33,29 @@ export interface KeyRotationJoinOptions {
   keyRotationGracePeriodMs: number;
   keyRotationParticipantLimit?: number;
   rotateKeyOnLeave?: boolean;
+  keyRotationJoinParticipantLimit?: number;
 }
 
 /** The matrix-js-sdk join options that make its key manager do `rotation`. */
 export function keyRotationJoinOptions(
   rotation: KeyRotation,
+  joinLimit: number | null = null,
 ): KeyRotationJoinOptions {
   // The SDK keeps a key on a join while it is younger than this: 0 changes it
   // on every join, infinity on none.
   const keyRotationGracePeriodMs = rotatesOnJoin(rotation)
     ? 0
     : Number.POSITIVE_INFINITY;
-  if (rotatesOnLeave(rotation)) return { keyRotationGracePeriodMs };
+  // ORISO patch to matrix-js-sdk: large calls keep the key on a join.
+  const limit =
+    rotatesOnJoin(rotation) && joinLimit !== null
+      ? { keyRotationJoinParticipantLimit: joinLimit }
+      : {};
+  if (rotatesOnLeave(rotation)) return { keyRotationGracePeriodMs, ...limit };
   if (rotation === "NEVER") {
     // At or above this many participants the SDK never makes a new key.
     return { keyRotationGracePeriodMs, keyRotationParticipantLimit: 1 };
   }
   // ORISO patch to matrix-js-sdk.
-  return { keyRotationGracePeriodMs, rotateKeyOnLeave: false };
+  return { keyRotationGracePeriodMs, rotateKeyOnLeave: false, ...limit };
 }

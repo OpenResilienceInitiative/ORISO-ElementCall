@@ -117,6 +117,11 @@ export interface UrlProperties {
    */
   orisoKeyRotation: KeyRotation;
   /**
+   * From this many devices in the call on, a join keeps the key
+   * (`orisoKeyRotationJoinLimit`). Null: no limit.
+   */
+  orisoKeyRotationJoinLimit: number | null;
+  /**
    * What the conversation is called, for the call's header: a 1:1's topic
    * (#2233 R6, "Einzelgespräch · Schuldnerberatung") or a group chat's own
    * name ("QA Moabit · Brieftriage zu viert 08.11"). Plain text, trimmed and
@@ -539,6 +544,9 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
   const orisoKeyRotation =
     parser.getEnumParam("orisoKeyRotation", KEY_ROTATIONS) ??
     DEFAULT_KEY_ROTATION;
+  const joinLimit = Number(parser.getParam("orisoKeyRotationJoinLimit"));
+  const orisoKeyRotationJoinLimit =
+    Number.isInteger(joinLimit) && joinLimit > 0 ? joinLimit : null;
   const orisoTopic = readTopic(parser.getParam("orisoTopic"));
   const orisoPrimary = parseBrandHex(parser.getParam("orisoPrimary"));
   const orisoAccent = parseBrandHex(parser.getParam("orisoAccent"));
@@ -665,6 +673,7 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     orisoHostChrome,
     orisoCallType,
     orisoKeyRotation,
+    orisoKeyRotationJoinLimit,
     orisoTopic,
     orisoInvite,
     orisoPrimary,

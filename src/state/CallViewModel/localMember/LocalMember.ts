@@ -954,6 +954,7 @@ export function enterRTCSession(
     sendNotificationType: notificationType,
     callIntent,
     orisoKeyRotation,
+    orisoKeyRotationJoinLimit,
   } = getUrlParams();
   const multiSFU = matrixRTCMode !== MatrixRTCMode.Legacy;
   // Multi-sfu does not need a preferred foci list. just the focus that is actually used.
@@ -967,7 +968,10 @@ export function enterRTCSession(
       manageMediaKeys: encryptMedia,
       // ADR 0003: the platform's choice; without one a join keeps the key
       // and every leave changes it (ADR 0002).
-      ...keyRotationJoinOptions(orisoKeyRotation ?? DEFAULT_KEY_ROTATION),
+      ...keyRotationJoinOptions(
+        orisoKeyRotation ?? DEFAULT_KEY_ROTATION,
+        orisoKeyRotationJoinLimit,
+      ),
       ...(useDeviceSessionMemberEvents !== undefined && {
         useLegacyMemberEvents: !useDeviceSessionMemberEvents,
       }),

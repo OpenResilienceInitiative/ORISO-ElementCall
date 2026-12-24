@@ -566,6 +566,7 @@ export const InCallView: FC<InCallViewProps> = ({
     orisoHostChrome,
     orisoCallType,
     orisoKeyRotation,
+    orisoKeyRotationJoinLimit,
     orisoTopic,
     orisoInvite,
     callIntent,
@@ -576,6 +577,7 @@ export const InCallView: FC<InCallViewProps> = ({
     client.getUserId(),
     client.getDeviceId(),
     orisoKeyRotation,
+    orisoKeyRotationJoinLimit,
   );
   const orisoAudioOnly = orisoEnabled && callIntent === "audio";
   const orisoVideoCall = orisoEnabled && callIntent === "video";

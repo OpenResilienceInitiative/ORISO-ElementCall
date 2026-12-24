@@ -434,4 +434,22 @@ describe("RTCEncryptionManager under each platform choice (ADR 0003)", () => {
   ] as const)("%s", async (rotation, indices) => {
     await expect(joinLeaveJoin(rotation)).resolves.toEqual(indices);
   });
+
+  it("keeps the key on a join once the call is large, not on a leave", async () => {
+    const { manager, sendKey, setMembers } = setup(
+      0,
+      keyRotationJoinOptions("JOIN_AND_LEAVE", 3),
+    );
+    const step = async (members: CallMembership[]): Promise<number> => {
+      setMembers(members);
+      manager.onMembershipsUpdate();
+      await vi.advanceTimersByTimeAsync(60_000);
+      return sendKey.mock.calls.at(-1)![1] as number;
+    };
+    await step([me]);
+    expect(await step([me, b])).toBe(1); // two devices: still below
+    expect(await step([me, b, c])).toBe(1); // three: the limit
+    expect(await step([me, b])).toBe(2); // a leave still changes it
+    manager.leave();
+  });
 });

@@ -26,6 +26,7 @@ export function useKeyExchange(
   userId: string | null,
   deviceId: string | null,
   rotation: KeyRotation,
+  joinLimit: number | null = null,
 ): boolean {
   const [exchanging, setExchanging] = useState(false);
 
@@ -67,7 +68,9 @@ export function useKeyExchange(
       const joined = [...current].some((m) => !old.has(m));
       const left = [...old].some((m) => !current.has(m));
       if (
-        (joined && rotatesOnJoin(rotation)) ||
+        (joined &&
+          rotatesOnJoin(rotation) &&
+          current.size + 1 < (joinLimit ?? Infinity)) ||
         (left && rotatesOnLeave(rotation))
       ) {
         clearTimeout(timer);
@@ -85,7 +88,7 @@ export function useKeyExchange(
       rtcSession.off(MatrixRTCSessionEvent.MembershipsChanged, onMemberships);
       done();
     };
-  }, [rtcSession, userId, deviceId, rotation]);
+  }, [rtcSession, userId, deviceId, rotation, joinLimit]);
 
   return exchanging;
 }

@@ -20,6 +20,8 @@ The platform admin chooses one value for the whole platform. ORISO-Frontend pass
 | `JOIN`            | yes             | no               |
 | `NEVER`           | no              | no               |
 
+The admin can also set a group size (`orisoKeyRotationJoinLimit`, suggested 10, 0 = off). From that many devices in the call on, a join keeps the key; a leave behaves as chosen. In large calls a key change costs one message per device and freezes more often. The price: above that size a newcomer could decrypt media recorded before they joined. Every device counts the same membership list, so they agree apart from short sync delays.
+
 While our own new key is on its way, the call shows "Sharing new keys …".
 
 ## Consequences

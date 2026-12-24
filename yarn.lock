@@ -10069,7 +10069,7 @@ __metadata:
 
 "matrix-js-sdk@patch:matrix-js-sdk@npm%3A43.0.0#~/.yarn/patches/matrix-js-sdk-npm-43.0.0-oriso.patch":
   version: 43.0.0
-  resolution: "matrix-js-sdk@patch:matrix-js-sdk@npm%3A43.0.0#~/.yarn/patches/matrix-js-sdk-npm-43.0.0-oriso.patch::version=43.0.0&hash=bf7185"
+  resolution: "matrix-js-sdk@patch:matrix-js-sdk@npm%3A43.0.0#~/.yarn/patches/matrix-js-sdk-npm-43.0.0-oriso.patch::version=43.0.0&hash=e76eb8"
   dependencies:
     "@babel/runtime": "npm:^8.0.0"
     "@matrix-org/matrix-sdk-crypto-wasm": "npm:^18.7.0"
@@ -10082,7 +10082,7 @@ __metadata:
     p-retry: "npm:8"
     sdp-transform: "npm:^3.0.0"
     unhomoglyph: "npm:^1.0.6"
-  checksum: 10c0/ab1f94766ebf21ff03380f75a0f622e98125360b472207e3b782e865cbc56e4c52e63843908d7636bd419ad7da8c5cca0bc1b21ebbb214b1b9aa08d8e1020429
+  checksum: 10c0/cdd4a6347c1ce7f47d198d348ff787643507ab8eccfded2007dfa3204aac735e8b2f53669ebf43a56635f870fe581b78fff64d00547e4fe9cb0493f3aa126732
   languageName: node
   linkType: hard
 

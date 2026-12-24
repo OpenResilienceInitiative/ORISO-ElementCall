@@ -105,3 +105,38 @@ describe("useKeyExchange", () => {
     expect(call.exchanging()).toBe(false);
   });
 });
+
+describe("useKeyExchange in a large call", () => {
+  it("stays quiet on a join at the group size limit, not on a leave", () => {
+    const session = Object.assign(new EventEmitter(), {
+      reemitEncryptionKeys: (): void => {
+        session.emit(MatrixRTCSessionEvent.EncryptionKeyChanged, null, 0, me);
+      },
+    });
+    const { result } = renderHook(() =>
+      useKeyExchange(
+        session as unknown as MatrixRTCSession,
+        "@ME:x",
+        "ME",
+        "JOIN_AND_LEAVE",
+        3,
+      ),
+    );
+    act(() => {
+      session.emit(
+        MatrixRTCSessionEvent.MembershipsChanged,
+        [me, b],
+        [me, b, c],
+      );
+    });
+    expect(result.current).toBe(false);
+    act(() => {
+      session.emit(
+        MatrixRTCSessionEvent.MembershipsChanged,
+        [me, b, c],
+        [me, b],
+      );
+    });
+    expect(result.current).toBe(true);
+  });
+});
