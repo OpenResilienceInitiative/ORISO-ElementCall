@@ -11,6 +11,20 @@ index a9945911adbb2c4051a38c089767be39af04835b..46db1b6460707c40735f0dc324543531
  /**
   * `matrix-js-sdk/lib/crypto-api`: End-to-end encryption support.
   *
+diff --git a/lib/matrixrtc/MatrixRTCSession.d.ts b/lib/matrixrtc/MatrixRTCSession.d.ts
+index 55392684dfd4cd45e49c10905a8ca85c44669f2b..d6d68f09153f5d54baf7a22e3f702361fb1979b3 100644
+--- a/lib/matrixrtc/MatrixRTCSession.d.ts
++++ b/lib/matrixrtc/MatrixRTCSession.d.ts
+@@ -145,6 +145,9 @@ export interface EncryptionConfig {
+      * Defaults to undefined.
+      */
+     keyRotationParticipantLimit?: number;
++
++    /** ORISO: false keeps the current key when somebody leaves. Default true. */
++    rotateKeyOnLeave?: boolean;
+     /**
+      * The delay (in milliseconds) after a member leaves before we create and publish a new key, because people
+      * tend to leave calls at the same time.
 diff --git a/lib/matrixrtc/MembershipManager.js b/lib/matrixrtc/MembershipManager.js
 index f985d2cf8df6294a4bf1e0f1ff2c8c5c687dd4c5..176ab8baf1d1e97cf42101eaca10618520c12959 100644
 --- a/lib/matrixrtc/MembershipManager.js
@@ -138,7 +152,7 @@ index 046c430feaadf1e57d6d002577ba910c4651e53f..d54b619fefa9af3dbca8e2c2a45bf749
      this.wakeup?.({
        replace: [{
 diff --git a/lib/matrixrtc/RTCEncryptionManager.js b/lib/matrixrtc/RTCEncryptionManager.js
-index 502110c1da7799ff4deeb0addeb5952bbf804c5d..a5613107c8c04acf4aef1a560f3c6e06557645b0 100644
+index 502110c1da7799ff4deeb0addeb5952bbf804c5d..e2c677c2777671d9174df0385bbb763e990bec7f 100644
 --- a/lib/matrixrtc/RTCEncryptionManager.js
 +++ b/lib/matrixrtc/RTCEncryptionManager.js
 @@ -71,6 +71,7 @@ export class RTCEncryptionManager {
@@ -149,7 +163,24 @@ index 502110c1da7799ff4deeb0addeb5952bbf804c5d..a5613107c8c04acf4aef1a560f3c6e06
      /**
       * Ensures that there is only one distribute operation at a time for that call.
       */
-@@ -228,6 +229,10 @@ export class RTCEncryptionManager {
+@@ -97,6 +98,8 @@ export class RTCEncryptionManager {
+      * @private
+      */
+     _defineProperty(this, "keyRotationParticipantLimit", DEFAULT_KEY_ROTATION_PARTICIPANT_LIMIT);
++    // ORISO: false keeps the current key when somebody leaves.
++    _defineProperty(this, "rotateKeyOnLeave", true);
+     /**
+      * If a new key distribution is being requested while one is going on, we will set this flag to true.
+      * This will ensure that a new round is started after the current one.
+@@ -221,6 +224,7 @@ export class RTCEncryptionManager {
+     this.useKeyDelay = joinConfig?.useKeyDelay ?? 1000;
+     this.keyRotationGracePeriodMs = joinConfig?.keyRotationGracePeriodMs ?? 10000;
+     this.keyRotationParticipantLimit = joinConfig?.keyRotationParticipantLimit ?? DEFAULT_KEY_ROTATION_PARTICIPANT_LIMIT;
++    this.rotateKeyOnLeave = joinConfig?.rotateKeyOnLeave ?? true;
+     this.transport.on(KeyTransportEvents.ReceivedKeys, this.onNewKeyReceived);
+     void this.getOwnRtcBackendIdentity(); // precompute own identity
+ 
+@@ -228,6 +232,10 @@ export class RTCEncryptionManager {
      this.transport.start();
    }
    leave() {
@@ -160,7 +191,7 @@ index 502110c1da7799ff4deeb0addeb5952bbf804c5d..a5613107c8c04acf4aef1a560f3c6e06
      this.transport.off(KeyTransportEvents.ReceivedKeys, this.onNewKeyReceived);
      this.transport.stop();
      this.participantKeyRings.clear();
-@@ -289,10 +294,13 @@ export class RTCEncryptionManager {
+@@ -289,10 +297,13 @@ export class RTCEncryptionManager {
          keyId: 0
        };
        this.outboundSession = firstKey;
@@ -176,15 +207,33 @@ index 502110c1da7799ff4deeb0addeb5952bbf804c5d..a5613107c8c04acf4aef1a560f3c6e06
        return membership.sender != undefined;
      }).map(membership => {
        return {
-@@ -312,6 +320,7 @@ export class RTCEncryptionManager {
+@@ -312,6 +323,7 @@ export class RTCEncryptionManager {
      const anyJoined = toShareWith.filter(x => !alreadySharedWith.some(o => x.userId == o.userId && x.deviceId == o.deviceId && x.membershipTs == o.membershipTs));
      let toDistributeTo = [];
      //default to current session
 +    const previousSession = this.outboundSession;
      let newOutboundEncryptionSession = this.outboundSession;
      let hasKeyChanged = false;
-
-@@ -348,7 +357,9 @@ export class RTCEncryptionManager {
+ 
+@@ -322,14 +334,15 @@ export class RTCEncryptionManager {
+       }
+       toDistributeTo = anyJoined;
+     } else {
+-      if (anyLeft.length > 0) {
++      if (anyLeft.length > 0 && this.rotateKeyOnLeave) {
+         // We need to rotate the key
+         newOutboundEncryptionSession = this.createNewOutboundSession();
+         hasKeyChanged = true;
+         toDistributeTo = toShareWith;
+       } else if (anyJoined.length > 0) {
+         const keyAge = Date.now() - this.outboundSession.creationTS;
+-        if (keyAge < this.keyRotationGracePeriodMs) {
++        // ORISO: the first key was made just now, so it is never replaced.
++        if (isFirstKey || keyAge < this.keyRotationGracePeriodMs) {
+           this.logger?.debug(`New joiners detected, but the key is recent enough (age:${keyAge}), keeping it`);
+           toDistributeTo = anyJoined;
+         } else {
+@@ -348,7 +361,9 @@ export class RTCEncryptionManager {
      try {
        this.logger?.trace(`Sending key...`);
        await this.transport.sendKey(encodeBase64(newOutboundEncryptionSession.key), newOutboundEncryptionSession.keyId, toDistributeTo);
@@ -194,7 +243,7 @@ index 502110c1da7799ff4deeb0addeb5952bbf804c5d..a5613107c8c04acf4aef1a560f3c6e06
        const outboundSessionList = newOutboundEncryptionSession.sharedWith.map(m => `${m.userId}:${m.deviceId}`).join(",");
        this.logger?.trace(`key index:${newOutboundEncryptionSession.keyId} sent to ${outboundSessionList}`);
        if (hasKeyChanged) {
-@@ -357,12 +368,55 @@ export class RTCEncryptionManager {
+@@ -357,12 +372,55 @@ export class RTCEncryptionManager {
          this.logger?.trace(`Delay Rollout for key:${newOutboundEncryptionSession.keyId}...`);
          await sleep(this.useKeyDelay);
          this.logger?.trace(`...Delayed rollout of index:${newOutboundEncryptionSession.keyId} `);
@@ -251,6 +300,20 @@ index 502110c1da7799ff4deeb0addeb5952bbf804c5d..a5613107c8c04acf4aef1a560f3c6e06
    createNewOutboundSession() {
      const newOutboundKey = {
        key: this.generateRandomKey(),
+diff --git a/src/matrixrtc/MatrixRTCSession.ts b/src/matrixrtc/MatrixRTCSession.ts
+index e564419c956b57dbe1a76d88f6b46e847c3d693e..290b1c86146930bcc30f270821ec1b51eee362d9 100644
+--- a/src/matrixrtc/MatrixRTCSession.ts
++++ b/src/matrixrtc/MatrixRTCSession.ts
+@@ -231,6 +231,9 @@ export interface EncryptionConfig {
+      */
+     keyRotationParticipantLimit?: number;
+ 
++    /** ORISO: false keeps the current key when somebody leaves. Default true. */
++    rotateKeyOnLeave?: boolean;
++
+     /**
+      * The delay (in milliseconds) after a member leaves before we create and publish a new key, because people
+      * tend to leave calls at the same time.
 diff --git a/src/matrixrtc/MembershipManager.ts b/src/matrixrtc/MembershipManager.ts
 index a65cfe42997cac2eb65fd8a8240230ddacb7f18c..da437295235fb611897936520a7d832d00479e4e 100644
 --- a/src/matrixrtc/MembershipManager.ts
@@ -260,7 +323,7 @@ index a65cfe42997cac2eb65fd8a8240230ddacb7f18c..da437295235fb611897936520a7d832d
      protected callIntent: RTCCallIntent | undefined;
      protected applicationData: Record<string, unknown> | undefined;
 +    private resendPending = false;
-
+ 
      public isActivated(): boolean {
          return this.activated;
 @@ -327,8 +328,9 @@ export class MembershipManager
@@ -273,7 +336,7 @@ index a65cfe42997cac2eb65fd8a8240230ddacb7f18c..da437295235fb611897936520a7d832d
 +        this.resendPending = true;
 +        this.scheduler.resendMembership();
      }
-
+ 
      public async updateApplicationData(applicationData: Record<string, unknown>): Promise<void> {
 @@ -533,10 +535,18 @@ export class MembershipManager
                  if (this.state.hasMemberStateEvent) {
@@ -297,7 +360,7 @@ index a65cfe42997cac2eb65fd8a8240230ddacb7f18c..da437295235fb611897936520a7d832d
                      return createInsertActionUpdate(MembershipActionType.SendJoinEvent);
 @@ -743,6 +753,7 @@ export class MembershipManager
      };
-
+ 
      private async sendJoinEvent(): Promise<ActionUpdate> {
 +        const sentIntent = this.callIntent;
          const myMembership = this.makeMyMembership(this.membershipEventExpiryMs);
@@ -326,7 +389,7 @@ index a65cfe42997cac2eb65fd8a8240230ddacb7f18c..da437295235fb611897936520a7d832d
 @@ -933,11 +942,22 @@ export class MembershipManager
          return this.deferExpiryUpdate(Math.max(0, retryTs - Date.now()), "restarting the delayed leave event failed");
      }
-
+ 
 +    private expiryUpdateAction(): Action {
 +        return {
 +            ts: this.resendPending ? Date.now() : this.computeNextExpiryActionTs(this.state.expireUpdateIterations),
@@ -337,7 +400,7 @@ index a65cfe42997cac2eb65fd8a8240230ddacb7f18c..da437295235fb611897936520a7d832d
      private async updateExpiryOnJoinedEvent(): Promise<ActionUpdate> {
          const protection = await this.ensureDelayedLeaveEventProtectsMembership();
          if (protection) return protection;
-
+ 
 -        const nextExpireUpdateIteration = this.state.expireUpdateIterations + 1;
 +        // Toggling the camera must not extend the membership's lifetime.
 +        const sentIntent = this.callIntent;
@@ -371,7 +434,7 @@ index bc393a81dd6d3d1ea2c82965eec1d8c0f9e8eecf..63324fefbb845bb8973d9eba8206e87a
 @@ -129,6 +129,22 @@ export class ActionScheduler {
          this.logger.debug("Leave MembershipManager ActionScheduler loop (no more actions)");
      }
-
+ 
 +    /**
 +     * ORISO patch: send our membership again from inside the loop (for a new
 +     * call intent) by moving the next expiry update to now. Does nothing while
@@ -392,20 +455,39 @@ index bc393a81dd6d3d1ea2c82965eec1d8c0f9e8eecf..63324fefbb845bb8973d9eba8206e87a
          this.wakeup?.({ replace: [{ ts: Date.now(), type: MembershipActionType.SendDelayedEvent }] });
      }
 diff --git a/src/matrixrtc/RTCEncryptionManager.ts b/src/matrixrtc/RTCEncryptionManager.ts
-index 7340b44c333bb646d5cd0b74b47362ddaccd1cfc..39531ed89f6cd780d198fe80d8af2fe6e75d12b9 100644
+index 7340b44c333bb646d5cd0b74b47362ddaccd1cfc..f84d651d6341303c8deb243a985d765d2489653e 100644
 --- a/src/matrixrtc/RTCEncryptionManager.ts
 +++ b/src/matrixrtc/RTCEncryptionManager.ts
 @@ -81,6 +81,7 @@ export class RTCEncryptionManager implements IEncryptionManager {
-
+ 
      // The current per-sender media key for this device
      private outboundSession: OutboundEncryptionSession | null = null;
 +    private readonly reshareTimers = new Set<ReturnType<typeof setTimeout>>();
-
+ 
      /**
       * Ensures that there is only one distribute operation at a time for that call.
-@@ -266,6 +267,10 @@ export class RTCEncryptionManager implements IEncryptionManager {
+@@ -112,6 +113,9 @@ export class RTCEncryptionManager implements IEncryptionManager {
+      */
+     private keyRotationParticipantLimit = DEFAULT_KEY_ROTATION_PARTICIPANT_LIMIT;
+ 
++    // ORISO: false keeps the current key when somebody leaves.
++    private rotateKeyOnLeave = true;
++
+     /**
+      * If a new key distribution is being requested while one is going on, we will set this flag to true.
+      * This will ensure that a new round is started after the current one.
+@@ -258,6 +262,8 @@ export class RTCEncryptionManager implements IEncryptionManager {
+         this.keyRotationParticipantLimit =
+             joinConfig?.keyRotationParticipantLimit ?? DEFAULT_KEY_ROTATION_PARTICIPANT_LIMIT;
+ 
++        this.rotateKeyOnLeave = joinConfig?.rotateKeyOnLeave ?? true;
++
+         this.transport.on(KeyTransportEvents.ReceivedKeys, this.onNewKeyReceived);
+         void this.getOwnRtcBackendIdentity(); // precompute own identity
+ 
+@@ -266,6 +272,10 @@ export class RTCEncryptionManager implements IEncryptionManager {
      }
-
+ 
      public leave(): void {
 +        this.manageMediaKeys = false;
 +        this.outboundSession = null;
@@ -414,7 +496,7 @@ index 7340b44c333bb646d5cd0b74b47362ddaccd1cfc..39531ed89f6cd780d198fe80d8af2fe6
          this.transport.off(KeyTransportEvents.ReceivedKeys, this.onNewKeyReceived);
          this.transport.stop();
          this.participantKeyRings.clear();
-@@ -364,15 +369,13 @@ export class RTCEncryptionManager implements IEncryptionManager {
+@@ -364,15 +374,13 @@ export class RTCEncryptionManager implements IEncryptionManager {
                  keyId: 0,
              };
              this.outboundSession = firstKey;
@@ -435,15 +517,33 @@ index 7340b44c333bb646d5cd0b74b47362ddaccd1cfc..39531ed89f6cd780d198fe80d8af2fe6
              .filter((membership) => {
                  return membership.sender != undefined;
              })
-@@ -411,6 +414,7 @@ export class RTCEncryptionManager implements IEncryptionManager {
-
+@@ -411,6 +419,7 @@ export class RTCEncryptionManager implements IEncryptionManager {
+ 
          let toDistributeTo: ParticipantDeviceInfo[] = [];
          //default to current session
 +        const previousSession = this.outboundSession;
          let newOutboundEncryptionSession: OutboundEncryptionSession = this.outboundSession!;
          let hasKeyChanged = false;
-
-@@ -456,7 +460,9 @@ export class RTCEncryptionManager implements IEncryptionManager {
+ 
+@@ -423,14 +432,15 @@ export class RTCEncryptionManager implements IEncryptionManager {
+             }
+             toDistributeTo = anyJoined;
+         } else {
+-            if (anyLeft.length > 0) {
++            if (anyLeft.length > 0 && this.rotateKeyOnLeave) {
+                 // We need to rotate the key
+                 newOutboundEncryptionSession = this.createNewOutboundSession();
+                 hasKeyChanged = true;
+                 toDistributeTo = toShareWith;
+             } else if (anyJoined.length > 0) {
+                 const keyAge = Date.now() - this.outboundSession!.creationTS;
+-                if (keyAge < this.keyRotationGracePeriodMs) {
++                // ORISO: the first key was made just now, so it is never replaced.
++                    if (isFirstKey || keyAge < this.keyRotationGracePeriodMs) {
+                     this.logger?.debug(
+                         `New joiners detected, but the key is recent enough (age:${keyAge}), keeping it`,
+                     );
+@@ -456,7 +466,9 @@ export class RTCEncryptionManager implements IEncryptionManager {
                  newOutboundEncryptionSession.keyId,
                  toDistributeTo,
              );
@@ -453,7 +553,7 @@ index 7340b44c333bb646d5cd0b74b47362ddaccd1cfc..39531ed89f6cd780d198fe80d8af2fe6
              const outboundSessionList = newOutboundEncryptionSession.sharedWith
                  .map((m) => `${m.userId}:${m.deviceId}`)
                  .join(",");
-@@ -467,18 +473,60 @@ export class RTCEncryptionManager implements IEncryptionManager {
+@@ -467,18 +479,60 @@ export class RTCEncryptionManager implements IEncryptionManager {
                  this.logger?.trace(`Delay Rollout for key:${newOutboundEncryptionSession.keyId}...`);
                  await sleep(this.useKeyDelay);
                  this.logger?.trace(`...Delayed rollout of index:${newOutboundEncryptionSession.keyId} `);
@@ -475,7 +575,7 @@ index 7340b44c333bb646d5cd0b74b47362ddaccd1cfc..39531ed89f6cd780d198fe80d8af2fe6
              this.logger?.error(`Failed to rollout key`, err);
          }
      }
-
+ 
 +    // ORISO: retry only deliveries the SDK already authorised. A membership may be replaced
 +    // while a send is pending. Recheck the device, member and timestamp on every attempt.
 +    private scheduleReshare(sent: ParticipantDeviceInfo[], members: CallMembership[]): void {

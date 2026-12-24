@@ -22,6 +22,11 @@ import { readTopic } from "./oriso/stageTitle";
 import { platform } from "./Platform";
 import { redact } from "./utils/redact";
 import { parseBrandHex } from "./oriso/theme/brandParams";
+import {
+  DEFAULT_KEY_ROTATION,
+  KEY_ROTATIONS,
+  type KeyRotation,
+} from "./e2ee/keyRotation";
 
 interface RoomIdentifier {
   roomAlias: string | null;
@@ -106,6 +111,11 @@ export interface UrlProperties {
    * host) the head count decides as before. Anything else is ignored.
    */
   orisoCallType: "group" | "circle" | "single" | null;
+  /**
+   * When media keys change (ADR 0003), the platform's choice, set by
+   * ORISO-Frontend. Anything else, or nothing, is `LEAVE`.
+   */
+  orisoKeyRotation: KeyRotation;
   /**
    * What the conversation is called, for the call's header: a 1:1's topic
    * (#2233 R6, "Einzelgespräch · Schuldnerberatung") or a group chat's own
@@ -526,6 +536,9 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
       "circle",
       "single",
     ] as const) ?? null;
+  const orisoKeyRotation =
+    parser.getEnumParam("orisoKeyRotation", KEY_ROTATIONS) ??
+    DEFAULT_KEY_ROTATION;
   const orisoTopic = readTopic(parser.getParam("orisoTopic"));
   const orisoPrimary = parseBrandHex(parser.getParam("orisoPrimary"));
   const orisoAccent = parseBrandHex(parser.getParam("orisoAccent"));
@@ -651,6 +664,7 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     orisoDesign,
     orisoHostChrome,
     orisoCallType,
+    orisoKeyRotation,
     orisoTopic,
     orisoInvite,
     orisoPrimary,

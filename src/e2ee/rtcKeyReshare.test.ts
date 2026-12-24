@@ -24,6 +24,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RTCEncryptionManager } from "matrix-js-sdk/lib/matrixrtc/RTCEncryptionManager";
 import { type CallMembership } from "matrix-js-sdk/lib/matrixrtc";
 
+import {
+  type KeyRotation,
+  type KeyRotationJoinOptions,
+  keyRotationJoinOptions,
+} from "./keyRotation";
+
 interface Target {
   userId: string;
   deviceId: string;
@@ -55,7 +61,10 @@ function sendsOnlyTo(
     );
 }
 
-function setup(useKeyDelay = 0): {
+function setup(
+  useKeyDelay = 0,
+  rotation: KeyRotationJoinOptions = keyRotationJoinOptions("LEAVE"),
+): {
   manager: RTCEncryptionManager;
   sendKey: ReturnType<typeof vi.fn>;
   keysChanged: ReturnType<typeof vi.fn>;
@@ -78,11 +87,8 @@ function setup(useKeyDelay = 0): {
     transport as never,
     keysChanged,
   );
-  // The same rotation option as enterRTCSession passes.
-  manager.join({
-    useKeyDelay,
-    keyRotationGracePeriodMs: Number.POSITIVE_INFINITY,
-  });
+  // The same rotation options as enterRTCSession passes.
+  manager.join({ useKeyDelay, ...rotation });
   return {
     manager,
     sendKey,
@@ -384,5 +390,48 @@ describe("RTCEncryptionManager share-on-join (ORISO patch, ADR 0002)", () => {
     manager.onMembershipsUpdate();
     await vi.advanceTimersByTimeAsync(0);
     expect(lastSend(sendKey)).toEqual({ index: 1, targets: ["ME"] });
+  });
+});
+
+describe("RTCEncryptionManager under each platform choice (ADR 0003)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const me = membership("@me:x", "ME");
+  const b = membership("@b:x", "B");
+  const c = membership("@c:x", "C");
+
+  /** The key index last sent: after C joined, after C left, after C rejoined. */
+  async function joinLeaveJoin(rotation: KeyRotation): Promise<number[]> {
+    const { manager, sendKey, setMembers } = setup(
+      0,
+      keyRotationJoinOptions(rotation),
+    );
+    const seen: number[] = [];
+    const step = async (members: CallMembership[]): Promise<void> => {
+      setMembers(members);
+      manager.onMembershipsUpdate();
+      await vi.advanceTimersByTimeAsync(60_000);
+      seen.push(sendKey.mock.calls.at(-1)![1] as number);
+    };
+    await step([me, b]);
+    await step([me, b, c]);
+    await step([me, b]);
+    await step([me, b, membership("@c:x", "C", 2)]);
+    manager.leave();
+    return seen.slice(1);
+  }
+
+  it.each([
+    ["JOIN_AND_LEAVE", [1, 2, 3]],
+    ["JOIN", [1, 1, 2]],
+    ["LEAVE", [0, 1, 1]],
+    ["NEVER", [0, 0, 0]],
+  ] as const)("%s", async (rotation, indices) => {
+    await expect(joinLeaveJoin(rotation)).resolves.toEqual(indices);
   });
 });
