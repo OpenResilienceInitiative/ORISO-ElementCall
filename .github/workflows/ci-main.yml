@@ -49,6 +49,8 @@ jobs:
           src/UrlParams.test.ts
           src/e2ee/sharedKeyManagement.test.ts
           src/matryoshkaBoundary.test.ts
+          src/e2ee/rtcKeyReshare.test.ts
+          src/state/CallViewModel/localMember/LocalMember.test.ts
 
       # ORISO-ElementCall#73: the image published below must stay the only way
       # Element Call reaches a cluster.
