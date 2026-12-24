@@ -16,8 +16,9 @@ Please see LICENSE in the repository root for full details.
  * The patch sends the current key again to every device a key was just sent
  * to: newcomers, and after a rotation everybody who stays.
  *
- * Keep the SDK's own rotation policy. A new member after the normal grace
- * period gets a new key. Every leave still rotates for everyone remaining.
+ * A join never changes the key (ADR 0002). The app sets that with the SDK's
+ * keyRotationGracePeriodMs join option. Every leave still rotates for everyone
+ * remaining.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RTCEncryptionManager } from "matrix-js-sdk/lib/matrixrtc/RTCEncryptionManager";
@@ -77,7 +78,11 @@ function setup(useKeyDelay = 0): {
     transport as never,
     keysChanged,
   );
-  manager.join({ useKeyDelay });
+  // The same rotation option as enterRTCSession passes.
+  manager.join({
+    useKeyDelay,
+    keyRotationGracePeriodMs: Number.POSITIVE_INFINITY,
+  });
   return {
     manager,
     sendKey,
@@ -212,7 +217,7 @@ describe("RTCEncryptionManager key re-share (ORISO patch)", () => {
   });
 });
 
-describe("RTCEncryptionManager SDK rotation and ORISO delivery retries", () => {
+describe("RTCEncryptionManager share-on-join (ORISO patch, ADR 0002)", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -232,7 +237,7 @@ describe("RTCEncryptionManager SDK rotation and ORISO delivery retries", () => {
   const indicesSent = (sendKey: ReturnType<typeof vi.fn>): number[] =>
     sendKey.mock.calls.map(([, index]) => index as number);
 
-  it("rotates for a second person after the SDK grace period", async () => {
+  it("gives the second person the current key, however old it is", async () => {
     const { manager, sendKey, setMembers } = setup();
     setMembers([membership("@me:x", "ME")]);
     manager.onMembershipsUpdate();
@@ -241,10 +246,10 @@ describe("RTCEncryptionManager SDK rotation and ORISO delivery retries", () => {
     setMembers([membership("@me:x", "ME"), membership("@b:x", "B")]);
     manager.onMembershipsUpdate();
     await vi.advanceTimersByTimeAsync(0);
-    expect(lastSend(sendKey)).toEqual({ index: 1, targets: ["ME", "B"] });
+    expect(lastSend(sendKey)).toEqual({ index: 0, targets: ["B"] });
   });
 
-  it("rotates for a late third person and never retries the previous key to them", async () => {
+  it("gives a third person the current key too, without rotating", async () => {
     const { manager, sendKey, setMembers } = setup();
     setMembers([membership("@me:x", "ME"), membership("@b:x", "B")]);
     manager.onMembershipsUpdate();
@@ -257,13 +262,9 @@ describe("RTCEncryptionManager SDK rotation and ORISO delivery retries", () => {
     ]);
     manager.onMembershipsUpdate();
     await vi.advanceTimersByTimeAsync(0);
-    expect(lastSend(sendKey)).toEqual({ index: 1, targets: ["ME", "B", "C"] });
+    expect(lastSend(sendKey)).toEqual({ index: 0, targets: ["C"] });
     await vi.advanceTimersByTimeAsync(60_000); // re-shares included
-    expect(new Set(indicesSent(sendKey))).toEqual(new Set([0, 1]));
-    const sentToC = sendKey.mock.calls.filter(([, , targets]) =>
-      (targets as Target[]).some((t) => t.deviceId === "C"),
-    );
-    expect(sentToC.map(([, index]) => index)).toEqual([1, 1, 1, 1]);
+    expect(new Set(indicesSent(sendKey))).toEqual(new Set([0]));
   });
 
   it("never gives a newcomer a key older than the last leave", async () => {
@@ -281,11 +282,11 @@ describe("RTCEncryptionManager SDK rotation and ORISO delivery retries", () => {
     expect(lastSend(sendKey)).toEqual({ index: 1, targets: ["ME", "B"] });
     await vi.advanceTimersByTimeAsync(60_000);
 
-    // D joins after the grace period following C's leave.
+    // D joins later and gets the key from after C's leave, not C's key.
     setMembers([me, b, membership("@d:x", "D")]);
     manager.onMembershipsUpdate();
     await vi.advanceTimersByTimeAsync(0);
-    expect(lastSend(sendKey)).toEqual({ index: 2, targets: ["ME", "B", "D"] });
+    expect(lastSend(sendKey)).toEqual({ index: 1, targets: ["D"] });
   });
 
   it("rotates when our own membership goes missing, and a newcomer gets the new key", async () => {
@@ -305,11 +306,12 @@ describe("RTCEncryptionManager SDK rotation and ORISO delivery retries", () => {
     setMembers([membership("@b:x", "B"), membership("@c:x", "C")]);
     manager.onMembershipsUpdate();
     await vi.advanceTimersByTimeAsync(0);
-    expect(lastSend(sendKey)).toEqual({ index: 2, targets: ["B", "C"] });
+    expect(lastSend(sendKey)).toEqual({ index: 1, targets: ["C"] });
   });
 
   it("re-shares a rotated key to the members who stay", async () => {
-    // A lost key must be retried even when no further membership changes.
+    // A join no longer rotates, so it can no longer repair a rotated key that
+    // was lost on its way to somebody who stays.
     const { manager, sendKey, setMembers } = setup();
     const me = membership("@me:x", "ME");
     const b = membership("@b:x", "B");
