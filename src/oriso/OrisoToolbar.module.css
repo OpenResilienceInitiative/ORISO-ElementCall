@@ -416,6 +416,15 @@ Please see LICENSE in the repository root for full details.
   box-sizing: border-box;
 }
 
+/* The tint above does not reach --oriso-glass-bg: glass.css mixes it on an
+   ancestor, so the phone bar stayed 72% over the video. Name the surface
+   here. More contrast keeps the colour glass.css gives it. */
+@media not (prefers-contrast: more) {
+  body:not([data-oriso-contrast-level]) .toolbar[data-compact] {
+    --oriso-glass-bg: var(--oriso-glass-surface);
+  }
+}
+
 .toolbar[data-compact] .bar {
   justify-content: center;
   gap: 4px;
