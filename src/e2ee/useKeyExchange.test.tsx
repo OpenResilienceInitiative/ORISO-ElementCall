@@ -89,6 +89,18 @@ describe("useKeyExchange", () => {
     expect(leave.exchanging()).toBe(onLeave);
   });
 
+  it("counts a device that came back as a join, not as a leave", () => {
+    const back = { ...b, createdTs: () => 2 } as unknown as CallMembership;
+
+    const leaveOnly = setup("LEAVE");
+    leaveOnly.members([me, b], [me, back]);
+    expect(leaveOnly.exchanging()).toBe(false);
+
+    const joinOnly = setup("JOIN");
+    joinOnly.members([me, b], [me, back]);
+    expect(joinOnly.exchanging()).toBe(true);
+  });
+
   it("ends when our new key is in use", () => {
     const call = setup("JOIN_AND_LEAVE");
     call.members([me, b], [me, b, c]);

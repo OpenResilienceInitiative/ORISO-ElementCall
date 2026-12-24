@@ -39,11 +39,12 @@ export function useKeyExchange(
     };
     const isOwn = (m: { userId?: string; deviceId?: string }): boolean =>
       m.userId === userId && m.deviceId === deviceId;
-    const others = (memberships: CallMembership[]): Set<string> =>
-      new Set(
+    // The other devices, each with the time its membership was created.
+    const others = (memberships: CallMembership[]): Map<string, number> =>
+      new Map(
         memberships
           .filter((m) => !isOwn(m))
-          .map((m) => `${m.userId}|${m.deviceId}|${m.createdTs()}`),
+          .map((m) => [`${m.userId}|${m.deviceId}`, m.createdTs()]),
       );
 
     const onKey = (
@@ -65,8 +66,10 @@ export function useKeyExchange(
       const current = others(after);
       // Alone, there is nobody to send a key to.
       if (current.size === 0) return done();
-      const joined = [...current].some((m) => !old.has(m));
-      const left = [...old].some((m) => !current.has(m));
+      // As the SDK counts it: a device that came back with a new membership
+      // has joined, it has not left.
+      const joined = [...current].some(([d, ts]) => old.get(d) !== ts);
+      const left = [...old.keys()].some((d) => !current.has(d));
       if (
         (joined &&
           rotatesOnJoin(rotation) &&
