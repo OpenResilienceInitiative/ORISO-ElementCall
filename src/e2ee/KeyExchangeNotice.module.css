@@ -7,7 +7,7 @@ Please see LICENSE in the repository root for full details.
 
 .region {
   position: absolute;
-  inset-block-start: var(--cpd-space-14x);
+  inset-block-start: 5rem;
   inset-inline: 0;
   display: flex;
   justify-content: center;
