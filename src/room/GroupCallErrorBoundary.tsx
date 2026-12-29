@@ -13,6 +13,7 @@ import {
   type ReactNode,
   type SVGAttributes,
   useCallback,
+  useEffect,
 } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import {
@@ -33,13 +34,38 @@ import {
 } from "../utils/errors.ts";
 import { FullScreenView } from "../FullScreenView.tsx";
 import { ErrorView } from "../ErrorView.tsx";
-import { type WidgetHelpers } from "../widget.ts";
+import { OrisoWidgetActions, type WidgetHelpers } from "../widget.ts";
 
 export type CallErrorRecoveryAction = "reconnect"; // | "retry" ;
 
 export type RecoveryActionHandler = (
   action: CallErrorRecoveryAction,
 ) => Promise<void>;
+
+// Errors already told to the host. The error page can mount again for the
+// same error (a new fallback renderer, a parent re-render); the host hears
+// about each error once.
+const reportedToHost = new WeakSet<ElementCallError>();
+
+// The wrapper made for each caught non-call error. The fallback renderer runs
+// again whenever its parent re-renders; reusing the wrapper keeps the error
+// the same object, so the host is not told about it again.
+const wrappedErrors = new WeakMap<object, ElementCallError>();
+
+function toCallError(error: unknown): ElementCallError {
+  if (error instanceof ElementCallError) return error;
+  if (typeof error !== "object" || error === null) {
+    return new UnknownCallError(new Error());
+  }
+  let wrapped = wrappedErrors.get(error);
+  if (!wrapped) {
+    wrapped = new UnknownCallError(
+      error instanceof Error ? error : new Error(),
+    );
+    wrappedErrors.set(error, wrapped);
+  }
+  return wrapped;
+}
 
 interface ErrorPageProps {
   error: ElementCallError;
@@ -55,6 +81,21 @@ const ErrorPage: FC<ErrorPageProps> = ({
 }: ErrorPageProps): ReactElement => {
   const { t } = useTranslation();
   logger.error("Error boundary caught:", error);
+
+  // Tell the host which error ended the call, so a failed call reaches its
+  // logs (ORISO-Frontend#2926). Code and category only, never the text.
+  useEffect(() => {
+    if (!widget || reportedToHost.has(error)) return;
+    reportedToHost.add(error);
+    widget.api.transport
+      .send(OrisoWidgetActions.CallError, {
+        code: error.code,
+        category: error.category,
+      })
+      .catch((e: unknown) =>
+        logger.debug("[oriso] call_error not taken by the host", e),
+      );
+  }, [error, widget]);
   let icon: ComponentType<SVGAttributes<SVGElement>>;
   switch (error.category) {
     case ErrorCategory.CONFIGURATION_ISSUE:
@@ -125,10 +166,7 @@ export const GroupCallErrorBoundary = ({
 }: BoundaryProps): ReactElement => {
   const fallbackRenderer: FallbackRender = useCallback(
     ({ error, resetError }): ReactElement => {
-      const callError =
-        error instanceof ElementCallError
-          ? error
-          : new UnknownCallError(error instanceof Error ? error : new Error());
+      const callError = toCallError(error);
       return (
         <ErrorPage
           widget={widget ?? null}
