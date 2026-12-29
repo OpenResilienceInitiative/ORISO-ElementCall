@@ -7,7 +7,11 @@ Please see LICENSE in the repository root for full details.
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { installReceiverObserver, observeMedia } from "./fixtures/rtc-observer";
+import {
+  installReceiverObserver,
+  observeMedia,
+  observePlaybackCounts,
+} from "./fixtures/rtc-observer";
 
 const app = "https://localhost:3000";
 const matrix = "https://synapse.m.localhost";
@@ -72,7 +76,7 @@ async function expectTwoWayPlayback(creator: Page, guest: Page): Promise<void> {
 test("two standalone callers exchange audio and video and rejoin a version 12 room", async ({
   browser,
 }) => {
-  test.setTimeout(80_000);
+  test.setTimeout(180_000);
   const contexts = await Promise.all([
     browser.newContext({ reducedMotion: "reduce" }),
     browser.newContext({ reducedMotion: "reduce" }),
@@ -86,6 +90,21 @@ test("two standalone callers exchange audio and video and rejoin a version 12 ro
     const [creator, guest] = await Promise.all(
       contexts.map(async (context) => context.newPage()),
     );
+    // Synapse >= 1.164 requires authentication for delayed leave renewals.
+    const renewals = [creator, guest].map((page) => {
+      const statuses: number[] = [];
+      page.on("response", (response) => {
+        const url = new URL(response.url());
+        if (
+          url.origin === matrix &&
+          response.request().method() === "POST" &&
+          /\/delayed_events\/[^/]+\/restart$/u.test(url.pathname)
+        ) {
+          statuses.push(response.status());
+        }
+      });
+      return statuses;
+    });
     const guestSession = authenticationEvidence(guest);
 
     const inviteLink =
@@ -128,6 +147,31 @@ test("two standalone callers exchange audio and video and rejoin a version 12 ro
       await guest.getByTestId("joincall_joincall").click();
       await guest.getByTestId("lobby_joinCall").click();
       await expectTwoWayPlayback(creator, guest);
+    });
+
+    await test.step("Keep both directions playing across 80 seconds of renewals", async () => {
+      const setupRenewals = renewals.map((statuses) => statuses.length);
+      const start = Date.now();
+      do {
+        await new Promise((resolve) => setTimeout(resolve, 10_000));
+        await expectTwoWayPlayback(creator, guest);
+        // Playback also advances during silence, so require audio energy.
+        await Promise.all(
+          [creator, guest].map(async (page) =>
+            expect
+              .poll(async () => (await observePlaybackCounts(page)).audio, {
+                timeout: 15_000,
+              })
+              .toBeGreaterThan(0),
+          ),
+        );
+      } while (Date.now() - start < 80_000);
+      for (const [index, statuses] of renewals.entries()) {
+        expect(statuses.length - setupRenewals[index]).toBeGreaterThanOrEqual(
+          10,
+        );
+        expect(statuses.every((code) => code >= 200 && code < 300)).toBe(true);
+      }
     });
 
     await test.step("Reject muted audio and hidden video while packets still arrive", async () => {
