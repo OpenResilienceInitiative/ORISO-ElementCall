@@ -152,7 +152,7 @@ test("two standalone callers exchange audio and video and rejoin a version 12 ro
         await expectTwoWayPlayback(creator, guest);
       } while (Date.now() - start < 80_000);
       for (const statuses of renewals) {
-        expect(statuses.length).toBeGreaterThan(1);
+        expect(statuses.length).toBeGreaterThanOrEqual(10);
         expect(statuses.every((code) => code >= 200 && code < 300)).toBe(true);
       }
     });
