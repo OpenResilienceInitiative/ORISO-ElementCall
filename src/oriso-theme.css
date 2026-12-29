@@ -93,6 +93,7 @@
 	--cpd-color-alpha-gray-500: color-mix(in srgb, #1b1b1c 24%, transparent);
 	--cpd-color-alpha-gray-600: color-mix(in srgb, #1b1b1c 32%, transparent);
 	--cpd-color-alpha-gray-1400: color-mix(in srgb, #000000 80%, transparent);
+	--oriso-on-critical: #ffffff;
 }
 
 .cpd-theme-dark.cpd-theme-dark {
@@ -170,6 +171,7 @@
 	--cpd-color-alpha-gray-500: color-mix(in srgb, #e4e2e2 24%, transparent);
 	--cpd-color-alpha-gray-600: color-mix(in srgb, #e4e2e2 32%, transparent);
 	--cpd-color-alpha-gray-1400: color-mix(in srgb, #000000 80%, transparent);
+	--oriso-on-critical: #650033;
 }
 
 .cpd-theme-light[data-oriso-contrast-level="medium"] {
@@ -247,6 +249,7 @@
 	--cpd-color-alpha-gray-500: color-mix(in srgb, #1b1b1c 24%, transparent);
 	--cpd-color-alpha-gray-600: color-mix(in srgb, #1b1b1c 32%, transparent);
 	--cpd-color-alpha-gray-1400: color-mix(in srgb, #000000 80%, transparent);
+	--oriso-on-critical: #ffffff;
 }
 
 .cpd-theme-dark[data-oriso-contrast-level="medium"] {
@@ -324,6 +327,7 @@
 	--cpd-color-alpha-gray-500: color-mix(in srgb, #e4e2e2 24%, transparent);
 	--cpd-color-alpha-gray-600: color-mix(in srgb, #e4e2e2 32%, transparent);
 	--cpd-color-alpha-gray-1400: color-mix(in srgb, #000000 80%, transparent);
+	--oriso-on-critical: #650033;
 }
 
 .cpd-theme-light-hc.cpd-theme-light-hc {
@@ -401,6 +405,7 @@
 	--cpd-color-alpha-gray-500: color-mix(in srgb, #1b1b1c 24%, transparent);
 	--cpd-color-alpha-gray-600: color-mix(in srgb, #1b1b1c 32%, transparent);
 	--cpd-color-alpha-gray-1400: color-mix(in srgb, #000000 80%, transparent);
+	--oriso-on-critical: #ffffff;
 }
 
 .cpd-theme-dark-hc.cpd-theme-dark-hc {
@@ -478,4 +483,5 @@
 	--cpd-color-alpha-gray-500: color-mix(in srgb, #e4e2e2 24%, transparent);
 	--cpd-color-alpha-gray-600: color-mix(in srgb, #e4e2e2 32%, transparent);
 	--cpd-color-alpha-gray-1400: color-mix(in srgb, #000000 80%, transparent);
+	--oriso-on-critical: #650033;
 }

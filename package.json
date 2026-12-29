@@ -112,8 +112,8 @@
     "livekit-client": "patch:livekit-client@npm%3A2.26.3#~/.yarn/patches/livekit-client-npm-2.26.3-oriso.patch",
     "lodash-es": "^4.17.21",
     "loglevel": "^1.9.1",
-    "matrix-js-sdk": "patch:matrix-js-sdk@npm%3A39.4.0#~/.yarn/patches/matrix-js-sdk-npm-39.4.0-40ff01f5ec.patch",
-    "matrix-widget-api": "^1.14.0",
+    "matrix-js-sdk": "patch:matrix-js-sdk@npm%3A43.0.0#~/.yarn/patches/matrix-js-sdk-npm-43.0.0-oriso.patch",
+    "matrix-widget-api": "1.19.0",
     "normalize.css": "^8.0.1",
     "observable-hooks": "^4.2.3",
     "pako": "^2.0.4",
@@ -141,6 +141,7 @@
     "vitest-axe": "^1.0.0-pre.3"
   },
   "resolutions": {
+    "matrix-js-sdk/matrix-widget-api": "1.19.0",
     "@livekit/components-core/rxjs": "^7.8.1",
     "@livekit/track-processors/@mediapipe/tasks-vision": "^0.10.18"
   },

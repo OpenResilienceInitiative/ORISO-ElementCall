@@ -1,0 +1,517 @@
+diff --git a/lib/crypto-api/index.d.ts b/lib/crypto-api/index.d.ts
+index a9945911adbb2c4051a38c089767be39af04835b..46db1b6460707c40735f0dc324543531a2181d96 100644
+--- a/lib/crypto-api/index.d.ts
++++ b/lib/crypto-api/index.d.ts
+@@ -8,7 +8,7 @@ import { type VerificationRequest } from "./verification.ts";
+ import { type BackupTrustInfo, type KeyBackupCheck, type KeyBackupInfo, type KeyBackupRestoreOpts, type KeyBackupRestoreResult } from "./keybackup.ts";
+ import { type ISignatures } from "../@types/signed.ts";
+ import { type MatrixEvent } from "../models/event.ts";
+-import type { SecretsBundleJson } from "../@types/matrix-sdk-crypto-wasm.d.ts";
++import type { SecretsBundleJson } from "../../src/@types/matrix-sdk-crypto-wasm.d.ts";
+ /**
+  * `matrix-js-sdk/lib/crypto-api`: End-to-end encryption support.
+  *
+diff --git a/lib/matrixrtc/MembershipManager.js b/lib/matrixrtc/MembershipManager.js
+index f985d2cf8df6294a4bf1e0f1ff2c8c5c687dd4c5..176ab8baf1d1e97cf42101eaca10618520c12959 100644
+--- a/lib/matrixrtc/MembershipManager.js
++++ b/lib/matrixrtc/MembershipManager.js
+@@ -251,8 +251,9 @@ export class MembershipManager extends TypedEventEmitter {
+       return; // No-op
+     }
+     this.callIntent = callIntent;
+-    // Kick off a new membership event as a result.
+-    await this.sendJoinEvent();
++    // ORISO: serialize intent changes with a rejoin and with delayed leave protection.
++    this.resendPending = true;
++    this.scheduler.resendMembership();
+   }
+   async updateApplicationData(applicationData) {
+     if (!this.activated || !this.ownMembership) {
+@@ -277,6 +278,7 @@ export class MembershipManager extends TypedEventEmitter {
+     _defineProperty(this, "logger", void 0);
+     _defineProperty(this, "callIntent", void 0);
+     _defineProperty(this, "applicationData", void 0);
++    _defineProperty(this, "resendPending", false);
+     _defineProperty(this, "leavePromiseResolvers", void 0);
+     _defineProperty(this, "_ownMembership", void 0);
+     // scheduler
+@@ -452,7 +454,12 @@ export class MembershipManager extends TypedEventEmitter {
+       if (this.state.hasMemberStateEvent) {
+         // This action was scheduled because the previous delayed event was cancelled
+         // due to lack of https://github.com/element-hq/synapse/pull/17810
+-        return createInsertActionUpdate(MembershipActionType.RestartDelayedEvent, this.delayedLeaveEventRestartMs);
++        // Recreating a delayed leave must keep exactly one expiry update queued.
++        const restart = createInsertActionUpdate(MembershipActionType.RestartDelayedEvent, this.delayedLeaveEventRestartMs);
++        if ("insert" in restart && !this.scheduler.actions.some(a => a.type === MembershipActionType.UpdateExpiry)) {
++          restart.insert.push(this.expiryUpdateAction());
++        }
++        return restart;
+       } else {
+         // This action was scheduled because we are in the process of joining
+         return createInsertActionUpdate(MembershipActionType.SendJoinEvent);
+@@ -619,6 +626,7 @@ export class MembershipManager extends TypedEventEmitter {
+     });
+   }
+   async sendJoinEvent() {
++    const sentIntent = this.callIntent;
+     const myMembership = this.makeMyMembership(this.membershipEventExpiryMs);
+     return await this.clientSendMembership(myMembership).then(() => {
+       this.setAndEmitProbablyLeft(false);
+@@ -628,6 +636,7 @@ export class MembershipManager extends TypedEventEmitter {
+       this.state.expireUpdateIterations = 1;
+       this.state.hasMemberStateEvent = true;
+       this.resetRateLimitCounter(MembershipActionType.SendJoinEvent);
++      this.resendPending = this.callIntent !== sentIntent;
+       // An UpdateExpiry action might be left over from a previous join event.
+       // We can reach sendJoinEvent when the delayed leave event gets send by the HS.
+       // The branch where we might have a leftover UpdateExpiry action is:
+@@ -644,10 +653,7 @@ export class MembershipManager extends TypedEventEmitter {
+         {
+           ts: Date.now(),
+           type: MembershipActionType.RestartDelayedEvent
+-        }, {
+-          ts: this.computeNextExpiryActionTs(this.state.expireUpdateIterations),
+-          type: MembershipActionType.UpdateExpiry
+-        }]
++        }, this.expiryUpdateAction()]
+       };
+     }).catch(e => {
+       const update = this.actionUpdateFromErrors(e, MembershipActionType.SendJoinEvent, "sendStateEvent");
+@@ -803,21 +809,27 @@ export class MembershipManager extends TypedEventEmitter {
+     const retryTs = "insert" in update ? update.insert[0].ts : Date.now();
+     return this.deferExpiryUpdate(Math.max(0, retryTs - Date.now()), "restarting the delayed leave event failed");
+   }
++  expiryUpdateAction() {
++    return {
++      ts: this.resendPending ? Date.now() : this.computeNextExpiryActionTs(this.state.expireUpdateIterations),
++      type: MembershipActionType.UpdateExpiry
++    };
++  }
+   async updateExpiryOnJoinedEvent() {
+     const protection = await this.ensureDelayedLeaveEventProtectsMembership();
+     if (protection) return protection;
+-    const nextExpireUpdateIteration = this.state.expireUpdateIterations + 1;
++    // Toggling the camera must not extend the membership's lifetime.
++    const sentIntent = this.callIntent;
++    const nextExpireUpdateIteration = this.resendPending ? this.state.expireUpdateIterations : this.state.expireUpdateIterations + 1;
+     const myMembership = this.makeMyMembership(this.membershipEventExpiryMs * nextExpireUpdateIteration);
+     return await this.clientSendMembership(myMembership).then(() => {
+       // Success, we reset retries and schedule update.
+       this.resetRateLimitCounter(MembershipActionType.UpdateExpiry);
+       this.state.expireUpdateIterations = nextExpireUpdateIteration;
+       this.state.membershipExpiryTs = this.membershipExpiryTsOf(myMembership);
++      this.resendPending = this.callIntent !== sentIntent;
+       return {
+-        insert: [{
+-          ts: this.computeNextExpiryActionTs(nextExpireUpdateIteration),
+-          type: MembershipActionType.UpdateExpiry
+-        }]
++        insert: [this.expiryUpdateAction()]
+       };
+     }).catch(e => {
+       const update = this.actionUpdateFromErrors(e, MembershipActionType.UpdateExpiry, "sendStateEvent");
+diff --git a/lib/matrixrtc/MembershipManagerActionScheduler.js b/lib/matrixrtc/MembershipManagerActionScheduler.js
+index 046c430feaadf1e57d6d002577ba910c4651e53f..d54b619fefa9af3dbca8e2c2a45bf7490fb1d2b5 100644
+--- a/lib/matrixrtc/MembershipManagerActionScheduler.js
++++ b/lib/matrixrtc/MembershipManagerActionScheduler.js
+@@ -99,6 +99,22 @@ export class ActionScheduler {
+     }
+     this.logger.debug("Leave MembershipManager ActionScheduler loop (no more actions)");
+   }
++  /**
++   * ORISO patch: send our membership again from inside the loop (for a new
++   * call intent) by moving the next expiry update to now. Does nothing while
++   * no expiry update is scheduled, i.e. while joining or leaving: those send
++   * the current membership anyway.
++   */
++  resendMembership() {
++    var _this$wakeup0;
++    if (!this._actions.some(a => a.type === MembershipActionType.UpdateExpiry)) return;
++    (_this$wakeup0 = this.wakeup) === null || _this$wakeup0 === void 0 || _this$wakeup0.call(this, {
++      replace: [...this._actions.filter(a => a.type !== MembershipActionType.UpdateExpiry), {
++        ts: Date.now(),
++        type: MembershipActionType.UpdateExpiry
++      }]
++    });
++  }
+   initiateJoin() {
+     this.wakeup?.({
+       replace: [{
+diff --git a/lib/matrixrtc/RTCEncryptionManager.js b/lib/matrixrtc/RTCEncryptionManager.js
+index 502110c1da7799ff4deeb0addeb5952bbf804c5d..a5613107c8c04acf4aef1a560f3c6e06557645b0 100644
+--- a/lib/matrixrtc/RTCEncryptionManager.js
++++ b/lib/matrixrtc/RTCEncryptionManager.js
+@@ -71,6 +71,7 @@ export class RTCEncryptionManager {
+     _defineProperty(this, "participantKeyRings", new Map());
+     // The current per-sender media key for this device
+     _defineProperty(this, "outboundSession", null);
++    _defineProperty(this, "reshareTimers", new Set());
+     /**
+      * Ensures that there is only one distribute operation at a time for that call.
+      */
+@@ -228,6 +229,10 @@ export class RTCEncryptionManager {
+     this.transport.start();
+   }
+   leave() {
++    this.manageMediaKeys = false;
++    this.outboundSession = null;
++    this.reshareTimers.forEach(timer => clearTimeout(timer));
++    this.reshareTimers.clear();
+     this.transport.off(KeyTransportEvents.ReceivedKeys, this.onNewKeyReceived);
+     this.transport.stop();
+     this.participantKeyRings.clear();
+@@ -289,10 +294,13 @@ export class RTCEncryptionManager {
+         keyId: 0
+       };
+       this.outboundSession = firstKey;
+-      this.addKeyToParticipantWithBackendIdentity(firstKey.key, firstKey.keyId, this.ownMembership, await this.getOwnRtcBackendIdentity());
++      const identity = await this.getOwnRtcBackendIdentity();
++      if (this.outboundSession !== firstKey) return;
++      this.addKeyToParticipantWithBackendIdentity(firstKey.key, firstKey.keyId, this.ownMembership, identity);
+     }
+     // get current memberships
+-    const toShareWith = this.getMemberships().filter(membership => {
++    const members = this.getMemberships();
++    const toShareWith = members.filter(membership => {
+       return membership.sender != undefined;
+     }).map(membership => {
+       return {
+@@ -312,6 +320,7 @@ export class RTCEncryptionManager {
+     const anyJoined = toShareWith.filter(x => !alreadySharedWith.some(o => x.userId == o.userId && x.deviceId == o.deviceId && x.membershipTs == o.membershipTs));
+     let toDistributeTo = [];
+     //default to current session
++    const previousSession = this.outboundSession;
+     let newOutboundEncryptionSession = this.outboundSession;
+     let hasKeyChanged = false;
+
+@@ -348,7 +357,9 @@ export class RTCEncryptionManager {
+     try {
+       this.logger?.trace(`Sending key...`);
+       await this.transport.sendKey(encodeBase64(newOutboundEncryptionSession.key), newOutboundEncryptionSession.keyId, toDistributeTo);
++      if (this.outboundSession !== newOutboundEncryptionSession) return;
+       newOutboundEncryptionSession.sharedWith.push(...toDistributeTo);
++      this.scheduleReshare(toDistributeTo, members);
+       const outboundSessionList = newOutboundEncryptionSession.sharedWith.map(m => `${m.userId}:${m.deviceId}`).join(",");
+       this.logger?.trace(`key index:${newOutboundEncryptionSession.keyId} sent to ${outboundSessionList}`);
+       if (hasKeyChanged) {
+@@ -357,12 +368,55 @@ export class RTCEncryptionManager {
+         this.logger?.trace(`Delay Rollout for key:${newOutboundEncryptionSession.keyId}...`);
+         await sleep(this.useKeyDelay);
+         this.logger?.trace(`...Delayed rollout of index:${newOutboundEncryptionSession.keyId} `);
+-        this.addKeyToParticipantWithBackendIdentity(newOutboundEncryptionSession.key, newOutboundEncryptionSession.keyId, this.ownMembership, await this.getOwnRtcBackendIdentity());
++        const identity = await this.getOwnRtcBackendIdentity();
++        if (this.outboundSession !== newOutboundEncryptionSession) return;
++        this.addKeyToParticipantWithBackendIdentity(newOutboundEncryptionSession.key, newOutboundEncryptionSession.keyId, this.ownMembership, identity);
+       }
+     } catch (err) {
++      // A rejected send must not mark the replacement as delivered. Let the next change retry the rotation.
++      if (hasKeyChanged && this.outboundSession === newOutboundEncryptionSession && !newOutboundEncryptionSession.sharedWith.length) {
++        this.outboundSession = previousSession;
++      }
+       this.logger?.error(`Failed to rollout key`, err);
+     }
+   }
++  // ORISO: retry only deliveries the SDK already authorised. A membership may be replaced
++  // while a send is pending. Recheck the device, member and timestamp on every attempt.
++  scheduleReshare(sent, members) {
++    const recipients = sent.flatMap(device => {
++      if (device.userId === this.ownMembership.userId && device.deviceId === this.ownMembership.deviceId) return [];
++      const original = members.find(m => m.userId === device.userId && m.deviceId === device.deviceId && m.createdTs() === device.membershipTs);
++      return original ? [{
++        device,
++        memberId: original.memberId
++      }] : [];
++    });
++    if (!recipients.length) return;
++    for (const delay of [3_000, 10_000, 30_000]) {
++      const timer = setTimeout(() => {
++        this.reshareTimers.delete(timer);
++        const current = this.outboundSession;
++        if (!this.manageMediaKeys || !current) return;
++        const active = this.getMemberships();
++        const targets = recipients.flatMap(({
++          device,
++          memberId
++        }) => {
++          const {
++            userId,
++            deviceId,
++            membershipTs
++          } = device;
++          const present = active.some(m => m.userId === userId && m.deviceId === deviceId && m.createdTs() === membershipTs && m.memberId === memberId);
++          const sentCurrent = current.sharedWith.some(d => d.userId === userId && d.deviceId === deviceId && d.membershipTs === membershipTs);
++          return present && sentCurrent ? [device] : [];
++        });
++        if (!targets.length) return;
++        void this.transport.sendKey(encodeBase64(current.key), current.keyId, targets).catch(() => this.logger?.warn("Could not retry media key delivery"));
++      }, delay);
++      this.reshareTimers.add(timer);
++    }
++  }
+   createNewOutboundSession() {
+     const newOutboundKey = {
+       key: this.generateRandomKey(),
+diff --git a/src/matrixrtc/MembershipManager.ts b/src/matrixrtc/MembershipManager.ts
+index a65cfe42997cac2eb65fd8a8240230ddacb7f18c..da437295235fb611897936520a7d832d00479e4e 100644
+--- a/src/matrixrtc/MembershipManager.ts
++++ b/src/matrixrtc/MembershipManager.ts
+@@ -210,6 +210,7 @@ export class MembershipManager
+     private readonly logger: Logger;
+     protected callIntent: RTCCallIntent | undefined;
+     protected applicationData: Record<string, unknown> | undefined;
++    private resendPending = false;
+
+     public isActivated(): boolean {
+         return this.activated;
+@@ -327,8 +328,9 @@ export class MembershipManager
+             return; // No-op
+         }
+         this.callIntent = callIntent;
+-        // Kick off a new membership event as a result.
+-        await this.sendJoinEvent();
++        // ORISO: serialize intent changes with a rejoin and with delayed leave protection.
++        this.resendPending = true;
++        this.scheduler.resendMembership();
+     }
+
+     public async updateApplicationData(applicationData: Record<string, unknown>): Promise<void> {
+@@ -533,10 +535,18 @@ export class MembershipManager
+                 if (this.state.hasMemberStateEvent) {
+                     // This action was scheduled because the previous delayed event was cancelled
+                     // due to lack of https://github.com/element-hq/synapse/pull/17810
+-                    return createInsertActionUpdate(
++                    // Recreating a delayed leave must keep exactly one expiry update queued.
++                    const restart = createInsertActionUpdate(
+                         MembershipActionType.RestartDelayedEvent,
+                         this.delayedLeaveEventRestartMs,
+                     );
++                    if (
++                        "insert" in restart &&
++                        !this.scheduler.actions.some((a) => a.type === MembershipActionType.UpdateExpiry)
++                    ) {
++                        restart.insert.push(this.expiryUpdateAction());
++                    }
++                    return restart;
+                 } else {
+                     // This action was scheduled because we are in the process of joining
+                     return createInsertActionUpdate(MembershipActionType.SendJoinEvent);
+@@ -743,6 +753,7 @@ export class MembershipManager
+     };
+
+     private async sendJoinEvent(): Promise<ActionUpdate> {
++        const sentIntent = this.callIntent;
+         const myMembership = this.makeMyMembership(this.membershipEventExpiryMs);
+         return await this.clientSendMembership(myMembership)
+             .then(() => {
+@@ -753,6 +764,7 @@ export class MembershipManager
+                 this.state.expireUpdateIterations = 1;
+                 this.state.hasMemberStateEvent = true;
+                 this.resetRateLimitCounter(MembershipActionType.SendJoinEvent);
++                this.resendPending = this.callIntent !== sentIntent;
+                 // An UpdateExpiry action might be left over from a previous join event.
+                 // We can reach sendJoinEvent when the delayed leave event gets send by the HS.
+                 // The branch where we might have a leftover UpdateExpiry action is:
+@@ -769,10 +781,7 @@ export class MembershipManager
+                         ...actionsWithoutUpdateExpiry,
+                         // To check if the delayed event is still there or got removed by inserting the stateEvent, we need to restart it.
+                         { ts: Date.now(), type: MembershipActionType.RestartDelayedEvent },
+-                        {
+-                            ts: this.computeNextExpiryActionTs(this.state.expireUpdateIterations),
+-                            type: MembershipActionType.UpdateExpiry,
+-                        },
++                        this.expiryUpdateAction(),
+                     ],
+                 };
+             })
+@@ -933,11 +942,22 @@ export class MembershipManager
+         return this.deferExpiryUpdate(Math.max(0, retryTs - Date.now()), "restarting the delayed leave event failed");
+     }
+
++    private expiryUpdateAction(): Action {
++        return {
++            ts: this.resendPending ? Date.now() : this.computeNextExpiryActionTs(this.state.expireUpdateIterations),
++            type: MembershipActionType.UpdateExpiry,
++        };
++    }
++
+     private async updateExpiryOnJoinedEvent(): Promise<ActionUpdate> {
+         const protection = await this.ensureDelayedLeaveEventProtectsMembership();
+         if (protection) return protection;
+
+-        const nextExpireUpdateIteration = this.state.expireUpdateIterations + 1;
++        // Toggling the camera must not extend the membership's lifetime.
++        const sentIntent = this.callIntent;
++        const nextExpireUpdateIteration = this.resendPending
++            ? this.state.expireUpdateIterations
++            : this.state.expireUpdateIterations + 1;
+         const myMembership = this.makeMyMembership(this.membershipEventExpiryMs * nextExpireUpdateIteration);
+         return await this.clientSendMembership(myMembership)
+             .then(() => {
+@@ -945,14 +965,8 @@ export class MembershipManager
+                 this.resetRateLimitCounter(MembershipActionType.UpdateExpiry);
+                 this.state.expireUpdateIterations = nextExpireUpdateIteration;
+                 this.state.membershipExpiryTs = this.membershipExpiryTsOf(myMembership);
+-                return {
+-                    insert: [
+-                        {
+-                            ts: this.computeNextExpiryActionTs(nextExpireUpdateIteration),
+-                            type: MembershipActionType.UpdateExpiry,
+-                        },
+-                    ],
+-                };
++                this.resendPending = this.callIntent !== sentIntent;
++                return { insert: [this.expiryUpdateAction()] };
+             })
+             .catch((e) => {
+                 const update = this.actionUpdateFromErrors(e, MembershipActionType.UpdateExpiry, "sendStateEvent");
+diff --git a/src/matrixrtc/MembershipManagerActionScheduler.ts b/src/matrixrtc/MembershipManagerActionScheduler.ts
+index bc393a81dd6d3d1ea2c82965eec1d8c0f9e8eecf..63324fefbb845bb8973d9eba8206e87a727d4452 100644
+--- a/src/matrixrtc/MembershipManagerActionScheduler.ts
++++ b/src/matrixrtc/MembershipManagerActionScheduler.ts
+@@ -129,6 +129,22 @@ export class ActionScheduler {
+         this.logger.debug("Leave MembershipManager ActionScheduler loop (no more actions)");
+     }
+
++    /**
++     * ORISO patch: send our membership again from inside the loop (for a new
++     * call intent) by moving the next expiry update to now. Does nothing while
++     * no expiry update is scheduled, i.e. while joining or leaving: those send
++     * the current membership anyway.
++     */
++    public resendMembership(): void {
++        if (!this._actions.some((a) => a.type === MembershipActionType.UpdateExpiry)) return;
++        this.wakeup?.({
++            replace: [
++                ...this._actions.filter((a) => a.type !== MembershipActionType.UpdateExpiry),
++                { ts: Date.now(), type: MembershipActionType.UpdateExpiry },
++            ],
++        });
++    }
++
+     public initiateJoin(): void {
+         this.wakeup?.({ replace: [{ ts: Date.now(), type: MembershipActionType.SendDelayedEvent }] });
+     }
+diff --git a/src/matrixrtc/RTCEncryptionManager.ts b/src/matrixrtc/RTCEncryptionManager.ts
+index 7340b44c333bb646d5cd0b74b47362ddaccd1cfc..39531ed89f6cd780d198fe80d8af2fe6e75d12b9 100644
+--- a/src/matrixrtc/RTCEncryptionManager.ts
++++ b/src/matrixrtc/RTCEncryptionManager.ts
+@@ -81,6 +81,7 @@ export class RTCEncryptionManager implements IEncryptionManager {
+
+     // The current per-sender media key for this device
+     private outboundSession: OutboundEncryptionSession | null = null;
++    private readonly reshareTimers = new Set<ReturnType<typeof setTimeout>>();
+
+     /**
+      * Ensures that there is only one distribute operation at a time for that call.
+@@ -266,6 +267,10 @@ export class RTCEncryptionManager implements IEncryptionManager {
+     }
+
+     public leave(): void {
++        this.manageMediaKeys = false;
++        this.outboundSession = null;
++        this.reshareTimers.forEach((timer) => clearTimeout(timer));
++        this.reshareTimers.clear();
+         this.transport.off(KeyTransportEvents.ReceivedKeys, this.onNewKeyReceived);
+         this.transport.stop();
+         this.participantKeyRings.clear();
+@@ -364,15 +369,13 @@ export class RTCEncryptionManager implements IEncryptionManager {
+                 keyId: 0,
+             };
+             this.outboundSession = firstKey;
+-            this.addKeyToParticipantWithBackendIdentity(
+-                firstKey.key,
+-                firstKey.keyId,
+-                this.ownMembership,
+-                await this.getOwnRtcBackendIdentity(),
+-            );
++            const identity = await this.getOwnRtcBackendIdentity();
++            if (this.outboundSession !== firstKey) return;
++            this.addKeyToParticipantWithBackendIdentity(firstKey.key, firstKey.keyId, this.ownMembership, identity);
+         }
+         // get current memberships
+-        const toShareWith: ParticipantDeviceInfo[] = this.getMemberships()
++        const members = this.getMemberships();
++        const toShareWith: ParticipantDeviceInfo[] = members
+             .filter((membership) => {
+                 return membership.sender != undefined;
+             })
+@@ -411,6 +414,7 @@ export class RTCEncryptionManager implements IEncryptionManager {
+
+         let toDistributeTo: ParticipantDeviceInfo[] = [];
+         //default to current session
++        const previousSession = this.outboundSession;
+         let newOutboundEncryptionSession: OutboundEncryptionSession = this.outboundSession!;
+         let hasKeyChanged = false;
+
+@@ -456,7 +460,9 @@ export class RTCEncryptionManager implements IEncryptionManager {
+                 newOutboundEncryptionSession.keyId,
+                 toDistributeTo,
+             );
++            if (this.outboundSession !== newOutboundEncryptionSession) return;
+             newOutboundEncryptionSession.sharedWith.push(...toDistributeTo);
++            this.scheduleReshare(toDistributeTo, members);
+             const outboundSessionList = newOutboundEncryptionSession.sharedWith
+                 .map((m) => `${m.userId}:${m.deviceId}`)
+                 .join(",");
+@@ -467,18 +473,60 @@ export class RTCEncryptionManager implements IEncryptionManager {
+                 this.logger?.trace(`Delay Rollout for key:${newOutboundEncryptionSession.keyId}...`);
+                 await sleep(this.useKeyDelay);
+                 this.logger?.trace(`...Delayed rollout of index:${newOutboundEncryptionSession.keyId} `);
++                const identity = await this.getOwnRtcBackendIdentity();
++                if (this.outboundSession !== newOutboundEncryptionSession) return;
+                 this.addKeyToParticipantWithBackendIdentity(
+                     newOutboundEncryptionSession.key,
+                     newOutboundEncryptionSession.keyId,
+                     this.ownMembership,
+-                    await this.getOwnRtcBackendIdentity(),
++                    identity,
+                 );
+             }
+         } catch (err) {
++            // A rejected send must not mark the replacement as delivered. Let the next change retry the rotation.
++            if (hasKeyChanged && this.outboundSession === newOutboundEncryptionSession && !newOutboundEncryptionSession.sharedWith.length) {
++                this.outboundSession = previousSession;
++            }
+             this.logger?.error(`Failed to rollout key`, err);
+         }
+     }
+
++    // ORISO: retry only deliveries the SDK already authorised. A membership may be replaced
++    // while a send is pending. Recheck the device, member and timestamp on every attempt.
++    private scheduleReshare(sent: ParticipantDeviceInfo[], members: CallMembership[]): void {
++        const recipients = sent.flatMap((device) => {
++            if (device.userId === this.ownMembership.userId && device.deviceId === this.ownMembership.deviceId) return [];
++            const original = members.find(
++                (m) => m.userId === device.userId && m.deviceId === device.deviceId && m.createdTs() === device.membershipTs,
++            );
++            return original ? [{ device, memberId: original.memberId }] : [];
++        });
++        if (!recipients.length) return;
++        for (const delay of [3_000, 10_000, 30_000]) {
++            const timer = setTimeout(() => {
++                this.reshareTimers.delete(timer);
++                const current = this.outboundSession;
++                if (!this.manageMediaKeys || !current) return;
++                const active = this.getMemberships();
++                const targets = recipients.flatMap(({ device, memberId }) => {
++                    const { userId, deviceId, membershipTs } = device;
++                    const present = active.some(
++                        (m) => m.userId === userId && m.deviceId === deviceId && m.createdTs() === membershipTs && m.memberId === memberId,
++                    );
++                    const sentCurrent = current.sharedWith.some(
++                        (d) => d.userId === userId && d.deviceId === deviceId && d.membershipTs === membershipTs,
++                    );
++                    return present && sentCurrent ? [device] : [];
++                });
++                if (!targets.length) return;
++                void this.transport
++                    .sendKey(encodeBase64(current.key), current.keyId, targets)
++                    .catch(() => this.logger?.warn("Could not retry media key delivery"));
++            }, delay);
++            this.reshareTimers.add(timer);
++        }
++    }
++
+     private createNewOutboundSession(): OutboundEncryptionSession {
+         const newOutboundKey: OutboundEncryptionSession = {
+             key: this.generateRandomKey(),

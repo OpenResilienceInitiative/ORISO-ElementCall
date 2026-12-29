@@ -13,6 +13,8 @@ Please see LICENSE in the repository root for full details.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
+import { buildBrandThemeCss } from "../oriso/theme/brandTheme";
+
 const strip = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const view = strip(readFileSync("src/room/InCallView.module.css", "utf8"));
 const theme = strip(readFileSync("src/oriso-theme.css", "utf8"));
@@ -32,7 +34,9 @@ const contrast = (a: string, b: string): number => {
 
 describe("the media error banner", () => {
   const banner = /\.mediaError\s*\{([^}]*)\}/.exec(view)?.[1] ?? "";
-  const text = /(?:^|[\s;])color:\s*var\((--[\w-]+)\)/.exec(banner)?.[1];
+  const text = /(?:^|[\s;])color:\s*var\((--[\w-]+),\s*var\(--[\w-]+\)\)/.exec(
+    banner,
+  )?.[1];
   const background = /background:\s*var\((--[\w-]+)\)/.exec(banner)?.[1];
 
   it("names a text and a background colour of the theme", () => {
@@ -50,6 +54,33 @@ describe("the media error banner", () => {
         new RegExp(`${token}:\\s*(#[0-9a-fA-F]{6})`).exec(body)?.[1] ?? "";
       const ratio = contrast(read(text), read(background));
       expect(ratio, selector).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  // The stylesheet the call injects for a Träger: every scheme and contrast
+  // block must declare both of the banner's colours, legibly.
+  it.each([
+    { primary: "#ffcc00" },
+    { primary: "#00a3a3" },
+    { primary: "#7bd389" },
+    { primary: "#a5000a", signal: "#ffee00" },
+    { primary: "#ffcc00", signal: "#003366" },
+    // Mid tones: neither of the engine's own inks reaches 4.5 on these.
+    { primary: "#a5000a", signal: "#777777" },
+    { primary: "#a5000a", signal: "#808080" },
+  ])("is readable in the Träger stylesheet for %o", (seeds) => {
+    const css = strip(buildBrandThemeCss(seeds));
+    const blocks = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map((m) => [m[1].trim(), m[2]] as const)
+      .filter(([selector]) => selector.includes(".cpd-theme-"));
+    expect(blocks).toHaveLength(6);
+    for (const [selector, body] of blocks) {
+      const read = (token?: string): string =>
+        new RegExp(`${token}:\\s*(#[0-9a-fA-F]{6})`).exec(body)?.[1] ?? "";
+      expect(
+        contrast(read(text), read(background)),
+        selector,
+      ).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

@@ -15,6 +15,7 @@ import {
   vitest,
 } from "vitest";
 import {
+  EventType,
   MatrixEvent,
   type Room as MatrixRoom,
   type Room,
@@ -208,8 +209,10 @@ export function mockCallMembership(
 ): CallMembership {
   const t = transport ?? transportForUser(userId);
   return {
-    userId: userId,
-    deviceId: deviceId,
+    userId,
+    deviceId,
+    memberId: `${userId}:${deviceId}`,
+    rtcBackendIdentity: `${userId}:${deviceId}`,
     getTransport: vi.fn().mockReturnValue(t),
     transports: [t],
   } as unknown as CallMembership;
@@ -244,12 +247,17 @@ export function mockRtcMembership(
     ...membership,
   };
   const event = new MatrixEvent({
+    type: EventType.GroupCallMemberPrefix,
     sender: typeof user === "string" ? user : user.userId,
     event_id: `$-ev-${randomUUID()}:example.org`,
     content: data,
   });
 
-  const cms = new CallMembership(event, data);
+  const cms = new CallMembership(
+    event,
+    CallMembership.membershipDataFromMatrixEvent(event),
+    `${event.getSender()}:${data.device_id}`,
+  );
   vi.mocked(cms).getTransport = vi.fn().mockReturnValue(fociPreferred[0]);
   return cms;
 }
