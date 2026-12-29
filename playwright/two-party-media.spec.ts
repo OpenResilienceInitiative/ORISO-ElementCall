@@ -7,7 +7,11 @@ Please see LICENSE in the repository root for full details.
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { installReceiverObserver, observeMedia } from "./fixtures/rtc-observer";
+import {
+  installReceiverObserver,
+  observeMedia,
+  observePlaybackCounts,
+} from "./fixtures/rtc-observer";
 
 const app = "https://localhost:3000";
 const matrix = "https://synapse.m.localhost";
@@ -146,13 +150,26 @@ test("two standalone callers exchange audio and video and rejoin a version 12 ro
     });
 
     await test.step("Keep both directions playing across 80 seconds of renewals", async () => {
+      const setupRenewals = renewals.map((statuses) => statuses.length);
       const start = Date.now();
       do {
         await new Promise((resolve) => setTimeout(resolve, 10_000));
         await expectTwoWayPlayback(creator, guest);
+        // Playback also advances during silence, so require audio energy.
+        await Promise.all(
+          [creator, guest].map(async (page) =>
+            expect
+              .poll(async () => (await observePlaybackCounts(page)).audio, {
+                timeout: 15_000,
+              })
+              .toBeGreaterThan(0),
+          ),
+        );
       } while (Date.now() - start < 80_000);
-      for (const statuses of renewals) {
-        expect(statuses.length).toBeGreaterThanOrEqual(10);
+      for (const [index, statuses] of renewals.entries()) {
+        expect(statuses.length - setupRenewals[index]).toBeGreaterThanOrEqual(
+          10,
+        );
         expect(statuses.every((code) => code >= 200 && code < 300)).toBe(true);
       }
     });
