@@ -76,6 +76,10 @@ import {
 } from "../../../oriso/screenShareFailure.ts";
 import { type LocalMediaEncryptionState } from "../../../e2ee/matrixKeyProvider.ts";
 import { and$ } from "../../../utils/observable.ts";
+import {
+  DEFAULT_KEY_ROTATION,
+  keyRotationJoinOptions,
+} from "../../../e2ee/keyRotation";
 
 const MEDIA_ENCRYPTION_WAIT_MS = 15_000;
 
@@ -946,7 +950,12 @@ export function enterRTCSession(
   const { features, matrix_rtc_session: matrixRtcSessionConfig } = Config.get();
   const useDeviceSessionMemberEvents =
     features?.feature_use_device_session_member_events;
-  const { sendNotificationType: notificationType, callIntent } = getUrlParams();
+  const {
+    sendNotificationType: notificationType,
+    callIntent,
+    orisoKeyRotation,
+    orisoKeyRotationJoinLimit,
+  } = getUrlParams();
   const multiSFU = matrixRTCMode !== MatrixRTCMode.Legacy;
   // Multi-sfu does not need a preferred foci list. just the focus that is actually used.
   // TODO where/how do we track errors originating from the ongoing rtcSession?
@@ -957,8 +966,12 @@ export function enterRTCSession(
       notificationType,
       callIntent,
       manageMediaKeys: encryptMedia,
-      // ADR 0002: a join never changes the key; every leave still does.
-      keyRotationGracePeriodMs: Number.POSITIVE_INFINITY,
+      // ADR 0003: the platform's choice; without one a join keeps the key
+      // and every leave changes it (ADR 0002).
+      ...keyRotationJoinOptions(
+        orisoKeyRotation ?? DEFAULT_KEY_ROTATION,
+        orisoKeyRotationJoinLimit,
+      ),
       ...(useDeviceSessionMemberEvents !== undefined && {
         useLegacyMemberEvents: !useDeviceSessionMemberEvents,
       }),

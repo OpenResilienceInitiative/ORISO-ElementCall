@@ -1,6 +1,6 @@
 # ADR 0002: Share the current media key with newcomers instead of rotating
 
-- Status: accepted
+- Status: accepted; the default since ADR 0003 lets the platform choose otherwise
 - Date: 8 December 2026
 - Decided by: the ORISO product owner
 - Applies to: the `keyRotationGracePeriodMs` join option in `enterRTCSession` (`src/state/CallViewModel/localMember/LocalMember.ts`) and the key re-sends in `.yarn/patches/matrix-js-sdk-npm-43.0.0-oriso.patch` (`RTCEncryptionManager`)

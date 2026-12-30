@@ -143,7 +143,7 @@ describe("LocalMembership", () => {
         undefined,
         expect.objectContaining({
           manageMediaKeys: true,
-          // ADR 0002: a join must not change the media key.
+          // Without a platform choice (ADR 0003) a join keeps the key (ADR 0002).
           keyRotationGracePeriodMs: Number.POSITIVE_INFINITY,
           useLegacyMemberEvents: false,
         }),

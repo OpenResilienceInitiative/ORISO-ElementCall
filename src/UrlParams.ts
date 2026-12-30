@@ -22,6 +22,11 @@ import { readTopic } from "./oriso/stageTitle";
 import { platform } from "./Platform";
 import { redact } from "./utils/redact";
 import { parseBrandHex } from "./oriso/theme/brandParams";
+import {
+  DEFAULT_KEY_ROTATION,
+  KEY_ROTATIONS,
+  type KeyRotation,
+} from "./e2ee/keyRotation";
 
 interface RoomIdentifier {
   roomAlias: string | null;
@@ -106,6 +111,16 @@ export interface UrlProperties {
    * host) the head count decides as before. Anything else is ignored.
    */
   orisoCallType: "group" | "circle" | "single" | null;
+  /**
+   * When media keys change (ADR 0003), the platform's choice, set by
+   * ORISO-Frontend. Anything else, or nothing, is `LEAVE`.
+   */
+  orisoKeyRotation: KeyRotation;
+  /**
+   * From this many devices in the call on, a join keeps the key
+   * (`orisoKeyRotationJoinLimit`). Null: no limit.
+   */
+  orisoKeyRotationJoinLimit: number | null;
   /**
    * What the conversation is called, for the call's header: a 1:1's topic
    * (#2233 R6, "Einzelgespräch · Schuldnerberatung") or a group chat's own
@@ -526,6 +541,12 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
       "circle",
       "single",
     ] as const) ?? null;
+  const orisoKeyRotation =
+    parser.getEnumParam("orisoKeyRotation", KEY_ROTATIONS) ??
+    DEFAULT_KEY_ROTATION;
+  const joinLimit = Number(parser.getParam("orisoKeyRotationJoinLimit"));
+  const orisoKeyRotationJoinLimit =
+    Number.isInteger(joinLimit) && joinLimit > 0 ? joinLimit : null;
   const orisoTopic = readTopic(parser.getParam("orisoTopic"));
   const orisoPrimary = parseBrandHex(parser.getParam("orisoPrimary"));
   const orisoAccent = parseBrandHex(parser.getParam("orisoAccent"));
@@ -651,6 +672,8 @@ export const computeUrlParams = (search = "", hash = ""): UrlParams => {
     orisoDesign,
     orisoHostChrome,
     orisoCallType,
+    orisoKeyRotation,
+    orisoKeyRotationJoinLimit,
     orisoTopic,
     orisoInvite,
     orisoPrimary,
